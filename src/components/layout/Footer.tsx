@@ -123,8 +123,6 @@ export function Footer() {
             <div className="flex flex-col sm:flex-row items-center justify-center gap-x-3 gap-y-1 text-xs text-white/70">
               <span>Founder — Govind Mulchandani</span>
               <span className="hidden sm:inline text-white/55">·</span>
-              <span>Co-founder — Avyaay Rathi</span>
-              <span className="hidden sm:inline text-white/55">·</span>
               <span>Co-founder — Zachary Samuel</span>
             </div>
             <div className="flex flex-wrap items-center justify-center gap-x-3">
