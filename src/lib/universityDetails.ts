@@ -159,7 +159,22 @@ export interface UniversityDetails {
   units?: string[];
   us?: UsDetails;
   commonApp?: CommonAppEntry;
+  /** Australia: what international students pay a year for the university's bachelor's degrees, from CRICOS. */
+  auFees?: AuFees;
 }
+
+export interface AuFees {
+  /** Australian dollars a year: course tuition divided by its length in years. */
+  median: number;
+  /** The middle half of its bachelor's courses lies between these. */
+  low: number;
+  high: number;
+  courses: number;
+  /** The provider name or names on the register. */
+  provider: string;
+}
+
+export const CRICOS_URL = "https://data.gov.au/data/dataset/cricos";
 
 /* ------------------------------------------------------------------ loading */
 

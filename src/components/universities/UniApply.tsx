@@ -5,9 +5,10 @@ import { Badge } from "@/components/ui/badge";
 import { Stat, StatGrid } from "@/components/universities/UniCharts";
 import { Panel, SectionHead, Source, Sub } from "@/components/universities/UniSections";
 import { countryInText, formatRate, type University } from "@/lib/universityAtlas";
-import { COMMON_APP_GRID_URL, type CommonAppEntry, type UsDetails } from "@/lib/universityDetails";
+import { COMMON_APP_GRID_URL, CRICOS_URL, formatMoney, type AuFees, type CommonAppEntry, type UsDetails } from "@/lib/universityDetails";
 import { daysUntil, feeLabel, nextDeadline, roundsOf } from "@/lib/universityApply";
-import type { EntryBaseline } from "@/lib/universityRequirements";
+import { nextOwnDeadline, type OwnApplyRoute } from "@/lib/universityOwnApply";
+import { TUITION_CHECKED, type EntryBaseline } from "@/lib/universityRequirements";
 import { cn } from "@/lib/utils";
 
 /**
@@ -55,17 +56,23 @@ function cycleEntry(cycle: string | undefined): string | null {
 
 /* ------------------------------------------------------------------ pieces */
 
-function Deadlines({ ca }: { ca: CommonAppEntry }) {
-  const rounds = roundsOf(ca);
+interface DeadlineRow {
+  key: string;
+  name: string;
+  about: string;
+  /** ISO date, or null for rolling admission. */
+  date: string | null;
+}
+
+function Deadlines({ rounds, nextKey }: { rounds: DeadlineRow[]; nextKey?: string }) {
   if (!rounds.length) return null;
-  const next = nextDeadline(ca);
   return (
     <Panel>
       <Sub>Deadlines</Sub>
       <ol className="divide-y divide-border">
         {rounds.map((r) => {
           const days = r.date ? daysUntil(r.date) : null;
-          const isNext = next?.key === r.key;
+          const isNext = nextKey === r.key;
           return (
             <li key={r.key} className="grid gap-x-4 gap-y-1 py-3 first:pt-0 last:pb-0 sm:grid-cols-[minmax(0,1fr)_auto] sm:items-center">
               <div className="min-w-0">
@@ -194,6 +201,98 @@ function Testing({ ca }: { ca: CommonAppEntry }) {
   );
 }
 
+/** The application of a university that is not on Common App's grid, from its own admissions pages. */
+function OwnRoute({ route }: { route: OwnApplyRoute }) {
+  const feeUs = feeLabel(route.feeUs);
+  const feeIntl = feeLabel(route.feeIntl);
+  const sameFee = feeUs && feeUs === feeIntl;
+  return (
+    <>
+      <p className="mb-4 max-w-[70ch] text-[14.5px] leading-relaxed text-foreground/85">{route.how}</p>
+
+      {(feeUs || feeIntl) && (
+        <div className="mb-4">
+          <StatGrid min="10rem">
+            {sameFee ? (
+              <Stat label="Application fee" value={feeUs} />
+            ) : (
+              <>
+                {feeUs && <Stat label="Fee, US applicants" value={feeUs} />}
+                {feeIntl && <Stat label="Fee, international" value={feeIntl} />}
+              </>
+            )}
+          </StatGrid>
+        </div>
+      )}
+      {route.feeNote && <p className="mb-4 max-w-[70ch] text-[13.5px] leading-relaxed text-muted-foreground">{route.feeNote}</p>}
+
+      <div className="grid items-start gap-4 xl:grid-cols-2">
+        <Deadlines rounds={route.rounds} nextKey={nextOwnDeadline(route, daysUntil)?.key} />
+        <Panel>
+          <Sub>What to send</Sub>
+          <ul className="divide-y divide-border">
+            {route.send.map((n) => (
+              <Need key={n.label} label={n.label} need detail={n.detail} />
+            ))}
+          </ul>
+        </Panel>
+        <div className="xl:col-span-2">
+          <Panel>
+            <Sub>Testing</Sub>
+            <p className="font-display text-[1.25rem] font-semibold tracking-[-0.01em] text-foreground">{route.testing.label}</p>
+            <p className="mt-1 text-[13.5px] leading-relaxed text-muted-foreground">{route.testing.about}</p>
+            {route.english && (
+              <div className="mt-4 border-t border-border pt-4">
+                <p className="text-[13.5px] font-semibold text-foreground">English proficiency</p>
+                <p className="mt-1 text-[13.5px] leading-relaxed text-foreground/85">{route.english}</p>
+              </div>
+            )}
+          </Panel>
+        </div>
+        {!!(route.requirements?.length || route.notes?.length) && (
+          <div className="xl:col-span-2">
+            <Panel>
+              {route.requirements?.length ? (
+                <>
+                  <Sub>Minimum requirements</Sub>
+                  <ul className="list-disc space-y-1.5 pl-5 text-[14px] leading-relaxed text-foreground/85">
+                    {route.requirements.map((t) => (
+                      <li key={t}>{t}</li>
+                    ))}
+                  </ul>
+                </>
+              ) : null}
+              {route.notes?.length ? (
+                <div className={cn(route.requirements?.length && "mt-4 border-t border-border pt-4")}>
+                  <Sub>Good to know</Sub>
+                  <ul className="list-disc space-y-1.5 pl-5 text-[14px] leading-relaxed text-foreground/85">
+                    {route.notes.map((t) => (
+                      <li key={t}>{t}</li>
+                    ))}
+                  </ul>
+                </div>
+              ) : null}
+            </Panel>
+          </div>
+        )}
+      </div>
+
+      <p className="mt-5 text-[12px] leading-relaxed text-muted-foreground">
+        {"Source: "}
+        {route.sources.map((src, i) => (
+          <span key={src.href}>
+            {i > 0 && "; "}
+            <a href={src.href} target="_blank" rel="noreferrer" className="underline-offset-2 hover:text-foreground hover:underline">
+              {src.label}
+            </a>
+          </span>
+        ))}
+        {`, checked ${fmtDate(route.checked)}. Dates and fees can change during the cycle; confirm them with the university.`}
+      </p>
+    </>
+  );
+}
+
 /* -------------------------------------------------------------------- page */
 
 export function ApplyGuide({
@@ -203,6 +302,8 @@ export function ApplyGuide({
   us,
   baseline,
   fedRate,
+  route,
+  auFees,
 }: {
   uni: University;
   site: string | null;
@@ -210,7 +311,11 @@ export function ApplyGuide({
   us?: UsDetails;
   baseline: EntryBaseline | null;
   fedRate?: number;
+  /** The university's own application, for the ones not on Common App's grid. */
+  route?: OwnApplyRoute | null;
+  auFees?: AuFees;
 }) {
+  const own = ca ? null : route ?? null;
   const entry = cycleEntry(ca?.cycle);
   const feeUs = feeLabel(ca?.feeUs);
   const feeIntl = feeLabel(ca?.feeIntl);
@@ -225,11 +330,46 @@ export function ApplyGuide({
 
   const rows: { label: string; value: ReactNode }[] = [];
   if (baseline) {
-    rows.push({ label: "How to apply", value: baseline.apply });
+    // A university with its own application details above has already said how to apply and test.
+    if (!own) rows.push({ label: "How to apply", value: baseline.apply });
     rows.push({ label: "Qualification", value: baseline.qualification });
-    if (baseline.tests) rows.push({ label: "Tests", value: baseline.tests });
+    if (baseline.tests && !own) rows.push({ label: "Tests", value: baseline.tests });
     rows.push({ label: "Language", value: baseline.language });
     for (const m of baseline.more ?? []) rows.push({ label: "Also", value: m });
+    if (auFees)
+      rows.push({
+        label: "Tuition here",
+        value: (
+          <>
+            {`International students pay about ${formatMoney(auFees.median, "AUD")} a year for a bachelor's degree at ${uni.name}: the middle of its ${auFees.courses} bachelor's courses, half of which cost between ${formatMoney(auFees.low, "AUD")} and ${formatMoney(auFees.high, "AUD")} a year. Each course's own fee is on the university's course page.`}
+            <span className="mt-1 block text-[12.5px] text-muted-foreground">
+              {"Source: "}
+              <a href={CRICOS_URL} target="_blank" rel="noreferrer" className="underline-offset-2 hover:text-foreground hover:underline">
+                CRICOS register of courses for overseas students (data.gov.au)
+              </a>
+              {", course tuition divided by course length."}
+            </span>
+          </>
+        ),
+      });
+    if (baseline.tuition)
+      rows.push({
+        label: "Tuition",
+        value: (
+          <>
+            {baseline.tuition}
+            {baseline.tuitionSource && (
+              <span className="mt-1 block text-[12.5px] text-muted-foreground">
+                {"Source: "}
+                <a href={baseline.tuitionSource.href} target="_blank" rel="noreferrer" className="underline-offset-2 hover:text-foreground hover:underline">
+                  {baseline.tuitionSource.label}
+                </a>
+                {`, checked ${fmtDate(TUITION_CHECKED)}.`}
+              </span>
+            )}
+          </>
+        ),
+      });
   }
   if (fedRate !== undefined) rows.push({ label: "Acceptance rate", value: `${formatRate(fedRate)} of first-year applicants admitted for fall 2023, as reported to the US Department of Education.` });
   else if (uni.admitRate !== undefined) rows.push({ label: "Admission rate", value: `${formatRate(uni.admitRate)} of applicants admitted, the most recent figure on Wikidata.` });
@@ -239,7 +379,7 @@ export function ApplyGuide({
 
   return (
     <section aria-labelledby="apply" className="scroll-mt-32">
-      <SectionHead id="apply" note={ca ? `${entry ? `For ${entry} entry, ` : ""}${ca.cycle ?? ""} Common App cycle` : baseline ? `The baseline in ${countryInText(uni.country)}` : undefined}>
+      <SectionHead id="apply" note={ca ? `${entry ? `For ${entry} entry, ` : ""}${ca.cycle ?? ""} Common App cycle` : own ? `For ${cycleEntry(own.cycle) ?? ""} entry, ${own.cycle} cycle` : baseline ? `The baseline in ${countryInText(uni.country)}` : undefined}>
         How to apply
       </SectionHead>
 
@@ -260,7 +400,7 @@ export function ApplyGuide({
           )}
 
           <div className="grid items-start gap-4 xl:grid-cols-2">
-            <Deadlines ca={ca} />
+            <Deadlines rounds={roundsOf(ca)} nextKey={nextDeadline(ca)?.key} />
             <WhatToSend ca={ca} />
             <div className="xl:col-span-2">
               <Testing ca={ca} />
@@ -273,8 +413,10 @@ export function ApplyGuide({
         </>
       )}
 
+      {own && <OwnRoute route={own} />}
+
       {rows.length > 0 && (
-        <div className={cn(ca && "mt-8")}>
+        <div className={cn((ca || own) && "mt-8")}>
           <Sub>{`Applying in ${countryInText(uni.country)}`}</Sub>
           <dl className="divide-y divide-border border-y border-border">
             {rows.map((r, i) => (

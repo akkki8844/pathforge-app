@@ -9,7 +9,8 @@ import { formatLargeMoney, formatMoney, formatRank, SOCIAL_LABELS, socialUrl, us
 import { useUniversityExtras, type Building } from "@/lib/universityExtras";
 import { entryBaseline } from "@/lib/universityRequirements";
 import { ApplyGuide } from "@/components/universities/UniApply";
-import { feeLabel, nextDeadline, ROUND_SHORT } from "@/lib/universityApply";
+import { daysUntil, feeLabel, nextDeadline, ROUND_SHORT } from "@/lib/universityApply";
+import { nextOwnDeadline, ownApplyRoute } from "@/lib/universityOwnApply";
 import { safeExternalUrl } from "@/lib/safeUrl";
 import { cn } from "@/lib/utils";
 
@@ -94,9 +95,14 @@ function Detail({ uni, all }: { uni: Uni; all: Uni[] }) {
   else if (uni.admitRate !== undefined) facts.push({ label: "Admission rate", value: formatRate(uni.admitRate) });
   if (qsLatest) facts.push({ label: `QS World ${qsLatest[0]}`, value: formatRank("qs", qsLatest[1]) });
   const ca = details?.commonApp;
+  // Universities off Common App's grid (MIT, the UC campuses, Yale, CUNY) carry their own application details.
+  const route = ca ? null : ownApplyRoute(uni.domain);
+  const shortDate = (iso: string) => new Intl.DateTimeFormat("en-US", { month: "short", day: "numeric", year: "numeric", timeZone: "UTC" }).format(new Date(`${iso}T00:00:00Z`));
   const upcoming = ca ? nextDeadline(ca) : null;
-  if (upcoming?.date) facts.push({ label: `Next deadline (${ROUND_SHORT[upcoming.key]})`, value: new Intl.DateTimeFormat("en-US", { month: "short", day: "numeric", year: "numeric", timeZone: "UTC" }).format(new Date(`${upcoming.date}T00:00:00Z`)) });
-  const fee = feeLabel(ca?.feeUs);
+  const ownUpcoming = route ? nextOwnDeadline(route, daysUntil) : null;
+  if (upcoming?.date) facts.push({ label: `Next deadline (${ROUND_SHORT[upcoming.key]})`, value: shortDate(upcoming.date) });
+  else if (ownUpcoming) facts.push({ label: "Next deadline", value: shortDate(ownUpcoming.date) });
+  const fee = feeLabel(ca ? ca.feeUs : route?.feeUs);
   if (fee) facts.push({ label: "Application fee", value: fee });
   if (us?.cost?.netPrice !== undefined) facts.push({ label: "Average net price", value: formatMoney(us.cost.netPrice) });
   if (us?.outcomes?.graduation !== undefined) facts.push({ label: "Graduation rate", value: formatRate(us.outcomes.graduation) });
@@ -205,7 +211,7 @@ function Detail({ uni, all }: { uni: Uni; all: Uni[] }) {
           {detailState.status === "loading" ? (
             <DetailsSkeleton />
           ) : (
-            <ApplyGuide uni={uni} site={site} ca={ca} us={us} baseline={baseline} fedRate={fedRate} />
+            <ApplyGuide uni={uni} site={site} ca={ca} us={us} baseline={baseline} fedRate={fedRate} route={route} auFees={details?.auFees} />
           )}
           {details?.ranks && <Rankings ranks={details.ranks} />}
           {us && <Admissions us={us} />}
