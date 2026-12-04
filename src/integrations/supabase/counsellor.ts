@@ -31,6 +31,7 @@ import { supabase } from "@/integrations/supabase/client";
 import type { CounsellorInteraction } from "@/hooks/useCounsellorInteractions";
 import type { Followup } from "@/hooks/useCounselorFollowups";
 import type { CounsellorNote } from "@/hooks/useCounsellorNotes";
+import type { Opportunity } from "@/lib/opportunities";
 
 /**
  * Rows are declared as object types, not interfaces.
@@ -111,6 +112,17 @@ export type ScholarshipRow = {
   description: string | null;
 };
 
+/** Which curated opportunity a student has been pointed at, and where it got to. */
+export type OpportunityAssignmentRow = {
+  id: string;
+  opportunity_id: string;
+  student_id: string;
+  counsellor_id: string | null;
+  status: "suggested" | "interested" | "registered" | "dismissed";
+  created_at: string;
+  updated_at: string;
+};
+
 /** Columns the database fills in on every table here. */
 type Generated = "id" | "created_at" | "updated_at";
 
@@ -146,6 +158,8 @@ export type CounsellorDatabase = {
       counsellor_interactions: Table<Plain<CounsellorInteraction>>;
       counsellor_followups: Table<Plain<Followup>, "status" | "completed_at">;
       counsellor_student_notes: Table<Plain<CounsellorNote>>;
+      opportunities: Table<Plain<Opportunity> & { created_at: string; updated_at: string }>;
+      opportunity_assignments: Table<OpportunityAssignmentRow, "status" | "counsellor_id">;
     };
     Views: Record<string, never>;
     Functions: Record<string, never>;

@@ -1,11 +1,14 @@
 import { useMemo, useState, type ReactNode } from "react";
 import { Link } from "react-router-dom";
-import { motion, useReducedMotion } from "framer-motion";
+import { motion } from "framer-motion";
+import { useReducedMotion } from "@/hooks/useReducedMotion";
 import { ArrowUpRight, Newspaper } from "lucide-react";
 import { cn } from "@/lib/utils";
+import { useSiteLogo } from "@/lib/siteLogo";
 import { CollegeLogo } from "@/components/CollegeLogo";
 import { useRoutineClasses, useTimetableImage } from "@/hooks/routine/useRoutineData";
 import { useCollegeNews, type CollegeNewsItem } from "@/hooks/useCollegeNews";
+import { cleanNewsSummary } from "@/lib/newsSummary";
 import { AddUniversityDialog } from "./AddUniversityDialog";
 import { TimetableEmptyNotice } from "@/components/routine/TimetableEmptyNotice";
 import { TimetableImageView } from "@/components/routine/TimetableImage";
@@ -61,7 +64,7 @@ const T = {
 // ── Motion ────────────────────────────────────────────────────────────
 
 /**
- * A block arriving. 12px and 420ms, once, on entry.
+ * A block arriving. 12px and 420ms, once, on mount.
  *
  * Returns a plain div when the user asks for reduced motion — not a motion
  * component with the animation disabled, so nothing about framer-motion is in
@@ -81,9 +84,10 @@ export function Rise({
   return (
     <motion.div
       className={className}
+      // On mount, not on scroll-into-view: whileInView left everything below
+      // the fold at opacity 0 for full-page captures, print and PDF export.
       initial={{ opacity: 0, y: 12 }}
-      whileInView={{ opacity: 1, y: 0 }}
-      viewport={{ once: true, margin: "-60px" }}
+      animate={{ opacity: 1, y: 0 }}
       transition={{ duration: 0.42, delay, ease: [0.16, 1, 0.3, 1] }}
     >
       {children}
@@ -116,8 +120,8 @@ export function Card({
       className={cn(
         "rounded-[22px] p-6 transition-colors duration-200 sm:p-7",
         tone === "filled"
-          ? "bg-[hsl(var(--primary))] text-white"
-          : "border border-border bg-card hover:border-foreground/20",
+          ? "aq-tile text-white"
+          : "aq-card",
         className
       )}
     >
@@ -241,6 +245,16 @@ export function Timetable() {
             <TimetableEmptyNotice tone="bare" />
           </div>
         )}
+
+        {!image && today.length === 0 && (
+          <Link
+            to="/routine/timetable"
+            className="aq-btn aq-gloss aq-white mt-auto inline-flex w-fit items-center gap-2 px-4 py-2.5 text-[13px] font-semibold"
+          >
+            {classes.length > 0 ? "Open timetable" : "Set up your timetable"}
+            <ArrowUpRight className="h-4 w-4" />
+          </Link>
+        )}
       </Card>
     </Rise>
   );
@@ -335,10 +349,13 @@ function SourceMark({ url }: { url: string }) {
     }
   }, [url]);
 
-  if (!domain || failed) return null;
+  // Size-checked by the shared resolver: Google answers an unknown site with
+  // a grey globe that loads like a real icon, so `onError` alone never caught it.
+  const logo = useSiteLogo(domain);
+  if (!domain || failed || !logo.src) return null;
   return (
     <img
-      src={`https://www.google.com/s2/favicons?domain=${domain}&sz=64`}
+      src={logo.src}
       alt=""
       aria-hidden
       width={14}
@@ -385,8 +402,12 @@ export function News({ fixture }: { fixture?: CollegeNewsItem[] }) {
   // change hook order for the real page.
   const { data, isLoading, isError } = useCollegeNews(6);
   const items = fixture ?? data;
-  const lead = items?.[0];
-  const rest = items?.slice(1, 6) ?? [];
+  // The lead is the newest story with a photo: an image-less lead left a
+  // 16:9 grey box as the biggest thing on the card.
+  const leadIndex = Math.max(0, items?.findIndex((i) => !!i.image_url) ?? 0);
+  const lead = items?.[leadIndex];
+  const rest = items?.filter((_, i) => i !== leadIndex).slice(0, 5) ?? [];
+  const leadSummary = lead ? cleanNewsSummary(lead.title, lead.summary) : null;
 
   return (
     <Rise delay={0.06}>
@@ -449,27 +470,30 @@ export function News({ fixture }: { fixture?: CollegeNewsItem[] }) {
                 >
                   {lead.title}
                 </h3>
-                {lead.summary && (
-                  <p className={cn("mt-3 line-clamp-2 max-w-[58ch] text-muted-foreground", T.body)}>
-                    {lead.summary}
+                {leadSummary && (
+                  <p className={cn("mt-3 line-clamp-3 max-w-[58ch] text-pretty text-muted-foreground", T.body)}>
+                    {leadSummary}
                   </p>
                 )}
               </div>
             </a>
 
             {/* The rest */}
-            <ul className="divide-y divide-border lg:col-span-5 lg:-mt-1">
+            {/* Padding on the rows, not the links: `first:` on the link
+                matched every row (each link is the first child of its own
+                item), so every headline sat flush against the rule above it. */}
+            <ul className="divide-y divide-border lg:col-span-5">
               {rest.map((item) => (
-                <li key={item.id}>
+                <li key={item.id} className="py-4 first:pt-0 last:pb-0">
                   <a
                     href={item.url}
                     target="_blank"
                     rel="noreferrer noopener"
-                    className="group flex items-start gap-4 py-4 first:pt-0"
+                    className="group flex items-center gap-4"
                   >
                     <span className="min-w-0 flex-1">
                       <Meta source={item.source} at={item.published_at} url={item.url} />
-                      <span className="mt-2 line-clamp-2 block text-[14.5px] font-medium leading-[1.35] tracking-[-0.014em] decoration-1 underline-offset-4 group-hover:underline">
+                      <span className="mt-1.5 line-clamp-2 block text-pretty text-[14.5px] font-medium leading-[1.35] tracking-[-0.014em] decoration-1 underline-offset-4 group-hover:underline">
                         {item.title}
                       </span>
                     </span>

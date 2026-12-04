@@ -7,6 +7,8 @@ import { planDisplayName } from "@/lib/plans";
 import { UsageMeter } from "@/components/usage/UsageMeter";
 import { AgentTrace } from "@/components/ui/agent-trace";
 import { buildUsageTrace, type UsageLogRow } from "@/lib/usage/trace";
+import ContributionSkyline from "@/components/ui/contribution-skyline";
+import { useAdvisorActivity } from "@/hooks/useAdvisorActivity";
 import { SettingsSection, SettingsCard } from "../SettingsShell";
 
 interface FeatureUsage {
@@ -95,6 +97,9 @@ export function UsageSection() {
   const [busy, setBusy] = useState(true);
   const [updatedAt, setUpdatedAt] = useState<Date | null>(null);
   const [refreshing, setRefreshing] = useState(false);
+  const advisor = useAdvisorActivity();
+  // Fixed for the life of the page, like the trace's window below.
+  const [today] = useState(() => new Date());
 
   const loadActivity = useCallback(async () => {
     if (!user) return;
@@ -173,7 +178,7 @@ export function UsageSection() {
     if (refreshing) return;
     setRefreshing(true);
     try {
-      await Promise.all([refreshUsage(), loadActivity()]);
+      await Promise.all([refreshUsage(), loadActivity(), advisor.reload()]);
     } finally {
       setRefreshing(false);
     }
@@ -219,6 +224,35 @@ export function UsageSection() {
             <RefreshCw className={`h-3.5 w-3.5 ${refreshing ? "animate-spin" : ""}`} />
           </button>
         </div>
+      </SettingsCard>
+
+      <SettingsCard
+        title="Advisor activity"
+        description="Every message you have sent the advisor over the past year, day by day. Deleting a chat does not remove it from here."
+      >
+        {advisor.days === null ? (
+          <div className="flex h-56 items-center justify-center">
+            <Loader2 className="h-5 w-5 animate-spin text-muted-foreground" />
+          </div>
+        ) : advisor.error ? (
+          <div className="flex h-32 items-center justify-center rounded-md border border-dashed border-border">
+            <p className="text-xs text-muted-foreground">Your advisor activity could not be loaded. Try refreshing.</p>
+          </div>
+        ) : (
+          <ContributionSkyline
+            bare
+            data={advisor.days}
+            endDate={today}
+            unit="message"
+            // An empty year is a flat grid; an empty skyline reads as broken.
+            defaultView={advisor.days.length ? "3d" : "2d"}
+            footer={
+              advisor.days.length === 0
+                ? "Nothing yet. Each message you send the advisor adds to today's square."
+                : undefined
+            }
+          />
+        )}
       </SettingsCard>
 
       <SettingsCard

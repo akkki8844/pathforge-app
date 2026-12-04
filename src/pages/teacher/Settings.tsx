@@ -22,9 +22,7 @@ import { useAuth } from "@/contexts/AuthContext";
 import { useToast } from "@/hooks/use-toast";
 import { supabase } from "@/integrations/supabase/client";
 import { MultiCountryCombobox } from "@/components/MultiCountryCombobox";
-import { AvatarPicker } from "@/components/avatar/AvatarPicker";
-import { PathforgeAvatar } from "@/components/avatar/PathforgeAvatar";
-import { resolveAvatar, serializeAvatar, type AvatarId } from "@/lib/avatars";
+import { ProfilePhotoPicker } from "@/components/avatar/ProfilePhotoPicker";
 
 const ROLES = [
   "School Counselor", "College Counselor", "Teacher", "Dean",
@@ -45,7 +43,7 @@ const SERVICES = [
 export default function CounsellorSettings() {
   const { toast } = useToast();
   const navigate = useNavigate();
-  const { user, teacherProfile, refreshTeacherStatus } = useAuth();
+  const { user, profile, teacherProfile, refreshTeacherStatus, refreshProfile } = useAuth();
 
   // Profile state
   const [fullName, setFullName] = useState("");
@@ -62,7 +60,6 @@ export default function CounsellorSettings() {
   // Avatar state
   const [avatarUrl, setAvatarUrl] = useState<string | null>(null);
   const [savingAvatar, setSavingAvatar] = useState(false);
-  const selectedAvatar: AvatarId = resolveAvatar(avatarUrl, user?.id || "");
 
   // Password state
   const [currentPw, setCurrentPw] = useState("");
@@ -112,20 +109,23 @@ export default function CounsellorSettings() {
     setArr(arr.includes(value) ? arr.filter((v) => v !== value) : [...arr, value]);
   };
 
-  const handleAvatarSelect = async (next: AvatarId) => {
+  const handleAvatarSelect = async (serialized: string) => {
     if (!user) return;
+    const previous = avatarUrl;
     setSavingAvatar(true);
     try {
-      const serialized = serializeAvatar(next);
       setAvatarUrl(serialized);
       const { error } = await supabase
         .from("profiles")
         .update({ avatar_url: serialized })
         .eq("user_id", user.id);
       if (error) throw error;
-      toast({ title: "Avatar updated" });
+      // The navbar reads the avatar from the auth context, not from this page.
+      void refreshProfile();
+      toast({ title: "Profile picture updated" });
     } catch (e) {
-      toast({ variant: "destructive", title: "Could not save avatar", description: (e as Error).message });
+      setAvatarUrl(previous);
+      toast({ variant: "destructive", title: "Could not save your profile picture", description: (e as Error).message });
     } finally {
       setSavingAvatar(false);
     }
@@ -227,7 +227,7 @@ export default function CounsellorSettings() {
     <button
       type="button"
       onClick={onClick}
-      className={`px-3 py-1.5 rounded-full border text-xs font-medium transition-all ${
+      className={`aq-btn aq-gloss aq-raise px-3 py-1.5 rounded-full border text-xs font-medium ${
         active
           ? "bg-accent text-accent-foreground border-accent shadow-sm"
           : "bg-card border-border hover:border-accent/50 text-foreground"
@@ -264,27 +264,18 @@ export default function CounsellorSettings() {
         {/* Avatar card */}
         <Card className="p-6 lg:p-8 space-y-6">
           <div className="flex items-center gap-2 text-sm font-semibold text-foreground">
-            <GraduationCap className="h-4 w-4 text-accent" /> Avatar
+            <GraduationCap className="h-4 w-4 text-accent" /> Profile picture
           </div>
-          <div className="flex items-start gap-6">
-            <PathforgeAvatar
-              avatar={selectedAvatar}
-              size={80}
-              className="rounded-2xl shrink-0"
-              cutout="hsl(var(--card))"
-              selected
-            />
-            <div className="flex-1 min-w-0">
-              <p className="text-xs text-muted-foreground mb-4">
-                Choose a character and colour for your counsellor avatar. This is visible to students and fellow counsellors.
-              </p>
-              <AvatarPicker
-                value={selectedAvatar}
-                onChange={handleAvatarSelect}
-                disabled={savingAvatar}
-              />
-            </div>
-          </div>
+          <p className="-mt-2 text-xs text-muted-foreground">
+            A photo or a Pathforge avatar; until you pick one, your initials show on a colour chosen for you. Students and fellow counsellors see it next to your name.
+          </p>
+          <ProfilePhotoPicker
+            value={avatarUrl}
+            onChange={(next) => void handleAvatarSelect(next)}
+            userId={user?.id ?? ""}
+            name={fullName || profile?.full_name || user?.email}
+            disabled={savingAvatar || !user}
+          />
         </Card>
 
         {/* Profile card */}

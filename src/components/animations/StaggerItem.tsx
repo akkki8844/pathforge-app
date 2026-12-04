@@ -1,4 +1,5 @@
-import { motion, useReducedMotion, type Variants } from "framer-motion";
+import { motion, type Variants } from "framer-motion";
+import { useReducedMotion } from "@/hooks/useReducedMotion";
 import { ReactNode } from "react";
 import { fadeUp } from "@/lib/motion";
 

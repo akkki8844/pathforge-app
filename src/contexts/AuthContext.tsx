@@ -4,6 +4,7 @@ import { supabase } from '@/integrations/supabase/client';
 import { clearUserCaches, reconcileCacheOwner } from '@/lib/queryClient';
 import { logActivity } from '@/lib/activityLogger';
 import { syncTimezone } from '@/lib/routine/timezone';
+import { clearBanNotice, fetchBanReason, isBannedError, setBanNotice } from '@/lib/banNotice';
 
 interface OnboardingData {
   id: string;
@@ -89,6 +90,30 @@ interface AuthContextType {
 const AuthContext = createContext<AuthContextType | undefined>(undefined);
 
 const SESSION_PERSIST_KEY = 'pathforge_stay_logged_in';
+
+// "Stay logged in" unticked means: signed in only until the browser closes.
+// Supabase always keeps the session in localStorage, so the sign-in also
+// drops a session cookie (no expiry, gone when the browser closes). On the
+// next start, a 'false' flag with no cookie means the browser was closed:
+// the stored session is thrown away before anything renders with it.
+const BROWSER_SESSION_COOKIE = 'pf_browser_session';
+
+function markBrowserSession() {
+  try {
+    const secure = window.location.protocol === 'https:' ? '; Secure' : '';
+    document.cookie = `${BROWSER_SESSION_COOKIE}=1; path=/; SameSite=Lax${secure}`;
+  } catch { /* cookies blocked: the session simply persists */ }
+}
+
+/** True when the user chose not to stay signed in and the browser has since closed. */
+function browserSessionEnded(): boolean {
+  try {
+    if (localStorage.getItem(SESSION_PERSIST_KEY) !== 'false') return false;
+    return !document.cookie.split(';').some((c) => c.trim().startsWith(`${BROWSER_SESSION_COOKIE}=`));
+  } catch {
+    return false;
+  }
+}
 
 // How long an anonymous ("try it without an account") session stays valid.
 //
@@ -308,7 +333,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
 
       // An expired guest session is dropped before any of it reaches state, so
       // no page ever renders with it and no query runs under it.
-      if (guestSessionExpired(session?.user)) {
+      if (guestSessionExpired(session?.user) || (session && browserSessionEnded())) {
         void supabase.auth.signOut();
         setSession(null);
         setUser(null);
@@ -369,10 +394,16 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   };
 
   const signIn = async (email: string, password: string, stayLoggedIn: boolean = false) => {
-    if (stayLoggedIn) localStorage.setItem(SESSION_PERSIST_KEY, 'true');
-    else localStorage.removeItem(SESSION_PERSIST_KEY);
+    localStorage.setItem(SESSION_PERSIST_KEY, stayLoggedIn ? 'true' : 'false');
+    markBrowserSession();
 
     const { error } = await supabase.auth.signInWithPassword({ email, password });
+    if (error && isBannedError(error)) {
+      // Supabase refuses a banned account outright. Show the ban popup with
+      // the recorded cause (only returned for the right password).
+      setBanNotice({ reason: await fetchBanReason(email, password) });
+    }
+    if (!error) clearBanNotice();
     let adminStatus = false;
     let teacherFlag = false;
     if (!error) {
@@ -425,18 +456,23 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         'pathforge_weekly_planner',
         'pf-scholarship-bookmarks',
         'pf-scholarship-checklist',
+        'pathforge_completed_activities',
+        'pf_testprep_sat_v1',
+        'pathforge_monthly_focus_v1',
       ].forEach((k) => {
         try { localStorage.removeItem(k); } catch { /* ignore */ }
       });
-      // Prefixed keys (drafts, monthly focus)
+      // Prefixed keys (drafts, monthly focus, Zen notes / plan / focus log)
       Object.keys(localStorage)
-        .filter((k) => k.startsWith('pf:draft:') || k.startsWith('pf:monthly'))
+        .filter((k) => k.startsWith('pf:draft:') || k.startsWith('pf:monthly') || k.startsWith('pf-zen-'))
         .forEach((k) => {
           try { localStorage.removeItem(k); } catch { /* ignore */ }
         });
     } catch {
       /* ignore */
     }
+    // Stores that keep a copy in memory (Test Prep) drop it on this event.
+    try { window.dispatchEvent(new Event('pf:signed-out')); } catch { /* ignore */ }
     await supabase.auth.signOut();
     setUser(null);
     setSession(null);

@@ -3,7 +3,7 @@ import { useFrame } from "@react-three/fiber";
 import { useTexture } from "@react-three/drei";
 import * as THREE from "three";
 import { mergeGeometries } from "three/examples/jsm/utils/BufferGeometryUtils.js";
-import { BLUE, PLACE, ROOM } from "./stage";
+import { BLUE, DOORWAY, PLACE, ROOM, WELL } from "./stage";
 import { makeCanvasTexture, paintNeon, paintWordmark, rand } from "./canvases";
 import type { Anim } from "./anim";
 import { edgeMaterial, tagCut } from "./reveal";
@@ -33,7 +33,12 @@ export function worldBox(w: number, h: number, d: number, x: number, y: number, 
   return g;
 }
 
-function useSurfaceTextures() {
+type Surfaces = ReturnType<typeof buildSurfaces>;
+/** One set of surface materials for the whole building, so one loop tones them all. */
+const SURFACES = new WeakMap<object, Surfaces>();
+
+/** Floor, plaster, day paint, walnut and slats, shared by the study and the commons. */
+export function useSurfaces() {
   const maps = useTexture([
     `${TEX}floor_diff.webp`,
     `${TEX}floor_nor.webp`,
@@ -45,7 +50,16 @@ function useSurfaceTextures() {
     `${TEX}walnut_nor.webp`,
     `${TEX}walnut_arm.webp`,
   ]);
-  return useMemo(() => {
+  let s = SURFACES.get(maps[0]);
+  if (!s) {
+    s = buildSurfaces(maps);
+    SURFACES.set(maps[0], s);
+  }
+  return s;
+}
+
+function buildSurfaces(maps: THREE.Texture[]) {
+  {
     maps.forEach((t, i) => {
       t.wrapS = t.wrapT = THREE.RepeatWrapping;
       t.anisotropy = 8;
@@ -108,8 +122,18 @@ function useSurfaceTextures() {
     slat.emissive = new THREE.Color("#ff9a4a");
     slat.emissiveMap = glowTex;
     slat.emissiveIntensity = 0;
-    return { floor, plaster, walnut, slat };
-  }, [maps]);
+    // The scanned plaster is a rough, stained render: right for a lamp-lit
+    // night, wrong for a sunlit studio. By day the walls are painted instead,
+    // keeping only a whisper of the plaster's relief.
+    const paint = new THREE.MeshStandardMaterial({
+      color: new THREE.Color("#f3efe8"),
+      normalMap: plaster.normalMap,
+      normalScale: new THREE.Vector2(0.22, 0.22),
+      roughness: 0.94,
+      envMapIntensity: 0.35,
+    });
+    return { floor, plaster, walnut, slat, paint };
+  }
 }
 
 /**
@@ -141,10 +165,10 @@ function paintRug(ctx: CanvasRenderingContext2D, w: number, h: number) {
 
 export const steel = new THREE.MeshStandardMaterial({ color: "#15171c", metalness: 0.7, roughness: 0.45, envMapIntensity: 0.5 });
 /** The ceiling beams: dark painted timber by night, white by day, never a mirror. */
-const beamMat = new THREE.MeshStandardMaterial({ color: "#0f1116", metalness: 0.1, roughness: 0.72, envMapIntensity: 0.3 });
+export const beamMat = new THREE.MeshStandardMaterial({ color: "#0f1116", metalness: 0.1, roughness: 0.72, envMapIntensity: 0.3 });
 /** The window's steel, painted Pathforge blue by day. */
 export const frameMat = new THREE.MeshStandardMaterial({ color: "#15171c", metalness: 0.7, roughness: 0.45, envMapIntensity: 0.6 });
-const ceilingMat = new THREE.MeshStandardMaterial({ color: "#0d0f14", roughness: 0.95 });
+export const ceilingMat = new THREE.MeshStandardMaterial({ color: "#0d0f14", roughness: 0.95 });
 export const trimMat = new THREE.MeshStandardMaterial({ color: "#101216", roughness: 0.6, metalness: 0.2 });
 /** A painted door: blue by day, near black by night. */
 const doorMat = new THREE.MeshStandardMaterial({ color: "#1c1f2a", roughness: 0.5, metalness: 0.05 });
@@ -155,7 +179,7 @@ const doorMat = new THREE.MeshStandardMaterial({ color: "#1c1f2a", roughness: 0.
  * steel and the brand's editorial blue on the window and the door. Every
  * frame lerps between them by anim.day, so the switch is a dusk, not a cut.
  */
-const BEAM_TONE = [new THREE.Color("#0f1116"), new THREE.Color("#efeeeb")];
+export const BEAM_TONE = [new THREE.Color("#0f1116"), new THREE.Color("#efeeeb")];
 
 export const TONES = {
   plaster: ["#4a5160", "#f1ede6"],
@@ -180,7 +204,7 @@ export const glassMat = new THREE.MeshStandardMaterial({
 });
 
 export const Room = memo(function Room({ anim }: { anim: Anim }) {
-  const { floor, plaster, walnut, slat } = useSurfaceTextures();
+  const { floor, plaster, slat, paint } = useSurfaces();
   const { halfW, back, front, height } = ROOM;
   const win = PLACE.window;
   const winL = win.x - win.width / 2;
@@ -200,8 +224,11 @@ export const Room = memo(function Room({ anim }: { anim: Anim }) {
       cut(worldBox(halfW - winR, height, t, (winR + halfW) / 2, height / 2, bz), "back"),
       cut(worldBox(win.width, win.sill, t, win.x, win.sill / 2, bz), "back"),
       cut(worldBox(win.width, height - win.top, t, win.x, (height + win.top) / 2, bz), "back"),
-      // Right wall and the plaster behind the slats on the left.
-      cut(worldBox(t, height, front - back, halfW + t / 2, height / 2, (front + back) / 2), "right"),
+      // The right wall, open where the commons begins, and the plaster behind
+      // the slats on the left.
+      cut(worldBox(t, height, DOORWAY.z0 - back, halfW + t / 2, height / 2, (back + DOORWAY.z0) / 2), "right"),
+      cut(worldBox(t, height, front - DOORWAY.z1, halfW + t / 2, height / 2, (DOORWAY.z1 + front) / 2), "right"),
+      cut(worldBox(t, height - DOORWAY.height, DOORWAY.z1 - DOORWAY.z0, halfW + t / 2, (height + DOORWAY.height) / 2, (DOORWAY.z0 + DOORWAY.z1) / 2), "right"),
       cut(worldBox(t, height, front - back, -halfW - t / 2, height / 2, (front + back) / 2), "left"),
       // Front wall: two piers, a head, and a kick under the steel glazing.
       cut(worldBox(0.8, height, t, -halfW + 0.4, height / 2, fz), "front"),
@@ -238,8 +265,12 @@ export const Room = memo(function Room({ anim }: { anim: Anim }) {
   const beams = useMemo(() => {
     const parts: THREE.BufferGeometry[] = [];
     for (const z of [-2.6, -0.9, 0.8, 2.5, 4.2, 5.9]) {
-      parts.push(new THREE.BoxGeometry(halfW * 2, 0.26, 0.14).translate(0, height - 0.13, z));
-      parts.push(new THREE.BoxGeometry(halfW * 2, 0.03, 0.32).translate(0, height - 0.275, z));
+      // The stairwell to the upper floor opens through the east end of the ceiling.
+      const clear = z > WELL.z0 - 0.1 && z < WELL.z1 + 0.1;
+      const w = clear ? WELL.x0 + halfW : halfW * 2;
+      const cx = clear ? (WELL.x0 - halfW) / 2 : 0;
+      parts.push(new THREE.BoxGeometry(w, 0.26, 0.14).translate(cx, height - 0.13, z));
+      parts.push(new THREE.BoxGeometry(w, 0.03, 0.32).translate(cx, height - 0.275, z));
     }
     return tagCut(mergeGeometries(parts), "top");
   }, [halfW, height]);
@@ -264,22 +295,14 @@ export const Room = memo(function Room({ anim }: { anim: Anim }) {
     return tagCut(mergeGeometries(parts), "back");
   }, [back, win.sill, win.top, win.width, win.x, winL, winR]);
 
+  // The trim round the opening into the commons, on this side of the wall.
   const door = useMemo(() => {
-    const { z, width, height: dh } = PLACE.door;
+    const { z0, z1, height: dh } = DOORWAY;
     return {
-      panel: tagCut(new THREE.BoxGeometry(0.05, dh, width).translate(halfW - 0.025, dh / 2, z), "right"),
       trim: tagCut(mergeGeometries([
-        new THREE.BoxGeometry(0.06, dh + 0.08, 0.06).translate(halfW - 0.03, (dh + 0.08) / 2, z - width / 2 - 0.03),
-        new THREE.BoxGeometry(0.06, dh + 0.08, 0.06).translate(halfW - 0.03, (dh + 0.08) / 2, z + width / 2 + 0.03),
-        new THREE.BoxGeometry(0.06, 0.06, width + 0.12).translate(halfW - 0.03, dh + 0.05, z),
-      ]), "right"),
-      handle: tagCut(mergeGeometries([
-        new THREE.CylinderGeometry(0.03, 0.03, 0.02, 20)
-          .rotateZ(Math.PI / 2)
-          .translate(halfW - 0.06, 1.02, z - width / 2 + 0.1),
-        new THREE.CylinderGeometry(0.012, 0.012, 0.12, 12)
-          .translate(halfW - 0.09, 1.02, z - width / 2 + 0.1)
-          .rotateX(0),
+        new THREE.BoxGeometry(0.06, dh + 0.08, 0.06).translate(halfW - 0.03, (dh + 0.08) / 2, z0 - 0.03),
+        new THREE.BoxGeometry(0.06, dh + 0.08, 0.06).translate(halfW - 0.03, (dh + 0.08) / 2, z1 + 0.03),
+        new THREE.BoxGeometry(0.06, 0.06, z1 - z0 + 0.12).translate(halfW - 0.03, dh + 0.05, (z0 + z1) / 2),
       ]), "right"),
     };
   }, [halfW]);
@@ -328,14 +351,19 @@ export const Room = memo(function Room({ anim }: { anim: Anim }) {
       handle: tagCut(handle, "front"),
     };
   }, [front]);
-  const ceilingGeo = useMemo(
-    () =>
-      tagCut(
-        new THREE.PlaneGeometry(halfW * 2, front - back).rotateX(Math.PI / 2).translate(0, height, (front + back) / 2),
-        "top",
-      ),
-    [back, front, halfW, height],
-  );
+  // The ceiling is also the underside of the upper floor, with the stairwell cut through it.
+  const ceilingGeo = useMemo(() => {
+    const piece = (x0: number, x1: number, z0: number, z1: number) =>
+      new THREE.PlaneGeometry(x1 - x0, z1 - z0).rotateX(Math.PI / 2).translate((x0 + x1) / 2, height, (z0 + z1) / 2);
+    return tagCut(
+      mergeGeometries([
+        piece(-halfW, WELL.x0, back, front),
+        piece(WELL.x0, halfW, back, WELL.z0),
+        piece(WELL.x0, halfW, WELL.z1, front),
+      ]),
+      "top",
+    );
+  }, [back, front, halfW, height]);
   const windowGlass = useMemo(
     () =>
       tagCut(
@@ -421,21 +449,6 @@ export const Room = memo(function Room({ anim }: { anim: Anim }) {
   );
   const toned = useRef(-1);
 
-  // The scanned plaster is a rough, stained render: right for a lamp-lit
-  // night, wrong for a sunlit studio. By day the walls are painted instead,
-  // keeping only a whisper of the plaster's relief. The two swap at the
-  // midpoint of a dusk or a dawn, where the light hides the change.
-  const paint = useMemo(
-    () =>
-      new THREE.MeshStandardMaterial({
-        color: new THREE.Color("#f3efe8"),
-        normalMap: plaster.normalMap,
-        normalScale: new THREE.Vector2(0.22, 0.22),
-        roughness: 0.94,
-        envMapIntensity: 0.35,
-      }),
-    [plaster],
-  );
   const nightWalls = useRef<THREE.Mesh>(null);
   const dayWalls = useRef<THREE.Mesh>(null);
 
@@ -479,9 +492,7 @@ export const Room = memo(function Room({ anim }: { anim: Anim }) {
       <lineSegments geometry={slatLines} material={edgeMaterial} userData={{ pfTwin: true }} />
       <mesh geometry={windowFrame} material={frameMat} />
       <mesh geometry={windowGlass} material={glassMat} userData={{ pfNoCast: true, pfNoTwin: true }} />
-      <mesh geometry={door.panel} material={doorMat} />
       <mesh geometry={door.trim} material={trimMat} />
-      <mesh geometry={door.handle} material={brassMat} />
       <mesh
         rotation={[-Math.PI / 2, 0, PLACE.rug.rot]}
         position={PLACE.rug.pos}

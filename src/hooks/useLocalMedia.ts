@@ -7,10 +7,12 @@
  * the wrong part of the screen, you catch yourself fidgeting. A practice tool
  * that hides the self-view removes the one signal that changes behaviour.
  *
- * The stream is used for display and for a level meter only. Nothing is
- * recorded, nothing is uploaded, and no MediaRecorder is constructed anywhere
- * in this feature — the transcript comes from the Web Speech API, which does
- * its own capture.
+ * The stream is used for display, a level meter, and on-device presence
+ * detection (`usePresence`). Nothing is recorded and no MediaRecorder is
+ * constructed anywhere in this feature; the transcript comes from the Web
+ * Speech API, which does its own capture. The only thing that leaves the
+ * browser is one small camera still per turn, sent to the interviewer model so
+ * it can see the call, and never stored.
  */
 import { useCallback, useEffect, useRef, useState } from "react";
 

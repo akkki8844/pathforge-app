@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react';
+import { isBannedError } from '@/lib/banNotice';
 import { useNavigate, useSearchParams } from 'react-router-dom';
 import { motion, AnimatePresence } from 'framer-motion';
 import { Mail, Lock, Eye, EyeOff, ArrowRight, Loader2, KeyRound, UserCircle } from 'lucide-react';
@@ -20,6 +21,7 @@ import { AuthQuote } from '@/components/auth/AuthQuote';
 import { STUDENT_AUTH_QUOTES } from '@/data/authQuotes';
 import { AuthShell, AuthHeading, AuthDivider } from '@/components/auth/AuthShell';
 import { Seo } from '@/components/Seo';
+import { forgetPendingOAuth } from '@/lib/auth/pendingOAuth';
 
 // zod's built-in .email() is deliberately permissive (accepts things like
 // "a@b" with no TLD). A stricter shape check on top catches the obviously-
@@ -276,9 +278,14 @@ export default function Auth() {
         setPassword('');
         navigate(redirectTo || '/dashboard');
       } else {
+        // A password sign-in is never the return leg of an earlier OAuth
+        // attempt. Clear an abandoned portal marker before auth state changes.
+        forgetPendingOAuth();
         const { error, isAdmin, isTeacher } = await signIn(email, password, stayLoggedIn);
 
         if (error) {
+          // A banned account gets the ban popup (set by signIn) instead.
+          if (isBannedError(error)) return;
           if (error.message.includes('Invalid login credentials')) {
             toast({
               variant: 'destructive',
@@ -298,7 +305,9 @@ export default function Auth() {
         promptSavePassword(email, password);
         toast({
           title: 'Welcome back!',
-          description: stayLoggedIn ? 'You\'ll stay signed in for 2 weeks.' : 'You have successfully signed in.',
+          description: stayLoggedIn
+            ? 'You\'ll stay signed in on this device.'
+            : 'You\'ll be signed out when you close your browser.',
         });
 
         // Redirect admins to admin panel, teachers to /teacher, others to redirect or home

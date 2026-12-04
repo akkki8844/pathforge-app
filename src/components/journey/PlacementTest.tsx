@@ -1,13 +1,12 @@
-import { useState, useMemo } from "react";
+import { useState, useMemo, useRef, useEffect } from "react";
 import { motion, AnimatePresence } from "framer-motion";
-import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription } from "@/components/ui/dialog";
+import { Dialog, DialogClose, DialogContent, DialogHeader, DialogTitle, DialogDescription } from "@/components/ui/dialog";
 import { Button } from "@/components/ui/button";
-import { Label } from "@/components/ui/label";
 import { RadioGroup, RadioGroupItem } from "@/components/ui/radio-group";
-import { Gauge, ArrowRight, ArrowLeft, Check, GraduationCap, Rocket, Trophy, Users, Award, Loader2 } from "lucide-react";
+import { AlertCircle, Gauge, X, ArrowRight, ArrowLeft, Check, GraduationCap, Rocket, Trophy, Users, Award, Loader2 } from "lucide-react";
 import {
   PlacementAnswers, placeUserAtLevel, getLevelById,
-  type Tier, type YesNoNA,
+  type LevelId, type Tier, type YesNoNA,
 } from "@/lib/journeyLevels";
 import { useUsage } from "@/contexts/UsageContext";
 import { toast } from "sonner";
@@ -410,7 +409,10 @@ const SECTIONS: Section[] = [
   },
 ];
 
-// Defaults — every question must have a value before we score.
+// A type-complete base for scoring only. The test cannot be submitted until
+// every question has a real answer, so none of these is ever used as one -
+// they used to pre-select an answer on every question, which let a student
+// click straight through without reading anything.
 const DEFAULTS: PlacementAnswers = {
   apIbCount: 0,
   gpaTier: "na",
@@ -449,30 +451,59 @@ const DEFAULTS: PlacementAnswers = {
   publicAudience: "none",
 };
 
+const TOTAL_QUESTIONS = SECTIONS.reduce((n, s) => n + s.questions.length, 0);
+
+/** Red asterisk on a required question; screen readers hear "required" instead. */
+function RequiredMark() {
+  return (
+    <>
+      {/* The word joiner keeps the asterisk on the line of the word before it. */}
+      <span aria-hidden className="ml-1 text-red-600 dark:text-red-400">&#8288;*</span>
+      <span className="sr-only"> (required)</span>
+    </>
+  );
+}
+
 export function PlacementTest({ open, onOpenChange, grade, overallScore, onPlace }: Props) {
   const { consumeUsage } = useUsage();
   const [sectionIdx, setSectionIdx] = useState(0);
-  const [answers, setAnswers] = useState<PlacementAnswers>(DEFAULTS);
-  const [touched, setTouched] = useState<Set<string>>(new Set());
-  const [result, setResult] = useState<number | null>(null);
+  const [answers, setAnswers] = useState<Partial<PlacementAnswers>>({});
+  // Errors stay hidden until the student tries to leave a section with gaps.
+  const [showErrors, setShowErrors] = useState(false);
+  const [result, setResult] = useState<LevelId | null>(null);
   const [submitting, setSubmitting] = useState(false);
+  const scrollRef = useRef<HTMLDivElement>(null);
 
   const totalSections = SECTIONS.length;
   const section = SECTIONS[sectionIdx];
-  const totalQuestions = useMemo(() => SECTIONS.reduce((n, s) => n + s.questions.length, 0), []);
-  const answeredCount = touched.size;
+  const isAnswered = (key: keyof PlacementAnswers) => answers[key] !== undefined;
+  const sectionMissing = (i: number) => SECTIONS[i].questions.filter((q) => !isAnswered(q.key));
+  const missingHere = section ? sectionMissing(sectionIdx) : [];
+  const answeredCount = useMemo(
+    () => SECTIONS.reduce((n, s) => n + s.questions.filter((q) => answers[q.key] !== undefined).length, 0),
+    [answers],
+  );
   const isLastSection = sectionIdx === totalSections - 1;
-  const allAnswered = answeredCount === totalQuestions;
+  const allAnswered = answeredCount === TOTAL_QUESTIONS;
+
+  // Each section starts at its top, not wherever the last one was scrolled to.
+  useEffect(() => {
+    scrollRef.current?.scrollTo({ top: 0, behavior: "auto" });
+  }, [sectionIdx, result]);
 
   const setAnswer = (key: keyof PlacementAnswers, value: string | number) => {
-    setAnswers((prev) => ({ ...prev, [key]: value as never }));
-    setTouched((prev) => new Set(prev).add(key));
+    setAnswers((prev) => ({ ...prev, [key]: value }));
+  };
+
+  const goToSection = (i: number) => {
+    setShowErrors(false);
+    setSectionIdx(i);
   };
 
   const reset = () => {
     setSectionIdx(0);
-    setAnswers(DEFAULTS);
-    setTouched(new Set());
+    setAnswers({});
+    setShowErrors(false);
     setResult(null);
   };
 
@@ -481,26 +512,49 @@ export function PlacementTest({ open, onOpenChange, grade, overallScore, onPlace
     if (!o) setTimeout(reset, 300);
   };
 
+  /** Bring the first unanswered question into view and put focus on its first option. */
+  const revealMissing = (key: string) => {
+    setShowErrors(true);
+    requestAnimationFrame(() => {
+      const el = document.getElementById(`placement-q-${key}`);
+      if (!el) return;
+      el.scrollIntoView({ behavior: "smooth", block: "center" });
+      el.querySelector<HTMLElement>('button[role="radio"]')?.focus({ preventScroll: true });
+    });
+  };
+
   const handleSubmit = async () => {
+    // Every section, not just this one: nothing is scored on a guess.
+    const gap = SECTIONS.findIndex((_, i) => sectionMissing(i).length > 0);
+    if (gap !== -1) {
+      setSectionIdx(gap);
+      setShowErrors(true);
+      toast.error(`Answer every question in "${SECTIONS[gap].title}" first.`);
+      return;
+    }
     setSubmitting(true);
     const ok = await consumeUsage();
     if (!ok) {
       setSubmitting(false);
-      toast.error("You have used 100% of your allowance — the placement test needs some left.");
+      toast.error("You have used 100% of your allowance - the placement test needs some left.");
       return;
     }
-    const lvl = placeUserAtLevel(answers, grade, overallScore);
+    const lvl = placeUserAtLevel({ ...DEFAULTS, ...answers }, grade, overallScore);
     setResult(lvl);
     setSubmitting(false);
   };
 
   const next = () => {
-    if (sectionIdx < totalSections - 1) setSectionIdx(sectionIdx + 1);
+    if (missingHere.length > 0) {
+      revealMissing(missingHere[0].key);
+      return;
+    }
+    if (!isLastSection) goToSection(sectionIdx + 1);
     else handleSubmit();
   };
 
   const prev = () => {
-    if (sectionIdx > 0) setSectionIdx(sectionIdx - 1);
+    if (sectionIdx > 0) goToSection(sectionIdx - 1);
   };
 
   const confirm = () => {
@@ -514,44 +568,71 @@ export function PlacementTest({ open, onOpenChange, grade, overallScore, onPlace
 
   return (
     <Dialog open={open} onOpenChange={handleClose}>
-      <DialogContent className="max-w-[70rem] max-h-[92dvh] overflow-y-auto p-0">
+      {/* `sm:p-0` as well: the base dialog sets `sm:p-7`, which a plain `p-0`
+          does not override, and that padding inset the sticky header and footer.
+          The built-in close button is hidden because it sits under the sticky
+          header and scrolls away with the questions; the header carries its own. */}
+      <DialogContent
+        ref={scrollRef}
+        className="max-w-3xl max-h-[92dvh] gap-0 overflow-y-auto p-0 sm:p-0 [&>button:last-child]:hidden"
+      >
         {/* Sticky header */}
-        <div className="sticky top-0 z-10 bg-background/95 backdrop-blur border-b border-border px-6 sm:px-8 pt-6 pb-4">
-          <DialogHeader className="space-y-2">
+        <div className="sticky top-0 z-10 border-b border-border bg-background/95 px-6 pb-4 pt-6 backdrop-blur sm:px-8">
+          <DialogClose className="absolute right-4 top-4 rounded-sm opacity-70 ring-offset-background transition-opacity hover:opacity-100 focus:outline-none focus:ring-2 focus:ring-ring focus:ring-offset-2">
+            <X className="h-4 w-4" />
+            <span className="sr-only">Close</span>
+          </DialogClose>
+          <DialogHeader className="space-y-1.5 pr-6 text-left">
             <DialogTitle className="flex items-center gap-2 text-xl">
-              <Gauge className="w-5 h-5 text-primary" />
-              Place Me on the Journey
+              <Gauge className="h-5 w-5 text-primary" />
+              Place me on the journey
             </DialogTitle>
             <DialogDescription>
-              35 detailed questions across 5 sections — about 4 minutes. The deeper your answers, the more accurately we place you on the path. <span className="text-foreground font-medium">Counts toward your usage when submitted.</span>
+              {TOTAL_QUESTIONS} questions in {totalSections} sections, about 4 minutes. Counts toward your usage when you submit.
             </DialogDescription>
           </DialogHeader>
 
-          {/* Section pips */}
+          {/* Section tabs: finished ones can be revisited, later ones open in order */}
           {result === null && (
-            <div className="mt-4 flex items-center gap-2">
-              {SECTIONS.map((s, i) => (
-                <div key={s.id} className="flex-1">
-                  <div
-                    className={`h-1.5 rounded-full transition-all ${
-                      i < sectionIdx ? "bg-primary" : i === sectionIdx ? "bg-primary" : "bg-muted"
-                    }`}
-                  />
-                  <div className={`mt-1.5 text-[10px] uppercase tracking-wider font-semibold text-center ${i === sectionIdx ? "text-primary" : "text-muted-foreground"}`}>
-                    {/* First word of the section title, e.g. "Research" from
-                        "Research, Internships & Recognition" — `split(" ")`
-                        alone left the comma attached, so the tab read
-                        "RESEARCH," in the one section whose title has a comma
-                        right after its first word. */}
-                    {s.title.split(" ")[0].replace(/[,.:;]+$/, "")}
-                  </div>
-                </div>
-              ))}
-            </div>
+            <ol className="mt-4 grid grid-cols-5 gap-2" aria-label="Sections">
+              {SECTIONS.map((s, i) => {
+                const done = sectionMissing(i).length === 0;
+                const active = i === sectionIdx;
+                const reachable = i < sectionIdx;
+                return (
+                  <li key={s.id}>
+                    <button
+                      type="button"
+                      onClick={() => reachable && goToSection(i)}
+                      disabled={!reachable}
+                      aria-current={active ? "step" : undefined}
+                      className={`w-full text-left ${reachable ? "cursor-pointer" : "cursor-default"}`}
+                    >
+                      <span
+                        className={`block h-1.5 rounded-full transition-colors ${
+                          active ? "bg-primary" : done ? "bg-primary/60" : "bg-muted"
+                        }`}
+                      />
+                      <span
+                        className={`mt-1.5 hidden items-center gap-1 truncate text-[10px] font-semibold uppercase tracking-wider sm:flex ${
+                          active ? "text-primary" : "text-muted-foreground"
+                        }`}
+                      >
+                        {done && !active && <Check className="h-3 w-3 shrink-0" />}
+                        {/* First word of the section title, e.g. "Research" from
+                            "Research, Internships & Recognition", with any trailing
+                            punctuation dropped. */}
+                        {s.title.split(" ")[0].replace(/[,.:;]+$/, "")}
+                      </span>
+                    </button>
+                  </li>
+                );
+              })}
+            </ol>
           )}
         </div>
 
-        <div className="px-6 sm:px-8 py-6">
+        <div className="px-6 py-6 sm:px-8">
           <AnimatePresence mode="wait">
             {result === null ? (
               <motion.div
@@ -560,36 +641,58 @@ export function PlacementTest({ open, onOpenChange, grade, overallScore, onPlace
                 animate={{ opacity: 1, x: 0 }}
                 exit={{ opacity: 0, x: -20 }}
                 transition={{ duration: 0.2 }}
-                className="space-y-6"
+                className="space-y-5"
               >
                 {/* Section intro */}
                 <div className="flex items-start gap-3">
-                  {Icon && <div className="shrink-0 w-10 h-10 rounded-xl bg-primary/10 text-primary flex items-center justify-center"><Icon className="w-5 h-5" /></div>}
-                  <div>
-                    <div className="text-[11px] font-semibold uppercase tracking-wider text-muted-foreground">
-                      Section {sectionIdx + 1} of {totalSections}
+                  {Icon && (
+                    <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-primary/10 text-primary">
+                      <Icon className="h-5 w-5" />
+                    </div>
+                  )}
+                  <div className="min-w-0 flex-1">
+                    <div className="flex flex-wrap items-baseline justify-between gap-x-4">
+                      <div className="text-[11px] font-semibold uppercase tracking-wider text-muted-foreground">
+                        Section {sectionIdx + 1} of {totalSections}
+                      </div>
+                      <div className="text-xs text-muted-foreground">
+                        <span aria-hidden className="text-red-600 dark:text-red-400">*</span> Required
+                      </div>
                     </div>
                     <h3 className="text-lg font-bold text-foreground">{section.title}</h3>
-                    <p className="text-sm text-muted-foreground mt-0.5">{section.intro}</p>
+                    <p className="mt-0.5 text-xs leading-relaxed text-muted-foreground">{section.intro}</p>
                   </div>
                 </div>
 
                 {/* Questions */}
-                <div className="space-y-6">
+                <div className="space-y-4">
                   {section.questions.map((qq, idx) => {
-                    const value = String(answers[qq.key]);
+                    const answered = isAnswered(qq.key);
+                    const value = answered ? String(answers[qq.key]) : "";
+                    const invalid = showErrors && !answered;
+                    const labelId = `placement-q-${qq.key}-label`;
                     return (
-                      <div key={qq.key} className="rounded-xl border border-border bg-card p-4 sm:p-5">
-                        <Label className="text-sm font-semibold text-foreground leading-snug block">
-                          {idx + 1}. {qq.q}
-                        </Label>
-                        {qq.sub && <p className="text-xs text-muted-foreground mt-1">{qq.sub}</p>}
+                      <div
+                        key={qq.key}
+                        id={`placement-q-${qq.key}`}
+                        className={`scroll-mt-40 rounded-xl border bg-card p-4 transition-colors sm:p-5 ${
+                          invalid ? "border-red-400 dark:border-red-500/60" : "border-border"
+                        }`}
+                      >
+                        <p id={labelId} className="text-sm font-semibold leading-snug text-foreground">
+                          <span className="mr-1 tabular-nums text-muted-foreground">{idx + 1}.</span>
+                          {qq.q}
+                          <RequiredMark />
+                        </p>
+                        {qq.sub && <p className="mt-1 text-xs text-muted-foreground">{qq.sub}</p>}
                         <RadioGroup
                           value={value}
                           onValueChange={(v) =>
                             setAnswer(qq.key, qq.type === "number_select" ? Number(v) : v)
                           }
-                          className="mt-3 grid sm:grid-cols-2 gap-2"
+                          aria-labelledby={labelId}
+                          aria-required
+                          className="mt-3 grid gap-2 sm:grid-cols-2"
                         >
                           {qq.options.map((opt) => {
                             const id = `${qq.key}-${opt.value}`;
@@ -598,7 +701,7 @@ export function PlacementTest({ open, onOpenChange, grade, overallScore, onPlace
                               <label
                                 key={id}
                                 htmlFor={id}
-                                className={`flex items-start gap-2.5 rounded-lg border p-2.5 text-sm cursor-pointer transition-all ${
+                                className={`flex cursor-pointer items-start gap-2.5 rounded-lg border p-2.5 text-sm transition-colors ${
                                   checked
                                     ? "border-primary bg-primary/5"
                                     : "border-border hover:border-primary/40 hover:bg-muted/30"
@@ -610,6 +713,22 @@ export function PlacementTest({ open, onOpenChange, grade, overallScore, onPlace
                             );
                           })}
                         </RadioGroup>
+                        <AnimatePresence initial={false}>
+                          {invalid && (
+                            <motion.p
+                              key="error"
+                              role="alert"
+                              initial={{ opacity: 0, y: -4 }}
+                              animate={{ opacity: 1, y: 0 }}
+                              exit={{ opacity: 0 }}
+                              transition={{ duration: 0.15 }}
+                              className="mt-2.5 flex items-center gap-1.5 text-xs font-medium text-red-600 dark:text-red-400"
+                            >
+                              <AlertCircle className="h-3.5 w-3.5 shrink-0" />
+                              Pick an answer to continue.
+                            </motion.p>
+                          )}
+                        </AnimatePresence>
                       </div>
                     );
                   })}
@@ -620,20 +739,20 @@ export function PlacementTest({ open, onOpenChange, grade, overallScore, onPlace
                 key="result"
                 initial={{ opacity: 0, scale: 0.95 }}
                 animate={{ opacity: 1, scale: 1 }}
-                className="text-center py-6 space-y-5"
+                className="space-y-5 py-6 text-center"
               >
-                <div className="mx-auto w-24 h-24 rounded-full bg-gradient-to-br from-primary to-accent flex items-center justify-center shadow-xl">
+                <div className="mx-auto flex h-24 w-24 items-center justify-center rounded-full bg-primary shadow-xl">
                   <span className="text-4xl font-bold text-primary-foreground">{result}</span>
                 </div>
                 <div>
-                  <div className="text-xs font-semibold text-muted-foreground uppercase tracking-wider">
+                  <div className="text-xs font-semibold uppercase tracking-wider text-muted-foreground">
                     Your placement
                   </div>
-                  <h3 className="text-2xl sm:text-3xl font-bold text-foreground mt-1">
-                    Level {result}: {getLevelById(result as any).name}
+                  <h3 className="mt-1 text-2xl font-bold text-foreground sm:text-3xl">
+                    Level {result}: {getLevelById(result).name}
                   </h3>
-                  <p className="text-sm text-muted-foreground mt-2 max-w-md mx-auto leading-relaxed">
-                    {getLevelById(result as any).tagline}. We've unlocked everything below — start where you are, skip what you've already proven.
+                  <p className="mx-auto mt-2 max-w-md text-sm leading-relaxed text-muted-foreground">
+                    {getLevelById(result).tagline}. We've unlocked everything below. Start where you are, skip what you've already proven.
                   </p>
                 </div>
               </motion.div>
@@ -642,34 +761,50 @@ export function PlacementTest({ open, onOpenChange, grade, overallScore, onPlace
         </div>
 
         {/* Sticky footer */}
-        <div className="sticky bottom-0 z-10 bg-background/95 backdrop-blur border-t border-border px-6 sm:px-8 py-4">
+        <div className="sticky bottom-0 z-10 border-t border-border bg-background/95 px-6 py-4 backdrop-blur sm:px-8">
           {result === null ? (
-            <div className="flex items-center justify-between gap-3 flex-wrap">
-              <div className="text-xs text-muted-foreground">
-                {answeredCount} / {totalQuestions} answered
-                {isLastSection && !allAnswered && (
-                  <span className="text-amber-600"> — answer every question to calculate your level</span>
+            <div className="flex flex-wrap items-center justify-between gap-3">
+              <div className="text-xs text-muted-foreground" aria-live="polite">
+                {missingHere.length === 0 ? (
+                  <span className="inline-flex items-center gap-1 font-medium text-foreground">
+                    <Check className="h-3.5 w-3.5 text-primary" />
+                    Section complete
+                  </span>
+                ) : (
+                  <span>
+                    <span className="tabular-nums">{section.questions.length - missingHere.length}/{section.questions.length}</span> answered in this section
+                  </span>
                 )}
+                <span className="ml-2 tabular-nums text-muted-foreground/80">({answeredCount}/{TOTAL_QUESTIONS} overall)</span>
               </div>
-              <div className="flex items-center gap-2">
+              <div className="ml-auto flex items-center gap-2">
                 <Button variant="outline" onClick={prev} disabled={sectionIdx === 0 || submitting} className="gap-2">
-                  <ArrowLeft className="w-4 h-4" /> Back
+                  <ArrowLeft className="h-4 w-4" /> Back
                 </Button>
+                {/* Never `disabled` for a gap: pressing it early points at the
+                    first unanswered question instead of moving on. */}
                 <Button
                   onClick={next}
-                  disabled={submitting || (isLastSection && !allAnswered)}
-                  className="gap-2"
+                  disabled={submitting}
+                  aria-disabled={missingHere.length > 0 || (isLastSection && !allAnswered) || undefined}
+                  className={`gap-2 ${missingHere.length > 0 ? "opacity-60" : ""}`}
                 >
-                  {submitting ? <Loader2 className="w-4 h-4 animate-spin" /> : sectionIdx === totalSections - 1 ? <Check className="w-4 h-4" /> : <ArrowRight className="w-4 h-4" />}
-                  {sectionIdx === totalSections - 1 ? "Calculate Level" : "Next Section"}
+                  {submitting ? (
+                    <Loader2 className="h-4 w-4 animate-spin" />
+                  ) : isLastSection ? (
+                    <Check className="h-4 w-4" />
+                  ) : (
+                    <ArrowRight className="h-4 w-4" />
+                  )}
+                  {isLastSection ? "Calculate level" : "Next section"}
                 </Button>
               </div>
             </div>
           ) : (
-            <div className="flex gap-2 justify-end">
+            <div className="flex justify-end gap-2">
               <Button variant="outline" onClick={reset}>Re-take</Button>
               <Button onClick={confirm} className="gap-2">
-                Skip ahead to Level {result} <ArrowRight className="w-4 h-4" />
+                Skip ahead to Level {result} <ArrowRight className="h-4 w-4" />
               </Button>
             </div>
           )}

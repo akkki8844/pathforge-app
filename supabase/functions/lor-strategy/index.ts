@@ -3,6 +3,7 @@
 // the student's intended major, grade, and target tier. Costs 1 credit.
 
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2.45.0";
+import { callAIGatewayWithFallback } from "../_shared/aiGateway.ts";
 
 const corsHeaders = {
   "Access-Control-Allow-Origin": "*",
@@ -70,7 +71,16 @@ Deno.serve(async (req) => {
     }
 
     // Charge 1 credit
-    const { data: ok } = await userClient.rpc("consume_credits", { amount: 1, _feature_type: "lor_strategy" });
+    // Pass _feature_type explicitly: the database still carries both the old
+    // consume_credits(integer) and the current consume_credits(integer, text)
+    // overloads, and an `amount`-only payload leaves PostgREST to pick between
+    // them. Naming both arguments resolves to exactly one function and gets the
+    // call logged into ai_usage_logs.
+    const { data: ok, error: creditErr } = await userClient.rpc("consume_credits", { amount: 1, _feature_type: "lor_strategy" });
+    if (creditErr) {
+      console.error("consume_credits failed", creditErr);
+      return json({ error: "Could not deduct credit" }, 500);
+    }
     if (!ok) return json({ error: "Out of credits" }, 402);
 
     const profile = {
@@ -104,14 +114,10 @@ Task:
 2. For each, give a one-sentence reasoning tied to the student's major/targets.
 3. List 0-4 GAPS in the lineup (missing subject coverage, missing recency, missing leadership voice, etc.).`;
 
-    const aiResp = await fetch("https://ai.gateway.lovable.dev/v1/chat/completions", {
-      method: "POST",
-      headers: {
-        Authorization: `Bearer ${LOVABLE_API_KEY}`,
-        "Content-Type": "application/json",
-      },
-      body: JSON.stringify({
-        model: "google/gemini-3-flash-preview",
+    const result = await callAIGatewayWithFallback(
+      LOVABLE_API_KEY,
+      ["google/gemini-2.5-flash", "google/gemini-3-flash-preview"],
+      {
         messages: [
           { role: "system", content: systemPrompt },
           { role: "user", content: userPrompt },
@@ -160,18 +166,17 @@ Task:
           },
         }],
         tool_choice: { type: "function", function: { name: "deliver_lor_strategy" } },
-      }),
-    });
+      },
+    );
 
-    if (!aiResp.ok) {
-      const t = await aiResp.text();
-      console.error("AI gateway error", aiResp.status, t);
-      if (aiResp.status === 429) return json({ error: "Rate limited, try again shortly." }, 429);
-      if (aiResp.status === 402) return json({ error: "AI credits exhausted on the workspace." }, 402);
+    if (!result.ok) {
+      console.error("AI gateway error", result.status, result.errText);
+      if (result.status === 429) return json({ error: "Rate limited, try again shortly." }, 429);
+      if (result.status === 402) return json({ error: "AI credits exhausted on the workspace." }, 402);
       return json({ error: "AI service error" }, 500);
     }
 
-    const aiJson = await aiResp.json();
+    const aiJson = result.data;
     const call = aiJson?.choices?.[0]?.message?.tool_calls?.[0];
     let parsed: { summary: string; ranked: Ranked[]; gaps: Gap[] } = {
       summary: "", ranked: [], gaps: [],

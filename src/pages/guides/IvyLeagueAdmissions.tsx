@@ -54,6 +54,51 @@ const STEPS = [
   },
 ];
 
+/** Checked against each school's official pages on this date. */
+const REVIEWED = "13 November 2026";
+
+/** Testing policy for applications open now (the 2026–27 cycle). */
+const TESTING = [
+  { school: "Harvard", policy: "SAT or ACT required. Other exam results are accepted only if you cannot access the SAT or ACT." },
+  { school: "Yale", policy: "SAT or ACT required. International leaving exams do not meet the requirement." },
+  { school: "Princeton", policy: "Optional for students entering in fall 2027. Required again from the 2027–28 cycle." },
+  { school: "Columbia", policy: "Optional for the 2026–27 cycle. Required from the 2027–28 cycle, with waivers on request." },
+  { school: "Penn", policy: "SAT or ACT required, with a hardship waiver available." },
+  { school: "Cornell", policy: "SAT or ACT required." },
+  { school: "Brown", policy: "SAT or ACT required." },
+  { school: "Dartmouth", policy: "Required. Applicants from schools outside the US may use AP, IB, A-level or national exam results instead." },
+];
+
+/** How each Ivy treats international applicants who ask for financial aid. */
+const AID = [
+  { school: "Harvard", policy: "Need-blind", note: "Decisions are made without regard to whether you applied for aid; meets demonstrated need." },
+  { school: "Yale", policy: "Need-blind", note: "Applies to all applicants regardless of citizenship; meets 100% of demonstrated need." },
+  { school: "Princeton", policy: "Need-blind", note: "Meets the full need of admitted international students, as for US students." },
+  { school: "Dartmouth", policy: "Need-blind", note: "Meets the demonstrated need of all admitted students, including those from other countries." },
+  { school: "Brown", policy: "Need-blind", note: "For international first-year applicants since fall 2025 entry; the CSS Profile is required for aid." },
+  { school: "Columbia", policy: "Need-aware", note: "Meets 100% of demonstrated need; aid must be requested when you apply." },
+  { school: "Cornell", policy: "Need-aware", note: "The CSS Profile must be filed with your admission application to receive Cornell grant aid at any point." },
+  { school: "Penn", policy: "Need-aware", note: "Check Penn's international aid page for how aid is awarded." },
+];
+
+const SOURCES = [
+  ["Harvard: international applicants", "https://college.harvard.edu/admissions/apply/international-applicants"],
+  ["Yale: international students", "https://admissions.yale.edu/international"],
+  ["Yale: standardized testing", "https://admissions.yale.edu/standardized-testing"],
+  ["Princeton: standardized testing", "https://admission.princeton.edu/apply/standardized-testing"],
+  ["Princeton: international students", "https://admission.princeton.edu/apply/international-students"],
+  ["Columbia: testing policy", "https://undergrad.admissions.columbia.edu/apply/process/testing"],
+  ["Columbia: international financial aid", "https://undergrad.admissions.columbia.edu/apply/international/aid"],
+  ["Penn: testing", "https://admissions.upenn.edu/how-to-apply/preparing-your-application/testing"],
+  ["Penn: international financial aid", "https://srfs.upenn.edu/financial-aid/international"],
+  ["Cornell: first-year applicants", "https://admissions.cornell.edu/how-to-apply/first-year-applicants"],
+  ["Cornell: international financial aid", "https://finaid.cornell.edu/first-year-and-transfer-students-international"],
+  ["Brown: standardized tests", "https://admission.brown.edu/index.php/first-year/standardized-tests"],
+  ["Brown: international financial aid", "https://finaid.brown.edu/apply/first-year-international"],
+  ["Dartmouth: testing policy", "https://admissions.dartmouth.edu/apply/testing-policy"],
+  ["Dartmouth: international financial aid", "https://financialaid.dartmouth.edu/apply-aid/international-students"],
+] as const;
+
 const FAQS = [
   {
     q: "What GPA and test scores do you need to get into an Ivy League college?",
@@ -72,8 +117,20 @@ const FAQS = [
     a: "Grade 9 or 10 is when the through-line is cheapest to build, because commitments have time to compound into evidence. Starting in grade 11 is still workable — it just means being far more selective about what you take on.",
   },
   {
-    q: "Do international students face different odds?",
-    a: "Generally yes: most Ivies admit a smaller share of international applicants and financial-aid policies differ by school, with only a few need-blind for international students. Verify each school's current international aid policy directly on its admissions site.",
+    q: "Is it harder to get in as an international student?",
+    a: "Every Ivy reads international applicants through the same holistic process, and Harvard states it has no quotas by citizenship. The real difference is money: Harvard, Yale, Princeton, Dartmouth and Brown are need-blind for international applicants, while Columbia, Penn and Cornell are need-aware, so asking for aid can be weighed in the decision there.",
+  },
+  {
+    q: "Can I apply to the Ivy League from a CBSE, ISC or state-board school?",
+    a: "Yes. US colleges read your grades in your school's own scale, alongside a school profile from your counsellor that explains your board and what your school offers. There is no required board, and no published minimum percentage at any Ivy.",
+  },
+  {
+    q: "Do Indian students need the SAT or ACT for the Ivy League?",
+    a: "For applications open now, Harvard, Yale, Penn, Cornell and Brown require the SAT or ACT. Dartmouth also requires testing but lets applicants from schools outside the US use national exam, AP, IB or A-level results instead. Princeton and Columbia are test-optional this cycle and both require scores again from the 2027–28 cycle.",
+  },
+  {
+    q: "Do I need TOEFL or IELTS?",
+    a: "It depends on the school. Harvard does not require an English proficiency test from first-year applicants. Yale requires one only from non-native speakers who have not had at least two years of secondary education taught in English, so most students at English-medium schools are exempt there. Check each school's international page.",
   },
 ];
 
@@ -83,8 +140,8 @@ export default function IvyLeagueAdmissions() {
   return (
     <div className="py-10 sm:py-16 relative overflow-hidden">
       <Seo
-        title="Ivy League Admissions"
-        description="A practical, evidence-based guide to how to get into Ivy League colleges and schools — building a coherent profile, choosing niche activities, essays, recommendations and list strategy."
+        title="How to Get Into Ivy League Colleges from India"
+        description="How to get into Ivy League colleges from India: CBSE, ISC and IB context, SAT and ACT rules, need-blind aid for international students, essays and your list."
         path="/guides/ivy-league-admissions"
         type="article"
         jsonLd={[
@@ -92,11 +149,12 @@ export default function IvyLeagueAdmissions() {
             "@context": "https://schema.org",
             "@type": "Article",
             "@id": `${url}#article`,
-            headline: "How to Get Into Ivy League Colleges",
+            headline: "How to Get Into Ivy League Colleges, Including from India",
             description:
               "A step-by-step guide to getting into Ivy League colleges: building a coherent through-line, evidencing it, niche activities, essays, recommendations and list strategy.",
             author: { "@type": "Organization", name: "Pathforge" },
             publisher: { "@type": "Organization", name: "Pathforge" },
+            dateModified: "2026-11-13",
             mainEntityOfPage: url,
             inLanguage: "en",
           },
@@ -130,7 +188,7 @@ export default function IvyLeagueAdmissions() {
             transition={{ delay: 0.05 }}
             className="text-3xl sm:text-4xl font-bold text-foreground"
           >
-            How to get into Ivy League colleges
+            How to get into Ivy League colleges, including from India
           </motion.h1>
           <motion.p
             initial={{ opacity: 0, y: 8 }}
@@ -138,12 +196,16 @@ export default function IvyLeagueAdmissions() {
             transition={{ delay: 0.1 }}
             className="mt-4 text-base text-muted-foreground leading-relaxed"
           >
-            Every Ivy League college or university admits a single-digit share of applicants, and
-            almost all of those applicants have strong grades. The deciding factor is rarely one
+            Ivy League colleges admit a small fraction of the students who apply, and most of
+            those applicants have strong grades. The deciding factor is rarely one
             more award — it is whether the file reads as one coherent person with verifiable
             evidence behind every claim. This is the method Pathforge builds around, written out
-            in full.
+            in full, with a section for students applying from India.
           </motion.p>
+          <p className="mt-3 text-xs text-muted-foreground">
+            Testing and financial-aid rules checked on {REVIEWED} against each school&rsquo;s
+            official pages. Policies change every cycle; the sources are listed at the end.
+          </p>
         </header>
 
         <ScrollReveal>
@@ -232,6 +294,113 @@ export default function IvyLeagueAdmissions() {
         </ScrollReveal>
 
         <ScrollReveal>
+          <section className="mb-12" id="from-india">
+            <h2 className="text-xl font-semibold text-foreground mb-3">
+              Applying to the Ivy League from India
+            </h2>
+            <p className="text-sm text-muted-foreground leading-relaxed mb-3">
+              The method above is the same for every applicant. What changes from India is the
+              paperwork around it: how your board&rsquo;s grades are read, which tests count, and
+              how financial aid affects the decision.
+            </p>
+
+            <h3 className="text-base font-semibold text-foreground mt-6 mb-1.5">Your board and your grades</h3>
+            <p className="text-sm text-muted-foreground leading-relaxed mb-3">
+              CBSE, ISC, IB and state-board students all apply the same way. Your counsellor sends
+              your grades with a school profile that explains your board, its marking scale and
+              what your school offers. Report grades on the scale your school uses; do not convert
+              percentages into a US GPA yourself unless a form asks for it. No Ivy publishes a
+              minimum percentage.
+            </p>
+            <p className="text-sm text-muted-foreground leading-relaxed">
+              Class 12 board results usually arrive after decisions, so colleges rely on your
+              earlier results and your school&rsquo;s own Class 12 exams. If your school has not
+              sent students to US colleges before, ask your counsellor in grade 11 so they have
+              time to prepare the profile and learn the Common App counsellor forms.
+            </p>
+
+            <h3 className="text-base font-semibold text-foreground mt-6 mb-3">SAT and ACT, school by school</h3>
+            <div className="overflow-x-auto rounded-xl border border-border/60">
+              <table className="w-full text-left text-sm">
+                <caption className="sr-only">
+                  Standardized testing policy at each Ivy League school for the current admissions cycle
+                </caption>
+                <thead className="bg-muted/40">
+                  <tr>
+                    <th scope="col" className="px-4 py-3 font-semibold text-foreground">School</th>
+                    <th scope="col" className="px-4 py-3 font-semibold text-foreground">Testing for applications open now</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {TESTING.map((t) => (
+                    <tr key={t.school} className="border-t border-border/50 align-top">
+                      <th scope="row" className="px-4 py-3 font-medium text-foreground whitespace-nowrap">{t.school}</th>
+                      <td className="px-4 py-3 text-muted-foreground">{t.policy}</td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+
+            <h3 className="text-base font-semibold text-foreground mt-6 mb-1.5">English proficiency tests</h3>
+            <p className="text-sm text-muted-foreground leading-relaxed">
+              Harvard does not require TOEFL, IELTS or Duolingo from first-year applicants. Yale
+              requires one only from non-native speakers without at least two years of
+              English-medium secondary education, which exempts most students at English-medium
+              CBSE, ISC and IB schools. Other schools set their own rules, so check each
+              international page.
+            </p>
+
+            <h3 className="text-base font-semibold text-foreground mt-6 mb-1.5">Financial aid for international students</h3>
+            <p className="text-sm text-muted-foreground leading-relaxed mb-3">
+              Need-blind means the admission decision ignores whether you asked for aid.
+              Need-aware means it can be weighed. Either way, aid at these schools depends on your
+              family&rsquo;s finances, not your marks; Columbia, for example, states it awards no
+              merit scholarships.
+            </p>
+            <div className="overflow-x-auto rounded-xl border border-border/60">
+              <table className="w-full text-left text-sm">
+                <caption className="sr-only">
+                  Need-blind or need-aware admission for international applicants at each Ivy League school
+                </caption>
+                <thead className="bg-muted/40">
+                  <tr>
+                    <th scope="col" className="px-4 py-3 font-semibold text-foreground">School</th>
+                    <th scope="col" className="px-4 py-3 font-semibold text-foreground">International applicants</th>
+                    <th scope="col" className="px-4 py-3 font-semibold text-foreground">What the school states</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {AID.map((a) => (
+                    <tr key={a.school} className="border-t border-border/50 align-top">
+                      <th scope="row" className="px-4 py-3 font-medium text-foreground whitespace-nowrap">{a.school}</th>
+                      <td className="px-4 py-3 text-foreground whitespace-nowrap">{a.policy}</td>
+                      <td className="px-4 py-3 text-muted-foreground">{a.note}</td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+            <p className="mt-3 text-sm text-muted-foreground leading-relaxed">
+              <strong className="text-foreground">If you will need aid, ask for it when you apply.</strong>{" "}
+              Columbia will not award aid later to an international student admitted without
+              requesting it, Cornell requires the CSS Profile with the admission application, and
+              Yale asks international students to apply for aid once, at the time of admission.
+            </p>
+
+            <h3 className="text-base font-semibold text-foreground mt-6 mb-1.5">Activities without a big budget</h3>
+            <p className="text-sm text-muted-foreground leading-relaxed">
+              Evidence matters more than expense. Our guide to{" "}
+              <Link to="/guides/extracurricular-activities" className="underline hover:text-accent">
+                extracurricular activities for students in India
+              </Link>{" "}
+              covers programmes you can enter from India, free projects that produce real results,
+              and how to fit them into the Common App&rsquo;s 150-character descriptions.
+            </p>
+          </section>
+        </ScrollReveal>
+
+        <ScrollReveal>
           <section className="mb-12">
             <h2 className="text-xl font-semibold text-foreground mb-3">
               A grade-by-grade timeline
@@ -281,6 +450,30 @@ export default function IvyLeagueAdmissions() {
         </ScrollReveal>
 
         <ScrollReveal>
+          <section className="mb-12">
+            <h2 className="text-xl font-semibold text-foreground mb-3">Sources</h2>
+            <p className="text-sm text-muted-foreground leading-relaxed mb-3">
+              Official admissions and financial-aid pages, checked on {REVIEWED}.
+            </p>
+            <ul className="grid gap-1.5 text-sm sm:grid-cols-2">
+              {SOURCES.map(([label, href]) => (
+                <li key={href}>
+                  <a
+                    href={href}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="inline-flex items-center gap-1 text-muted-foreground underline hover:text-accent"
+                  >
+                    {label}
+                    <ExternalLink className="h-3 w-3" aria-hidden="true" />
+                  </a>
+                </li>
+              ))}
+            </ul>
+          </section>
+        </ScrollReveal>
+
+        <ScrollReveal>
           <section className="rounded-2xl border border-border/60 bg-card/60 p-6 sm:p-8">
             <h2 className="text-xl font-semibold text-foreground">Build your plan in the workspace</h2>
             <p className="mt-2 text-sm text-muted-foreground leading-relaxed">
@@ -300,7 +493,8 @@ export default function IvyLeagueAdmissions() {
               </Button>
             </div>
             <p className="mt-4 text-xs text-muted-foreground">
-              Also useful: <Link to="/guides/ivy-league-study-tools" className="underline hover:text-accent">Ivy League study tools</Link>{" "}
+              Also useful: <Link to="/guides/extracurricular-activities" className="underline hover:text-accent">extracurricular activities in India</Link>{" "}
+              · <Link to="/guides/ivy-league-study-tools" className="underline hover:text-accent">Ivy League study tools</Link>{" "}
               · <Link to="/pricing" className="underline hover:text-accent">plans and pricing</Link>{" "}
               · <Link to="/faq" className="underline hover:text-accent">frequently asked questions</Link>
             </p>

@@ -1,20 +1,10 @@
-// Derive multiple logo candidates from an application link.
-// Clearbit's logo API was sunset, so it's gone — leading with it left every
-// logo failing over before anything rendered. We now try unavatar (aggregates
-// real brand logos, ?fallback=false so it 404s instead of returning a generic
-// avatar), then Google's favicon service, then DuckDuckGo. The <ProviderLogo>
-// component walks this list on each <img> error and only falls back to a
-// monogram tile after all fail.
-function logoCandidatesFromUrl(url: string): string[] {
+// The provider's site, whose logo <ProviderLogo> looks up through the shared
+// resolver in src/lib/siteLogo.ts.
+export function scholarshipDomain(s: Pick<Scholarship, "applicationLink">): string | null {
   try {
-    const host = new URL(url).hostname.replace(/^www\./, "");
-    return [
-      `https://unavatar.io/${host}?fallback=false`,
-      `https://www.google.com/s2/favicons?domain=${host}&sz=128`,
-      `https://icons.duckduckgo.com/ip3/${host}.ico`,
-    ];
+    return new URL(s.applicationLink).hostname.replace(/^www\./, "") || null;
   } catch {
-    return [];
+    return null;
   }
 }
 
@@ -925,15 +915,6 @@ export const scholarships: Scholarship[] = [
   },
 ];
 
-// Attach derived logo candidates (Clearbit → Google favicon → DuckDuckGo) to every scholarship
-scholarships.forEach((s) => {
-  if (!s.logoCandidates || s.logoCandidates.length === 0) {
-    s.logoCandidates = logoCandidatesFromUrl(s.applicationLink);
-  }
-  if (!s.logoUrl && s.logoCandidates.length > 0) {
-    s.logoUrl = s.logoCandidates[0];
-  }
-});
 
 // Helpers
 export function getScholarshipStatus(deadline: string): "open" | "closing-soon" | "closed" {

@@ -666,7 +666,7 @@ function WeekGrid({
                         transition={{ duration: DURATION.fast, ease: EASE_OUT_EXPO }}
                         whileHover={{ scale: 1.02 }}
                         className={cn(
-                          "absolute overflow-hidden rounded-lg border px-1.5 py-1 text-left",
+                          "aq-row absolute overflow-hidden rounded-xl border px-1.5 py-1 text-left",
                           s.block,
                           !c.is_active && "opacity-45 saturate-50",
                         )}

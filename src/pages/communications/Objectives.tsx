@@ -293,7 +293,7 @@ function ObjectiveRow({
           {team && (
             <Link
               to={`/communications/teams/${team.id}`}
-              className="rounded-full border border-border px-1.5 py-0.5 text-[11px] text-muted-foreground hover:border-accent/50 hover:text-foreground"
+              className="aq-btn aq-gloss aq-raise rounded-full border border-border px-1.5 py-0.5 text-[11px] text-muted-foreground hover:border-accent/50 hover:text-foreground"
             >
               {team.name}
             </Link>

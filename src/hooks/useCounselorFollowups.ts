@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useState } from "react";
 import { counsellorDb } from "@/integrations/supabase/counsellor";
 import { useAuth } from "@/contexts/AuthContext";
+import { useCounsellorChanged } from "@/hooks/useCopilot";
 
 export interface Followup {
   id: string;
@@ -25,6 +26,7 @@ export function useCounselorFollowups() {
   const { user } = useAuth();
   const [items, setItems] = useState<Followup[]>([]);
   const [loading, setLoading] = useState(true);
+  const changed = useCounsellorChanged();
 
   const load = useCallback(async () => {
     if (!user) return;
@@ -37,7 +39,7 @@ export function useCounselorFollowups() {
     setLoading(false);
   }, [user]);
 
-  useEffect(() => { load(); }, [load]);
+  useEffect(() => { load(); }, [load, changed]);
 
   const add = async (input: { student_id: string; due_date: string; note: string }) => {
     if (!user) return;

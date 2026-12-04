@@ -1,7 +1,8 @@
 import { cn } from "@/lib/utils";
-import { LayoutDashboard, Users2, FileText, ToggleLeft, ShieldAlert, MessagesSquare, Megaphone, ChevronLeft, ChevronRight, BadgeCheck, TicketPercent, CircleDollarSign, Building2, SlidersHorizontal, Bot, ScrollText, BarChart3, LogOut, Gauge, Settings, Mail, Bug } from "lucide-react";
+import { LayoutDashboard, Users2, FileText, ToggleLeft, ShieldAlert, MessagesSquare, Megaphone, ChevronLeft, ChevronRight, BadgeCheck, TicketPercent, CircleDollarSign, Building2, SlidersHorizontal, Bot, ScrollText, BarChart3, LogOut, Gauge, Settings, Mail, Bug, GraduationCap, Ban } from "lucide-react";
 import { Button } from "@/components/ui/button";
-import { useState } from "react";
+import { useId, useState } from "react";
+import { motion } from "framer-motion";
 import { useAuth } from "@/contexts/AuthContext";
 import { useNavigate } from "react-router-dom";
 import { toast } from "sonner";
@@ -11,11 +12,13 @@ export type AdminSection =
   | "moderation" | "feedback" | "announcements" | "proof-review"
   | "coupons" | "credits" | "schools"
   | "ai-control" | "ai-usage-control" | "chatbot-monitor" | "system-logs"
-  | "emails" | "settings";
+  | "emails" | "invite-students" | "bans" | "settings";
 
 interface AdminSidebarProps {
   activeSection: AdminSection;
   onSectionChange: (section: AdminSection) => void;
+  /** Desktop: a floating liquid-glass rail. Off inside the phone sheet. */
+  floating?: boolean;
 }
 
 const menuGroups: { label: string; items: { id: AdminSection; label: string; icon: React.ElementType }[] }[] = [
@@ -32,7 +35,9 @@ const menuGroups: { label: string; items: { id: AdminSection; label: string; ico
     label: "People",
     items: [
       { id: "users", label: "User Management", icon: Users2 },
+      { id: "invite-students", label: "Invite students", icon: GraduationCap },
       { id: "schools", label: "Schools", icon: Building2 },
+      { id: "bans", label: "Bans", icon: Ban },
       { id: "moderation", label: "Moderation", icon: ShieldAlert },
       { id: "proof-review", label: "Proof Review", icon: BadgeCheck },
     ],
@@ -66,8 +71,10 @@ const menuGroups: { label: string; items: { id: AdminSection; label: string; ico
   },
 ];
 
-export function AdminSidebar({ activeSection, onSectionChange }: AdminSidebarProps) {
+export function AdminSidebar({ activeSection, onSectionChange, floating = false }: AdminSidebarProps) {
   const [collapsed, setCollapsed] = useState(false);
+  // One pick per sidebar instance, so the sheet copy never borrows the rail's.
+  const pickId = useId();
   const { signOut, user } = useAuth();
   const navigate = useNavigate();
 
@@ -84,12 +91,15 @@ export function AdminSidebar({ activeSection, onSectionChange }: AdminSidebarPro
   return (
     <div
       className={cn(
-        "flex flex-col bg-card border-r border-border h-full transition-all duration-300",
+        "flex flex-col transition-all duration-300",
+        floating
+          ? "lg-bar sticky top-3 m-3 h-[calc(100svh-1.5rem)] overflow-hidden rounded-[28px]"
+          : "h-full bg-card border-r border-border",
         collapsed ? "w-16" : "w-64",
       )}
     >
       {/* Header */}
-      <div className="flex items-center justify-between p-4 border-b border-border">
+      <div className="flex items-center justify-between p-4 border-b border-border/60">
         {!collapsed && (
           <div className="flex items-center gap-2">
             <div className="flex h-7 w-7 items-center justify-center rounded-md bg-primary/10 text-primary">
@@ -126,20 +136,31 @@ export function AdminSidebar({ activeSection, onSectionChange }: AdminSidebarPro
                 const Icon = item.icon;
                 const isActive = activeSection === item.id;
                 return (
-                  <button
+                  <Button
+                    variant="ghost"
                     key={item.id}
                     onClick={() => onSectionChange(item.id)}
+                    aria-label={item.label}
+                    aria-current={isActive ? "page" : undefined}
                     title={collapsed ? item.label : undefined}
                     className={cn(
-                      "w-full flex items-center gap-3 px-3 py-2 rounded-md text-sm font-medium transition-all border-l-2",
+                      "relative isolate w-full h-auto justify-start flex items-center gap-3 px-3 py-2 rounded-full text-sm font-medium",
                       isActive
-                        ? "bg-accent/10 text-accent border-accent"
-                        : "text-muted-foreground hover:text-foreground hover:bg-muted border-transparent",
+                        ? "text-foreground hover:bg-transparent"
+                        : "text-muted-foreground hover:text-foreground",
                     )}
                   >
+                    {isActive && (
+                      <motion.span
+                        aria-hidden="true"
+                        layoutId={pickId}
+                        className="lg-pick absolute inset-0 -z-10 rounded-full"
+                        transition={{ type: "tween", duration: 0.36, ease: [0.24, 0.89, 0.26, 1] }}
+                      />
+                    )}
                     <Icon className="h-4 w-4 flex-shrink-0" strokeWidth={1.75} />
                     {!collapsed && <span className="truncate">{item.label}</span>}
-                  </button>
+                  </Button>
                 );
               })}
             </div>
@@ -148,7 +169,7 @@ export function AdminSidebar({ activeSection, onSectionChange }: AdminSidebarPro
       </nav>
 
       {/* Footer */}
-      <div className="p-2 border-t border-border space-y-0.5">
+      <div className="p-2 border-t border-border/60 space-y-0.5">
         {!collapsed && user?.email && (
           <div className="px-3 pb-1.5 pt-1 text-[10px] text-muted-foreground truncate" title={user.email}>
             {user.email}
@@ -157,7 +178,7 @@ export function AdminSidebar({ activeSection, onSectionChange }: AdminSidebarPro
         <button
           onClick={handleLogout}
           title={collapsed ? "Log out" : undefined}
-          className="w-full flex items-center gap-3 px-3 py-2 rounded-md text-sm text-destructive hover:bg-destructive/10 transition-colors"
+          className="w-full flex items-center gap-3 px-3 py-2 rounded-full text-sm text-destructive hover:bg-destructive/10 transition-colors"
         >
           <LogOut className="h-4 w-4 flex-shrink-0" strokeWidth={1.75} />
           {!collapsed && <span>Log out</span>}

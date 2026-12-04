@@ -18,6 +18,10 @@ import { template as enterpriseInquiryConfirmation } from './enterprise-inquiry-
 import { template as counsellorInvite } from './counsellor-invite.tsx'
 import { template as userFeedbackNotification } from './user-feedback-notification.tsx'
 import { template as adminBroadcast } from './admin-broadcast.tsx'
+import { template as welcome } from './welcome.tsx'
+import { template as activityReminder } from './activity-reminder.tsx'
+import { template as deadlineReminder } from './deadline-reminder.tsx'
+import { template as studentInvite } from './student-invite.tsx'
 
 export const TEMPLATES: Record<string, TemplateEntry> = {
   'contact-confirmation': contactConfirmation,
@@ -29,4 +33,8 @@ export const TEMPLATES: Record<string, TemplateEntry> = {
   'counsellor-invite': counsellorInvite,
   'user-feedback-notification': userFeedbackNotification,
   'admin-broadcast': adminBroadcast,
+  'welcome': welcome,
+  'activity-reminder': activityReminder,
+  'deadline-reminder': deadlineReminder,
+  'student-invite': studentInvite,
 }

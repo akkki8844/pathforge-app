@@ -70,7 +70,7 @@ export function UpgradeModal({ open, onClose }: UpgradeModalProps) {
               <Button
                 onClick={handleQuickUpgrade}
                 disabled={loading}
-                className="w-full h-12 rounded-xl bg-gradient-to-r from-primary to-accent text-primary-foreground font-semibold text-base gap-2"
+                className="w-full h-12 bg-gradient-to-r from-primary to-accent text-primary-foreground font-semibold text-base gap-2"
               >
                 {loading ? (
                   <Loader2 className="h-4 w-4 animate-spin" />
@@ -87,7 +87,7 @@ export function UpgradeModal({ open, onClose }: UpgradeModalProps) {
               <Button
                 onClick={() => { onClose(); navigate("/pricing"); }}
                 variant="outline"
-                className="w-full h-11 rounded-xl"
+                className="w-full h-11"
               >
                 See all plans
               </Button>

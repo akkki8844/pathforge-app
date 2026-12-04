@@ -560,7 +560,7 @@ function RecommenderRow({ r, onOpen }: { r: Recommender; onOpen: () => void }) {
     <Liftable>
       <button
         onClick={onOpen}
-        className="group flex w-full items-center gap-4 rounded-2xl border border-border/70 bg-card px-4 py-3.5 text-left shadow-[0_1px_2px_rgba(16,24,40,0.04)] transition-colors hover:border-primary/30 hover:bg-primary/[0.03] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring sm:px-5"
+        className="aq-row group flex w-full items-center gap-4 rounded-2xl border border-border/70 bg-card px-4 py-3.5 text-left shadow-[0_1px_2px_rgba(16,24,40,0.04)] transition-colors hover:border-primary/30 hover:bg-primary/[0.03] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring sm:px-5"
       >
         <span className="flex h-11 w-11 shrink-0 items-center justify-center rounded-full bg-primary/10 font-cluely text-[13px] font-semibold text-primary">
           {personInitials(r.name)}

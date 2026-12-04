@@ -22,11 +22,16 @@ function htmlPage(title: string, message: string, redirectTo: string | null) {
       : "/";
   const t = escapeHtml(title);
   const m = escapeHtml(message);
+  // The redirect comes out of the DB, where it was written by the caller of
+  // google-oauth-init. Escape it for the attribute, and escape "<" in the JS
+  // string literal so a value containing "</script>" cannot break out.
+  const redirectAttr = escapeHtml(safeRedirect);
+  const redirectLiteral = JSON.stringify(safeRedirect).replace(/</g, "\\u003c");
   return `<!doctype html><html><head><meta charset="utf-8"><title>${t}</title>
 <style>body{font-family:system-ui,-apple-system,sans-serif;background:#0b1220;color:#e6e9ef;display:flex;align-items:center;justify-content:center;min-height:100vh;margin:0;padding:24px}.card{max-width:420px;text-align:center;background:#121a2c;border:1px solid #1f2a44;border-radius:16px;padding:32px}h1{font-size:18px;margin:0 0 8px;font-weight:600}p{font-size:14px;color:#9aa4b8;line-height:1.55;margin:0 0 16px}a{color:#7aa2ff;text-decoration:none;font-size:14px}</style>
-</head><body><div class="card"><h1>${t}</h1><p>${m}</p><a href="${safeRedirect}">Return to app</a><script>
+</head><body><div class="card"><h1>${t}</h1><p>${m}</p><a href="${redirectAttr}">Return to app</a><script>
 (function(){
-  var redirect = ${JSON.stringify(safeRedirect)};
+  var redirect = ${redirectLiteral};
   // If we were opened as a popup, notify the opener and close ourselves
   // instead of navigating — this prevents the second "window" experience.
   try {

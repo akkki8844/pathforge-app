@@ -74,6 +74,16 @@ function persist(next: TestPrepProfile) {
   listeners.forEach((l) => l());
 }
 
+// Signing out clears the stored copy (AuthContext); drop the in-memory one
+// too, so the next person to sign in on this tab doesn't see these answers.
+if (typeof window !== "undefined") {
+  window.addEventListener("pf:signed-out", () => {
+    state = EMPTY;
+    loaded = false;
+    listeners.forEach((l) => l());
+  });
+}
+
 function subscribe(listener: () => void) {
   listeners.add(listener);
   return () => listeners.delete(listener);

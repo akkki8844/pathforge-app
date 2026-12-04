@@ -133,7 +133,7 @@ export function UpgradeCelebration() {
                 >
                   Open my journey
                 </MotionButton>
-                <Button onClick={() => setOpen(false)} variant="outline" className="h-11 rounded-xl">
+                <Button onClick={() => setOpen(false)} variant="outline" className="h-11">
                   Later
                 </Button>
               </div>

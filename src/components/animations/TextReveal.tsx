@@ -1,4 +1,5 @@
-import { motion, useInView, useReducedMotion } from "framer-motion";
+import { motion, useInView } from "framer-motion";
+import { useReducedMotion } from "@/hooks/useReducedMotion";
 import { ReactNode, useRef } from "react";
 import { DURATION, EASE_OUT_EXPO, viewportOnce } from "@/lib/motion";
 

@@ -184,7 +184,7 @@ export function TimetableImageView({
         transition={{ duration: DURATION.base, ease: EASE_OUT_EXPO }}
         title="Open full size"
         className={cn(
-          "group relative block w-full overflow-x-auto rounded-xl border border-border bg-background",
+          "aq-row group relative block w-full overflow-x-auto rounded-xl border border-border bg-background",
           className,
         )}
       >

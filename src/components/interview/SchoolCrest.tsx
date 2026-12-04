@@ -10,35 +10,16 @@
  */
 import { useEffect, useState } from "react";
 import { cn } from "@/lib/utils";
+import { useSiteLogo } from "@/lib/siteLogo";
 import type { SchoolInterviewProfile } from "@/lib/interview/types";
 
-/**
- * Ordered by measured quality. Each is tried once; a failure falls to the next.
- *
- * Google's favicon service at sz=128 is first because it was checked against
- * every domain in the table and returned a correct, legible mark for all of
- * them. DuckDuckGo is the backup: it is reliable but frequently only serves a
- * 16 or 32 pixel icon, which is visibly soft at crest size.
- *
- * Clearbit used to lead this list and has been removed. It now fails for every
- * domain in the table — so it cost one dead request per crest, forty-five of
- * them on the lobby — and where it did answer it served a generic placeholder
- * rather than a 404, which `onError` cannot detect: Rice rendered as a grey
- * arrow and Vanderbilt as an empty white box. A source that fails loudly is
- * worth more here than one that fails quietly.
- *
- * Note that neither remaining service sends CORS headers, so the image cannot
- * be read back into a canvas — there is no way to detect a mark that loads but
- * is blank. That is why the ordering had to be verified by eye rather than by
- * a runtime check.
+/*
+ * The crest comes from the shared resolver in src/lib/siteLogo.ts. It judges
+ * each source by the size of what loaded, which is the one runtime check
+ * available: none of the services send CORS headers, so a placeholder that
+ * loads (Google's grey globe, DuckDuckGo's grey square) can't be read back and
+ * recognised, but it can be recognised by being tiny.
  */
-function sourcesFor(domain: string): string[] {
-  if (!domain) return [];
-  return [
-    `https://www.google.com/s2/favicons?sz=128&domain=${domain}`,
-    `https://icons.duckduckgo.com/ip3/${domain}.ico`,
-  ];
-}
 
 function initials(name: string): string {
   const words = name
@@ -61,15 +42,23 @@ export function SchoolCrest({
   className?: string;
   rounded?: string;
 }) {
-  const sources = sourcesFor(school.domain);
-  const [attempt, setAttempt] = useState(0);
+  const logo = useSiteLogo(school.domain);
+  const [failed, setFailed] = useState(false);
 
-  // A different school in the same slot has a different source list, so the
-  // attempt counter has to go back to the top or the new crest inherits the old
-  // one's failures.
-  useEffect(() => { setAttempt(0); }, [school.domain]);
+  // A different school in the same slot must not inherit the old one's failure.
+  useEffect(() => { setFailed(false); }, [school.domain]);
 
-  const src = sources[attempt];
+  const src = failed ? null : logo.src;
+
+  if (logo.status === "loading" && !failed) {
+    return (
+      <span
+        aria-hidden
+        style={{ width: size, height: size }}
+        className={cn("inline-flex shrink-0 bg-muted shadow-sm ring-1 ring-black/10", rounded, className)}
+      />
+    );
+  }
 
   if (!src) {
     return (
@@ -102,8 +91,8 @@ export function SchoolCrest({
         aria-hidden
         width={size}
         height={size}
-        loading="lazy"
-        onError={() => setAttempt((a) => a + 1)}
+        referrerPolicy="no-referrer"
+        onError={() => setFailed(true)}
         className="h-full w-full object-contain p-1"
       />
     </span>

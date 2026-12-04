@@ -4,28 +4,28 @@
 import { useCallback, useMemo, useState } from "react";
 import { useDashboardData } from "@/hooks/useDashboardData";
 import { useAuth } from "@/contexts/AuthContext";
-import { useWeeklyCheckins } from "@/hooks/useWeeklyCheckins";
 import { Seo } from "@/components/Seo";
 import { CollegeList, GridField, News, Timetable } from "@/components/dashboard/deck";
-import { WeeklyCheckIn } from "@/components/dashboard/WeeklyCheckIn";
 import { DraggableWidgetGrid, type WidgetItem } from "@/components/ui/draggable-widget-grid";
 import { DASHBOARD_WIDGETS, renderDashboardWidget } from "@/components/dashboard/widgets";
+import { LiquidGlassCard, LiquidGlassFilter } from "@/components/ui/liquid-weather-glass";
+import { DiscoveryBand } from "@/components/dashboard/discovery";
 import { useZenMode } from "@/lib/zen";
 import { PageSkeleton } from "@/components/PageSkeletons";
 
 /**
  * The signed-in home.
  *
- * Five blocks: today's classes, the college list, the widget board, the news,
- * and the weekly check-in. Everything else this page used to carry — a
+ * Four blocks: today's classes, the college list, the widget board and the
+ * news. (The weekly check-in was removed from here on request; its data and
+ * hook still feed Zen.) Everything else this page used to carry — a
  * readiness index, a next task, a deadline column, counts of essays and
  * letters and portfolio entries — was a restatement of a page that already
  * owns that data, and a home screen that restates six other pages is a
  * directory rather than a home screen.
  *
  * The order is the argument: what is happening today, what you are aiming at,
- * what is happening in the world you are aiming at, and then your own account
- * of the week.
+ * and what is happening in the world you are aiming at.
  *
  * Everything is set in Inter and drawn in flat colour. See
  * `components/dashboard/deck.tsx` for why.
@@ -68,7 +68,6 @@ function readLayout(userId: string | undefined): WidgetItem[] {
 
 export default function Dashboard() {
   const d = useDashboardData();
-  const week = useWeeklyCheckins();
   const { user } = useAuth();
   const [zen, setZen] = useZenMode();
 
@@ -124,9 +123,16 @@ export default function Dashboard() {
                the widgets and the news are one keypress away, not gone. */
             <div className="mx-auto max-w-4xl space-y-4">
               <Timetable />
-              <div className="max-w-sm rounded-[22px] border border-border bg-card">
+              <LiquidGlassCard
+                draggable={false}
+                blurIntensity="xl"
+                shadowIntensity="xs"
+                glowIntensity="none"
+                borderRadius="16px"
+                className="max-w-sm overflow-hidden bg-white/45 dark:bg-white/[0.06]"
+              >
                 {renderDashboardWidget(DASHBOARD_WIDGETS.find((w) => w.id === "deadline")!, "sm", d)}
-              </div>
+              </LiquidGlassCard>
               <p className="pt-2 text-center text-[13px] text-muted-foreground">
                 Zen mode is on, so your list, widgets and news are tucked away.{" "}
                 <button type="button" onClick={() => setZen(false)} className="font-medium text-foreground underline underline-offset-4">
@@ -158,11 +164,32 @@ export default function Dashboard() {
              * two blocks read every morning. Every tile is drawn from the same
              * data the rest of the page uses — see `dashboard/widgets.tsx`.
              */}
+            <LiquidGlassFilter />
             <DraggableWidgetGrid
               key={`${widgetKey}-${user?.id ?? "anon"}`}
               items={initialWidgets}
               onChange={saveLayout}
-              renderItem={(item, size) => renderDashboardWidget(item, size, d)}
+              renderItem={(item, size) => (
+                /*
+                 * Each tile is a liquid glass card (the pasted
+                 * liquid-weather-glass component): blurred, bent backdrop, a
+                 * soft drop and lit inset edges. Its own drag is off because
+                 * the grid owns dragging; one shared SVG filter is rendered
+                 * above the grid.
+                 */
+                <LiquidGlassCard
+                  draggable={false}
+                  renderFilter={false}
+                  blurIntensity="xl"
+                  shadowIntensity="xs"
+                  glowIntensity="none"
+                  borderRadius="16px"
+                  className="h-full w-full bg-white/45 dark:bg-white/[0.06]"
+                >
+                  {renderDashboardWidget(item, size, d)}
+                </LiquidGlassCard>
+              )}
+              surface="none"
               maxColumns={4}
               cellSize={260}
               rowHeight={190}
@@ -170,9 +197,18 @@ export default function Dashboard() {
               radius={16}
             />
 
-            <News />
+            {/*
+             * Discovery sits between the board and the news: after the
+             * blocks about this student's own week, before the block about
+             * the world at large, because it is the bridge between the two.
+             * It is deliberately not part of the draggable board - those
+             * tiles are one square each and this band is composed, and
+             * dropping nine more cards into the board would bury the
+             * readiness, deadline and streak tiles the page opens with.
+             */}
+            <DiscoveryBand />
 
-            <WeeklyCheckIn data={week} />
+            <News />
           </div>
           )}
         </div>

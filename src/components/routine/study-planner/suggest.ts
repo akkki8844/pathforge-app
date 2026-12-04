@@ -201,14 +201,21 @@ function gapsOn(day: Date, inputs: PlanInputs, settings: PlanSettings): Gap[] {
     busy.push({ start: s, end: s + b.planned_minutes });
   }
 
+  // Timed events, clipped to this day. An event that crosses midnight (21:00 to
+  // 02:00) blocks the rest of its first day and the start of the next; reading
+  // only its clock times gave {start: 1260, end: 120}, which the sweep below
+  // skipped, so study got booked inside it.
+  const dayStart = startOfDay(day);
+  const nextDayStart = addDays(dayStart, 1);
+  const clock = (t: Date) => t.getHours() * 60 + t.getMinutes();
   for (const e of inputs.events) {
     if (e.all_day) continue;
     const s = new Date(e.starts_at);
-    if (dateKey(s) !== key) continue;
     const end = e.ends_at ? new Date(e.ends_at) : new Date(s.getTime() + 60 * 60_000);
+    if (end <= dayStart || s >= nextDayStart) continue;
     busy.push({
-      start: s.getHours() * 60 + s.getMinutes(),
-      end: end.getHours() * 60 + end.getMinutes(),
+      start: s < dayStart ? 0 : clock(s),
+      end: end >= nextDayStart ? 24 * 60 : clock(end),
     });
   }
 

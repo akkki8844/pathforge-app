@@ -21,7 +21,7 @@ import { Ring, ShareBar, TrendChart } from "@/components/testprep/viz";
 import { masteryColor } from "@/lib/testprep/ui";
 import type { SubjectId } from "@/lib/testprep/types";
 
-const CARD = "rounded-2xl border border-border/70 bg-card shadow-[0_1px_2px_rgba(15,23,42,0.04)]";
+const CARD = "aq-card";
 
 /** A skill only counts as strong or weak once there is enough of it to judge. */
 const MIN_FOR_VERDICT = 2;

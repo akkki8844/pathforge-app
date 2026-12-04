@@ -57,13 +57,17 @@ serve(async (req) => {
       });
     }
 
-    const doc = new Document({
-      sections: [{ properties: {}, children: mdToParagraphs(String(markdown).slice(0, 60000), String(title).slice(0, 120)) }],
-    });
-    const buf = await Packer.toBuffer(doc);
-    const bytes = new Uint8Array(buf);
+    const safeTitle = String(title).slice(0, 120);
 
-    const path = `${auth.userId}/${crypto.randomUUID()}/${title.replace(/[^a-z0-9-_ ]/gi, "").trim() || "document"}.docx`;
+    const doc = new Document({
+      sections: [{ properties: {}, children: mdToParagraphs(String(markdown).slice(0, 60000), safeTitle) }],
+    });
+    // `Packer.toBuffer` asks JSZip for a "nodebuffer", which needs a global
+    // `Buffer` that Deno does not provide. `toBlob` uses only web primitives.
+    const blob = await Packer.toBlob(doc);
+    const bytes = new Uint8Array(await blob.arrayBuffer());
+
+    const path = `${auth.userId}/${crypto.randomUUID()}/${safeTitle.replace(/[^a-z0-9-_ ]/gi, "").trim() || "document"}.docx`;
     const supabase = createClient(
       Deno.env.get("SUPABASE_URL")!, Deno.env.get("SUPABASE_ANON_KEY")!,
       { global: { headers: { Authorization: auth.authHeader } } },
@@ -76,7 +80,12 @@ serve(async (req) => {
 
     const { data: row, error: insErr } = await supabase.from("advisor_artifacts").insert({
       user_id: auth.userId, conversation_id: conversationId || null,
-      kind: "document", title, file_path: path, file_mime: mime,
+      kind: "document", title: safeTitle, file_path: path, file_mime: mime,
+      // Keep the source markdown. Nothing renders .docx in a browser, so
+      // without this the artifact had no inline preview at all — the panel fell
+      // through to "use download to open it" and the inline chat card showed a
+      // bare title. It is the same content the file contains.
+      content_markdown: String(markdown).slice(0, 60000),
     }).select().single();
     if (insErr) throw insErr;
 

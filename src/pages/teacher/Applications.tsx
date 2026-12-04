@@ -31,6 +31,7 @@ import { useQuery } from "@tanstack/react-query";
 import { Link } from "react-router-dom";
 
 import { CollegeLogo } from "@/components/CollegeLogo";
+import { studentName } from "@/lib/teacher/format";
 
 /**
  * The statuses an application moves through, in lifecycle order.
@@ -61,7 +62,7 @@ export default function TeacherApplications() {
   const [roundFilter, setRoundFilter] = useState("all");
 
   const nameMap = useMemo(
-    () => new Map(students.map((s) => [s.user_id, s.full_name || s.email || "Student"])),
+    () => new Map(students.map((s) => [s.user_id, studentName(s)])),
     [students],
   );
 
@@ -289,9 +290,10 @@ export default function TeacherApplications() {
                             No applications started yet
                           </p>
                           <p className="mx-auto mt-1 max-w-sm text-sm text-muted-foreground">
-                            Your {students.length} student{students.length === 1 ? " has" : "s have"}{" "}
-                            not added a university to their list. Nothing here is estimated, so the
-                            table stays empty until they do.
+                            None of your {students.length} student{students.length === 1 ? "" : "s"}{" "}
+                            has started an application. Universities they are only aiming at
+                            live on their target list, shown on the home page; a row appears here
+                            once a student starts an application for one.
                           </p>
                         </>
                       ) : (

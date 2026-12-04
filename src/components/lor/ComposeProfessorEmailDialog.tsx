@@ -1,6 +1,5 @@
 import { useEffect, useState } from "react";
-import { Loader2, Copy, Check, Send, Sparkles, ExternalLink, RotateCcw, Mail } from "lucide-react";
-import { Link } from "react-router-dom";
+import { Loader2, Copy, Check, Send, Sparkles, RotateCcw, Mail } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { MultiStateButton } from "@/components/ui/multi-state-button";
 import { Input } from "@/components/ui/input";
@@ -24,8 +23,6 @@ import {
 import { toast } from "@/hooks/use-toast";
 import { supabase } from "@/integrations/supabase/client";
 import { invokeEdgeFunction } from "@/lib/edgeFunctionError";
-import { useComposioConnection } from "@/hooks/useComposioConnection";
-import { ComposioMark } from "@/components/ComposioMark";
 import type { Professor } from "./professorTypes";
 
 const PURPOSES = [
@@ -38,8 +35,14 @@ const PURPOSES = [
 ];
 
 /**
- * Draft a cold email to one professor, then send it from the student's own
- * Gmail through Composio.
+ * Draft a cold email to one professor, ready to copy or hand to their mail
+ * app.
+ *
+ * It used to offer a third option: send it from the student's own Gmail,
+ * through a Composio connection made in Settings -> Connectors. Connectors
+ * are exclusive to the Pathforge desktop app now, so on the web there is no
+ * way to connect that Gmail and the button could only ever be disabled.
+ * Sending from your own account lives in the desktop app.
  *
  * The prompt box is optional on purpose. The draft is built from the student's
  * saved profile and the professor's own page either way; the prompt is only
@@ -55,14 +58,9 @@ export function ComposeProfessorEmailDialog({
   open: boolean;
   onOpenChange: (open: boolean) => void;
 }) {
-  const { connection, loading: connLoading } = useComposioConnection("gmail");
-  const gmailReady = connection?.status === "ACTIVE";
-
   const [prompt, setPrompt] = useState("");
   const [purpose, setPurpose] = useState(PURPOSES[0]);
   const [generating, setGenerating] = useState(false);
-  const [sending, setSending] = useState(false);
-  const [sent, setSent] = useState(false);
   const [copied, setCopied] = useState(false);
   const [draft, setDraft] = useState<{ subject: string; body: string } | null>(null);
   const [thinProfile, setThinProfile] = useState(false);
@@ -75,7 +73,6 @@ export function ComposeProfessorEmailDialog({
     setPrompt("");
     setPurpose(PURPOSES[0]);
     setDraft(null);
-    setSent(false);
     setCopied(false);
     setThinProfile(false);
   }, [open, professor?.email]);
@@ -97,7 +94,6 @@ export function ComposeProfessorEmailDialog({
       if (!data?.subject || !data?.body) throw new Error("The draft came back empty. Try again.");
       setDraft({ subject: data.subject, body: data.body });
       setThinProfile(data.used_profile === false);
-      setSent(false);
     } catch (e) {
       toast({
         variant: "destructive",
@@ -106,31 +102,6 @@ export function ComposeProfessorEmailDialog({
       });
     } finally {
       setGenerating(false);
-    }
-  };
-
-  const send = async () => {
-    if (!draft) return;
-    setSending(true);
-    try {
-      await invokeEdgeFunction(
-        supabase.functions.invoke("composio-send-email", {
-          body: { to: professor.email, subject: draft.subject, body: draft.body },
-        }),
-      );
-      setSent(true);
-      toast({
-        title: "Email sent",
-        description: `Delivered to ${professor.email} from your Gmail.`,
-      });
-    } catch (e) {
-      toast({
-        variant: "destructive",
-        title: "Could not send",
-        description: e instanceof Error ? e.message : "Please try again.",
-      });
-    } finally {
-      setSending(false);
     }
   };
 
@@ -231,15 +202,11 @@ export function ComposeProfessorEmailDialog({
                 </p>
               </div>
 
-              {!gmailReady && !connLoading && (
-                <p className="rounded-lg border bg-muted/40 px-3 py-2 text-xs text-muted-foreground">
-                  To send straight from your own Gmail, connect it in{" "}
-                  <Link to="/profile?section=connectors" className="font-medium text-foreground underline">
-                    Settings → Connectors
-                  </Link>
-                  . Until then you can copy the draft or open it in your mail app.
-                </p>
-              )}
+              <p className="rounded-lg border bg-muted/40 px-3 py-2 text-xs text-muted-foreground">
+                Copy the draft or open it in your mail app and send it from
+                there. Sending straight from your own Gmail is a Pathforge
+                desktop app feature.
+              </p>
             </>
           )}
         </div>
@@ -278,26 +245,12 @@ export function ComposeProfessorEmailDialog({
                   )}
                   {copied ? "Copied" : "Copy"}
                 </Button>
-                <Button variant="outline" size="sm" asChild>
-                  <a href={mailtoHref}>
-                    <ExternalLink className="mr-1.5 h-3.5 w-3.5" /> Mail app
-                  </a>
-                </Button>
               </div>
-              <Button
-                onClick={send}
-                disabled={sending || sent || !gmailReady || connLoading}
-                title={gmailReady ? undefined : "Connect Gmail in Settings → Connectors first"}
-              >
-                {sending ? (
-                  <Loader2 className="mr-2 h-4 w-4 animate-spin" />
-                ) : sent ? (
-                  <Check className="mr-2 h-4 w-4" />
-                ) : (
-                  <ComposioMark size={16} className="mr-2" />
-                )}
-                {sending ? "Sending" : sent ? "Sent" : "Send using Composio"}
-                {!sending && !sent && <Send className="ml-2 h-3.5 w-3.5 opacity-70" />}
+              <Button asChild>
+                <a href={mailtoHref}>
+                  <Send className="mr-2 h-3.5 w-3.5" />
+                  Open in mail app
+                </a>
               </Button>
             </>
           )}

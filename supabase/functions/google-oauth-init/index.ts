@@ -2,7 +2,7 @@ import { createClient } from "https://esm.sh/@supabase/supabase-js@2.45.0";
 
 const corsHeaders = {
   "Access-Control-Allow-Origin": "*",
-  "Access-Control-Allow-Headers": "authorization, x-client-info, apikey, content-type",
+  "Access-Control-Allow-Headers": "authorization, x-client-info, apikey, content-type, x-supabase-client-platform, x-supabase-client-platform-version, x-supabase-client-runtime, x-supabase-client-runtime-version",
 };
 
 const SCOPES = [
@@ -15,6 +15,34 @@ const SCOPES = [
 function getCallbackUrl(): string {
   const url = Deno.env.get("SUPABASE_URL")!;
   return `${url}/functions/v1/google-oauth-callback`;
+}
+
+// Only these hosts may be the source of an absolute redirect_to.
+function isAllowedHost(hostname: string): boolean {
+  return (
+    hostname === "pathforge.co.in" ||
+    hostname === "www.pathforge.co.in" ||
+    hostname === "localhost" ||
+    hostname.endsWith(".lovable.app") ||
+    hostname.endsWith(".lovableproject.com")
+  );
+}
+
+// The callback only ever emits a same-origin path, so normalise whatever the
+// client sent down to one. Callers pass either a relative path or (as
+// useGoogleCalendar does) a full window.location.href; anything pointing off
+// our own origins is dropped so the callback cannot be used as an open redirect.
+function normalizeRedirect(raw: unknown): string | null {
+  if (typeof raw !== "string" || raw.length === 0) return null;
+  if (raw.startsWith("/") && !raw.startsWith("//") && !raw.startsWith("/\\")) return raw;
+  try {
+    const u = new URL(raw);
+    if (u.protocol !== "https:" && u.hostname !== "localhost") return null;
+    if (!isAllowedHost(u.hostname)) return null;
+    return `${u.pathname}${u.search}${u.hash}` || "/";
+  } catch {
+    return null;
+  }
 }
 
 Deno.serve(async (req) => {
@@ -49,12 +77,7 @@ Deno.serve(async (req) => {
     }
 
     const body = await req.json().catch(() => ({} as { redirect_to?: string }));
-    // Only accept same-origin relative paths starting with a single "/" to prevent open-redirect / token-theft attacks.
-    const raw = typeof body?.redirect_to === "string" ? body.redirect_to : null;
-    const redirect_to =
-      raw && raw.startsWith("/") && !raw.startsWith("//") && !raw.startsWith("/\\")
-        ? raw
-        : null;
+    const redirect_to = normalizeRedirect(body?.redirect_to);
 
     // Random opaque state token
     const stateBytes = new Uint8Array(32);

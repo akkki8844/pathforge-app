@@ -43,6 +43,7 @@ import { listItem, staggerParent, staggerStep, transition, viewportOnce } from "
 import { toast } from "sonner";
 import { safeExternalUrl } from "@/lib/safeUrl";
 import { PageSkeleton } from "@/components/PageSkeletons";
+import { VerifiedOpportunities } from "@/components/opportunities/VerifiedOpportunities";
 
 /**
  * Activity links can come from the live-web discovery pass, i.e. from a model
@@ -427,6 +428,7 @@ export default function Activities() {
    * which is the shape the discovered-activities fetch already had.
    */
   const [catalogue, setCatalogue] = useState<ActivityCatalogue | null>(null);
+  const [tab, setTab] = useState("recommended");
   useEffect(() => {
     let alive = true;
     void loadActivityCatalogue().then((mod) => {
@@ -612,6 +614,8 @@ export default function Activities() {
    * filter that matched plenty. Clamping here means the worst case is landing
    * on the last page, which is what they would expect.
    */
+  const recommendedFiltered = costFilter !== "all" || difficultyFilter !== "all" || statusFilter !== "all";
+  const exploreFiltered = Boolean(exploreSearch.trim()) || explorePriority !== "all" || exploreDifficulty !== "all";
   const recommendedPageCount = Math.max(1, Math.ceil(personalizedActivities.length / PAGE_SIZE));
   const explorePageCount = Math.max(1, Math.ceil(exploreActivities.length / PAGE_SIZE));
   const recommendedCursor = Math.min(recommendedPage, recommendedPageCount);
@@ -1002,7 +1006,13 @@ export default function Activities() {
           </div>
         </header>
 
-        <Tabs defaultValue="recommended" className="w-full">
+        <VerifiedOpportunities
+          major={onboardingData.intended_major ?? null}
+          grade={onboardingData.grade ?? null}
+          country={onboardingData.country ?? null}
+        />
+
+        <Tabs value={tab} onValueChange={setTab} className="w-full">
           <TabsList className="mb-5 h-auto w-auto gap-1 rounded-[0.625rem] border border-border bg-muted/40 p-1">
             <TabsTrigger
               value="recommended"
@@ -1055,7 +1065,7 @@ export default function Activities() {
               </Select>
 
               <span className="ml-auto text-[12px] tabular-nums text-muted-foreground">
-                {personalizedActivities.length} matched · soonest deadline first
+                {catalogue ? `${personalizedActivities.length} matched · soonest deadline first` : "Loading…"}
                 {recommendedPageCount > 1 && ` · page ${recommendedCursor} of ${recommendedPageCount}`}
               </span>
             </div>
@@ -1114,22 +1124,38 @@ export default function Activities() {
               }}
             />
 
-            {personalizedActivities.length === 0 && (
+            {/* The catalogue is a lazy chunk. Until it lands the list is empty
+                because nothing has loaded, not because nothing matched, and
+                saying "no competitions match" for those seconds is false. */}
+            {!catalogue && <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3" aria-busy="true" aria-label="Loading competitions">
+                {Array.from({ length: 3 }).map((_, i) => (
+                  <div key={i} className="h-44 animate-pulse rounded-[0.75rem] border border-border bg-muted/30" />
+                ))}
+              </div>}
+            {catalogue && personalizedActivities.length === 0 && (
               <div className="rounded-[0.75rem] border border-dashed border-border py-12 text-center">
                 <p className="font-cluely text-[14px] font-medium text-foreground">
-                  No competitions match these filters for {userMajor}.
+                  {recommendedFiltered
+                    ? `No competitions match these filters for ${userMajor}.`
+                    : `No high-priority competitions for ${userMajor} yet.`}
                 </p>
                 <p className="mb-5 mt-1 text-[13px] text-muted-foreground">
-                  Clear the filters, or ask your advisor for specific recommendations.
+                  {recommendedFiltered
+                    ? "Clear the filters, or ask your advisor for specific recommendations."
+                    : "Explore more has related ones, or ask your advisor for specific recommendations."}
                 </p>
                 <div className="flex flex-wrap items-center justify-center gap-2">
                   <Button onClick={() => askAdvisor("recommended")}>Ask advisor</Button>
-                  <Button
-                    variant="link"
-                    onClick={() => { setCostFilter("all"); setDifficultyFilter("all"); setStatusFilter("all"); }}
-                  >
-                    Clear filters
-                  </Button>
+                  {recommendedFiltered ? (
+                    <Button
+                      variant="link"
+                      onClick={() => { setCostFilter("all"); setDifficultyFilter("all"); setStatusFilter("all"); }}
+                    >
+                      Clear filters
+                    </Button>
+                  ) : (
+                    <Button variant="link" onClick={() => setTab("explore")}>Explore more</Button>
+                  )}
                 </div>
               </div>
             )}
@@ -1188,7 +1214,7 @@ export default function Activities() {
               </Select>
 
               <span className="ml-auto text-[12px] tabular-nums text-muted-foreground">
-                {exploreActivities.length} supporting
+                {catalogue ? `${exploreActivities.length} supporting` : "Loading…"}
                 {explorePageCount > 1 && ` · page ${exploreCursor} of ${explorePageCount}`}
               </span>
             </div>
@@ -1230,22 +1256,35 @@ export default function Activities() {
               }}
             />
 
-            {exploreActivities.length === 0 && (
+            {!catalogue && <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3" aria-busy="true" aria-label="Loading competitions">
+                {Array.from({ length: 3 }).map((_, i) => (
+                  <div key={i} className="h-44 animate-pulse rounded-[0.75rem] border border-border bg-muted/30" />
+                ))}
+              </div>}
+            {catalogue && exploreActivities.length === 0 && (
               <div className="rounded-[0.75rem] border border-dashed border-border py-12 text-center">
                 <p className="font-cluely text-[14px] font-medium text-foreground">
-                  Nothing matches that search for {userMajor}.
+                  {exploreFiltered
+                    ? `Nothing matches that search for ${userMajor}.`
+                    : `Everything we track for ${userMajor} is already in Recommended.`}
                 </p>
                 <p className="mb-5 mt-1 text-[13px] text-muted-foreground">
-                  Clear the filters, or ask your advisor for specific recommendations.
+                  {exploreFiltered
+                    ? "Clear the filters, or ask your advisor for specific recommendations."
+                    : "There are no lower-priority extras for this major. Ask your advisor for something more specific."}
                 </p>
                 <div className="flex flex-wrap items-center justify-center gap-2">
                   <Button onClick={() => askAdvisor("explore")}>Ask advisor</Button>
-                  <Button
-                    variant="link"
-                    onClick={() => { setExploreSearch(""); setExplorePriority("all"); setExploreDifficulty("all"); }}
-                  >
-                    Clear filters
-                  </Button>
+                  {exploreFiltered ? (
+                    <Button
+                      variant="link"
+                      onClick={() => { setExploreSearch(""); setExplorePriority("all"); setExploreDifficulty("all"); }}
+                    >
+                      Clear filters
+                    </Button>
+                  ) : (
+                    <Button variant="link" onClick={() => setTab("recommended")}>See recommended</Button>
+                  )}
                 </div>
               </div>
             )}

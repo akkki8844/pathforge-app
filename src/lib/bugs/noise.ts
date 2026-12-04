@@ -118,6 +118,21 @@ const GRAPHICS_HINTS = [
 ];
 
 /**
+ * Log lines from the on-device face detector's WebAssembly runtime.
+ *
+ * MediaPipe routes its native logging through the console, and it writes even
+ * routine INFO lines to `console.error`. "Created TensorFlow Lite XNNPACK
+ * delegate for CPU" is the detector loading successfully. Reporting it put a
+ * red "Something went wrong" banner over every interview that started.
+ */
+const WASM_LOG_HINTS = [
+  "TensorFlow Lite",
+  "XNNPACK",
+  "inference_feedback_manager",
+  "gl_context.cc",
+];
+
+/**
  * A lapsed or absent session. The auth layer's job, not an engineer's.
  *
  * Supabase refreshes tokens in the background, and the window where a token
@@ -176,6 +191,11 @@ export const looksAuthSession = (text: unknown): boolean =>
  */
 export function shouldIgnore(...parts: unknown[]): boolean {
   return parts.some(
-    (p) => looksLikeExtension(p) || looksExpected(p) || looksGraphics(p) || looksAuthSession(p),
+    (p) =>
+      looksLikeExtension(p) ||
+      looksExpected(p) ||
+      looksGraphics(p) ||
+      looksAuthSession(p) ||
+      includesAny(p, WASM_LOG_HINTS),
   );
 }

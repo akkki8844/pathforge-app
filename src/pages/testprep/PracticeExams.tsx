@@ -539,7 +539,7 @@ function ScoreCard({
   actions: ReactNode;
 }) {
   return (
-    <div className="overflow-hidden rounded-2xl border border-border/70 bg-card shadow-sm">
+    <div className="overflow-hidden aq-card">
       <div className={cn("flex items-center justify-between", BB_SCORE_CARD_HEADER)}>
         <span className="text-base font-bold tracking-tight">{testName}</span>
         {onDownload && (

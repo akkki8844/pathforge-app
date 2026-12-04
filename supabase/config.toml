@@ -1,1 +1,85 @@
 project_id = "aupymiiwhfnaoduvxyzt"
+
+# ---------------------------------------------------------------------------
+# Edge function JWT settings.
+#
+# `verify_jwt` defaults to TRUE, so every function not listed here requires a
+# valid Supabase JWT before its code runs — which is what we want for all the
+# authenticated app endpoints, and why they are deliberately not enumerated.
+#
+# This file previously contained only `project_id`. That was fine while deploys
+# came from the Lovable dashboard (which carries its own per-function settings),
+# but a `supabase functions deploy` from this repo takes config.toml as the
+# source of truth and would have re-gated every endpoint below — breaking OAuth
+# callbacks, the payment webhook, and the recommender portal on the next deploy
+# from a developer machine.
+#
+# Each function listed below is public BY DESIGN and performs its own
+# verification; the reason is stated per entry. Do not add anything here
+# without one.
+# ---------------------------------------------------------------------------
+
+# Hit directly by GitHub's / Google's redirect, which cannot carry a Supabase
+# JWT. Both validate the `state` parameter against a row they wrote themselves.
+[functions.github-oauth-callback]
+verify_jwt = false
+
+[functions.google-oauth-callback]
+verify_jwt = false
+
+# Recommender portal. The recommender is not a Pathforge user and has no
+# account — authorisation is the invite token, checked by security-definer RPCs
+# that enforce validity, expiry and revocation.
+[functions.lor-portal]
+verify_jwt = false
+
+# Paddle webhook. Authenticated by HMAC signature (see _shared/paddle.ts
+# verifyWebhook); a JWT gate here would simply reject Paddle.
+[functions.payments-webhook]
+verify_jwt = false
+
+# Supabase auth hook, invoked by the auth server itself during signup/recovery
+# — before any user session exists. Verified via verifyWebhookRequest.
+[functions.auth-email-hook]
+verify_jwt = false
+
+# Both are opened by clicking a link in an email, i.e. a plain browser GET with
+# no Authorization header at all. Authorisation is the single-use token in the
+# URL.
+[functions.newsletter-confirm]
+verify_jwt = false
+
+# MCP server for external clients (ChatGPT, Claude). Carries its own OAuth 2.1
+# bearer token, which is not a Supabase JWT.
+[functions.mcp]
+verify_jwt = false
+
+# Renders a transactional email template to HTML for the Go API's preview.
+# Takes a template id, reads no user data, returns no user data.
+[functions.preview-transactional-email]
+verify_jwt = false
+
+# /contact, the enterprise enquiry on /pricing and the feedback widget are all
+# reachable while signed out, so a JWT gate would reject exactly the visitors
+# these forms exist for. The caller here chooses neither the template nor the
+# team recipient, so it cannot be used as a relay.
+# Validated, rate-limited per source, and persists before it sends.
+[functions.public-contact]
+verify_jwt = false
+
+
+# Terminal email delivery events (bounce, complaint, unsubscribe) posted by
+# Lovable's managed email delivery. Signed with the project's Lovable API key
+# and verified in-function; the deliveries carry no Supabase JWT.
+[functions.handle-email-events]
+verify_jwt = false
+
+# Student welcome capability endpoint; currently fails closed pending allowed recovery exchange.
+[functions.student-claim]
+verify_jwt = false
+
+[functions.admin-invite-students]
+verify_jwt = true
+
+[functions.admin-ban-user]
+verify_jwt = false

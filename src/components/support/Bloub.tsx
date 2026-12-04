@@ -1,5 +1,6 @@
-import { motion, useReducedMotion, type Transition } from "framer-motion";
-import { useId } from "react";
+import { motion, useAnimationControls, type Transition } from "framer-motion";
+import { useReducedMotion } from "@/hooks/useReducedMotion";
+import { useEffect, useId } from "react";
 
 /**
  * Bloub — the support mascot.
@@ -111,10 +112,28 @@ export function Bloub({
   const isThinking = state === "thinking";
   const poses = EYE_POSE[isThinking ? "idle" : state];
 
+  // A blink every few seconds, started by a timer. An endlessly repeating
+  // framer animation here ran a JS update every frame between blinks too,
+  // and since it lives inside an SVG mask each update repainted the page
+  // under it: the corner launcher alone kept every page painting at 60fps.
+  const blink = useAnimationControls();
+  useEffect(() => {
+    if (calm || isThinking) {
+      void blink.start({ scaleY: 1, transition: { duration: 0.2 } });
+      return;
+    }
+    const id = window.setInterval(() => {
+      if (!document.hidden) void blink.start({ scaleY: [1, 0.08, 1], transition: { duration: 0.3, times: [0, 0.5, 1], ease: "easeInOut" } });
+    }, 4200);
+    return () => window.clearInterval(id);
+  }, [calm, isThinking, blink]);
+
   return (
     <svg
       viewBox="-125 -125 250 250"
-      className={className}
+      // Breathing is a CSS animation of the whole drawing, which the
+      // compositor runs without repainting anything; see index.css.
+      className={calm ? className : `${className ?? ""} pf-bloub-breathe`}
       focusable="false"
       {...(title ? { role: "img", "aria-label": title } : { "aria-hidden": true })}
     >
@@ -129,15 +148,7 @@ export function Bloub({
              * bounding-box centre — which is what framer-motion scales about by
              * default — is exactly the eye line.
              */}
-            <motion.g
-              style={OWN_CENTRE}
-              animate={calm || isThinking ? { scaleY: 1 } : { scaleY: [1, 1, 0.08, 1] }}
-              transition={
-                calm || isThinking
-                  ? { duration: 0.2 }
-                  : { duration: 4.2, times: [0, 0.93, 0.965, 1], repeat: Infinity, ease: "easeInOut" }
-              }
-            >
+            <motion.g style={OWN_CENTRE} initial={{ scaleY: 1 }} animate={blink}>
               {poses.map((pose, i) => (
                 <motion.rect
                   key={i}
@@ -165,24 +176,9 @@ export function Bloub({
         animate={isThinking ? { opacity: 0, scale: 0.55 } : { opacity: 1, scale: 1 }}
         transition={SPRING}
       >
-        <motion.g
-          style={OWN_CENTRE}
-          animate={
-            calm
-              ? undefined
-              : {
-                  // Breathing, plus a slow lean so it never sits perfectly still.
-                  scaleX: [1, 1.03, 0.985, 1],
-                  scaleY: [1, 0.97, 1.02, 1],
-                  rotate: [0, 1.5, -1.2, 0],
-                }
-          }
-          transition={{ duration: 5.5, repeat: Infinity, ease: "easeInOut" }}
-        >
-          <g mask={`url(#${maskId})`}>
-            <rect x="-125" y="-125" width="250" height="250" fill={color} />
-          </g>
-        </motion.g>
+        <g mask={`url(#${maskId})`}>
+          <rect x="-125" y="-125" width="250" height="250" fill={color} />
+        </g>
       </motion.g>
 
       {/* Thinking: the clip's three-dot cycle, standing in for the face. */}

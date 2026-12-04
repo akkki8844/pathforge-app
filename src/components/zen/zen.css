@@ -992,3 +992,211 @@
     transition-duration: 1ms !important;
   }
 }
+
+/* ---- walking --------------------------------------------------------------- */
+
+/* The crosshair: a dot that opens to a ring over something you can use. */
+.pf-zen .zen-cross i {
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  width: 6px;
+  height: 6px;
+  margin: -3px 0 0 -3px;
+  border-radius: 999px;
+  background: var(--zen-ink);
+  box-shadow: 0 0 0 1.5px color-mix(in srgb, var(--zen-panel) 85%, transparent);
+  opacity: 0.55;
+  transition: width 160ms var(--zen-ease), height 160ms var(--zen-ease), margin 160ms var(--zen-ease),
+    opacity 160ms, background-color 160ms, border-color 160ms;
+}
+.pf-zen .zen-cross[data-locked="1"] i {
+  opacity: 0.9;
+}
+.pf-zen .zen-cross[data-active="1"] i {
+  width: 22px;
+  height: 22px;
+  margin: -11px 0 0 -11px;
+  opacity: 1;
+  background: transparent;
+  border: 2px solid var(--zen-blue);
+  box-shadow: 0 0 0 1.5px color-mix(in srgb, var(--zen-panel) 85%, transparent);
+}
+.pf-zen .zen-cross-hint {
+  position: absolute;
+  left: 50%;
+  top: calc(50% + 34px);
+  transform: translateX(-50%);
+  padding: 5px 12px;
+  font-size: 12px;
+  font-weight: 600;
+  white-space: nowrap;
+  color: var(--zen-mute);
+  background: var(--zen-panel);
+  border: 1px solid var(--zen-line);
+  border-radius: 999px;
+  box-shadow: var(--zen-chip-shadow);
+  transition: opacity 200ms;
+}
+.pf-zen .zen-cross[data-locked="1"] .zen-cross-hint,
+.pf-zen .zen-cross[data-active="1"] .zen-cross-hint {
+  opacity: 0;
+}
+
+/* The minimap. */
+.pf-zen .zen-map {
+  position: relative;
+  overflow: hidden;
+  background: var(--zen-panel);
+  border: 1px solid var(--zen-line);
+  border-radius: 16px;
+  box-shadow: var(--zen-shadow);
+  transition: width 200ms var(--zen-ease);
+}
+.pf-zen .zen-map canvas {
+  display: block;
+}
+.pf-zen .zen-map-foot {
+  position: absolute;
+  inset: auto 0 0 0;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  height: 26px;
+  padding: 0 10px;
+  font-size: 11.5px;
+  font-weight: 600;
+  color: var(--zen-mute);
+  border-top: 1px solid var(--zen-line);
+}
+
+/* Touch: a thumb stick and two round buttons. */
+.pf-zen .zen-stick {
+  width: 112px;
+  height: 112px;
+  border-radius: 999px;
+  background: color-mix(in srgb, var(--zen-panel) 82%, transparent);
+  border: 1px solid var(--zen-line-strong);
+  box-shadow: var(--zen-chip-shadow);
+  touch-action: none;
+}
+.pf-zen .zen-stick-knob {
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  width: 46px;
+  height: 46px;
+  margin: -23px 0 0 -23px;
+  border-radius: 999px;
+  background: var(--zen-blue);
+  box-shadow: 0 6px 16px -6px rgba(0, 0, 0, 0.5);
+}
+.pf-zen .zen-pad-btn {
+  display: grid;
+  place-items: center;
+  width: 58px;
+  height: 58px;
+  border-radius: 999px;
+  color: var(--zen-ink);
+  background: color-mix(in srgb, var(--zen-panel) 88%, transparent);
+  border: 1px solid var(--zen-line-strong);
+  box-shadow: var(--zen-chip-shadow);
+  touch-action: none;
+}
+.pf-zen .zen-pad-btn:active {
+  background: var(--zen-soft);
+}
+.pf-zen .zen-pad-btn svg {
+  width: 24px;
+  height: 24px;
+}
+
+/* ---- the lift panel: places in the house ------------------------------------ */
+
+.pf-zen .zen-places-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  height: 34px;
+  padding: 0 12px;
+  font-size: 13px;
+  font-weight: 600;
+  white-space: nowrap;
+  color: var(--zen-ink);
+  border-radius: 999px;
+  transition: background-color 120ms ease-out;
+}
+.pf-zen .zen-places-btn:hover {
+  background: var(--zen-well);
+}
+.pf-zen .zen-places-btn svg {
+  width: 15px;
+  height: 15px;
+  color: var(--zen-blue);
+}
+.pf-zen .zen-places-caret {
+  color: var(--zen-mute) !important;
+  transition: transform 160ms cubic-bezier(0.16, 1, 0.3, 1);
+}
+.pf-zen .zen-places-caret[data-open] {
+  transform: rotate(180deg);
+}
+.pf-zen .zen-places {
+  position: absolute;
+  bottom: calc(100% + 14px);
+  left: 0;
+  z-index: 5;
+  width: min(300px, calc(100vw - 32px));
+  padding: 8px;
+  background: var(--zen-panel);
+  border: 1px solid var(--zen-line);
+  border-radius: 20px;
+  box-shadow: var(--zen-chip-shadow), 0 24px 48px -24px rgba(26, 34, 56, 0.35);
+  animation: zen-places-in 220ms cubic-bezier(0.16, 1, 0.3, 1);
+  transform-origin: bottom left;
+}
+@keyframes zen-places-in {
+  from {
+    opacity: 0;
+    transform: translateY(6px) scale(0.98);
+  }
+}
+.pf-zen .zen-places-floor {
+  display: grid;
+  grid-template-columns: 72px 1fr;
+  align-items: start;
+  gap: 4px;
+  padding: 4px 0;
+}
+.pf-zen .zen-places-floor + .zen-places-floor {
+  border-top: 1px solid var(--zen-line);
+}
+.pf-zen .zen-places-label {
+  padding: 10px 0 0 10px;
+  font-size: 10.5px;
+  font-weight: 700;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+  color: var(--zen-blue);
+}
+.pf-zen .zen-places-items {
+  display: flex;
+  flex-direction: column;
+}
+.pf-zen .zen-places-items button {
+  height: 34px;
+  padding: 0 12px;
+  text-align: left;
+  font-size: 13.5px;
+  font-weight: 600;
+  color: var(--zen-ink);
+  border-radius: 12px;
+  transition: background-color 120ms ease-out;
+}
+.pf-zen .zen-places-items button:hover {
+  background: var(--zen-well);
+}
+.pf-zen .zen-places-items button[aria-current="true"] {
+  color: var(--zen-on-blue);
+  background: var(--zen-blue);
+}

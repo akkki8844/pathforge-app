@@ -10,7 +10,7 @@
  * fail silently when you try — without a real button to press, the interviewer
  * would open their mouth and no sound would ever come out.
  */
-import { useCallback, useEffect, useReducer, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useReducer, useRef, useState } from "react";
 import { useLocation, useNavigate } from "react-router-dom";
 import { AnimatePresence, motion } from "framer-motion";
 import { Loader2 } from "lucide-react";
@@ -24,6 +24,8 @@ import { LiveCaption } from "@/components/interview/LiveCaption";
 import { SchoolCrest } from "@/components/interview/SchoolCrest";
 import { useInterviewSession } from "@/hooks/useInterviewSession";
 import { useLocalMedia } from "@/hooks/useLocalMedia";
+import { usePresence } from "@/hooks/usePresence";
+import { useTabFocus } from "@/hooks/useTabFocus";
 import { interviewerByKey } from "@/lib/interview/personas";
 import { schoolInterviewById, resolveSchoolInterview, GENERIC_SCHOOL } from "@/lib/interview/schools";
 import { DURATION, EASE_OUT_EXPO } from "@/lib/motion";
@@ -37,11 +39,16 @@ interface RoomState {
   note?: string;
 }
 
+/**
+ * The status pill. Only the states a candidate needs told: whose turn it is,
+ * and that a break is genuinely a break. "Speaking" and "Thinking" are left
+ * off on purpose; the ring already shows the first, and a person on a call
+ * does not announce the second.
+ */
 const PHASE_LABEL: Record<string, string> = {
   connecting: "Connecting…",
-  speaking: "Speaking",
   listening: "Your turn",
-  thinking: "Thinking",
+  waiting: "Take your time",
   ended: "Call ended",
 };
 
@@ -51,10 +58,45 @@ export default function InterviewRoom() {
   const state = (location.state ?? {}) as RoomState;
 
   const media = useLocalMedia();
-  const session = useInterviewSession();
+
+  // What the interviewer can perceive. Counted only while the call is live,
+  // and camera time is not counted during a break they agreed to.
+  const [callLive, setCallLive] = useState(false);
+  const [onBreak, setOnBreak] = useState(false);
+  const cameraOn = media.cameraOn && Boolean(media.stream);
+  const presence = usePresence(media.stream, cameraOn, callLive && !onBreak);
+  const focus = useTabFocus(callLive);
+  // Talking over the interviewer is only trusted when the browser is
+  // cancelling the interviewer's own voice out of the microphone.
+  const bargeInOk = useMemo(
+    () => media.stream?.getAudioTracks()[0]?.getSettings?.().echoCancellation === true,
+    [media.stream],
+  );
+
+  const session = useInterviewSession({
+    presence: presence.presence,
+    faces: presence.faces,
+    cameraOn,
+    micOn: media.micOn,
+    bargeInOk,
+    micLevelRef: media.levelRef,
+    presenceStatsRef: presence.statsRef,
+    tabAway: focus.away,
+    tabLastReturn: focus.lastReturn,
+    tabStatsRef: focus.statsRef,
+    snapshot: presence.snapshot,
+  });
+
+  useEffect(() => {
+    setCallLive(session.phase !== "idle" && session.phase !== "ended" && session.phase !== "connecting");
+    setOnBreak(session.phase === "waiting");
+  }, [session.phase]);
 
   const [joined, setJoined] = useState(false);
   const [captionsOn, setCaptionsOn] = useState(true);
+  // Typed answers: forced on when speech can't work, optional otherwise.
+  const [typing, setTyping] = useState(false);
+  const [draft, setDraft] = useState("");
   // `elapsedSeconds` is derived from the session's start time on every render,
   // so the clock only needs something to force a render once a second. The
   // value itself is never read — hence the discarded first element.
@@ -126,8 +168,16 @@ export default function InterviewRoom() {
 
   if (!persona) return null;
 
-  const speaking = session.phase === "speaking";
   const listening = session.phase === "listening";
+  const waiting = session.phase === "waiting";
+  const pill = PHASE_LABEL[session.phase];
+  const speechBlocked = !session.speechSupported || session.micPermission === "denied";
+  const showTypeBox = joined && (listening || waiting) && (speechBlocked || typing);
+  const sendTyped = () => {
+    if (!draft.trim()) return;
+    session.submitTyped(draft);
+    setDraft("");
+  };
   const answeredCount = session.turns.filter(
     (t) => t.speaker === "student" && t.text.trim().length > 0,
   ).length;
@@ -157,26 +207,24 @@ export default function InterviewRoom() {
           </div>
 
           <AnimatePresence mode="wait">
-            <motion.div
-              key={session.phase}
-              initial={{ opacity: 0, y: -4 }}
-              animate={{ opacity: 1, y: 0 }}
-              exit={{ opacity: 0, y: 4 }}
-              transition={{ duration: DURATION.fast }}
-              className={cn(
-                "inline-flex items-center gap-1.5 rounded-full border px-2.5 py-1 font-display text-[10px] font-bold uppercase tracking-[0.14em]",
-                listening
-                  ? "border-accent/50 bg-accent/15 text-accent"
-                  : speaking
-                    ? "border-white/20 bg-white/10 text-white/80"
+            {joined && pill && (
+              <motion.div
+                key={session.phase}
+                initial={{ opacity: 0, y: -4 }}
+                animate={{ opacity: 1, y: 0 }}
+                exit={{ opacity: 0, y: 4 }}
+                transition={{ duration: DURATION.fast }}
+                className={cn(
+                  "inline-flex shrink-0 items-center gap-1.5 whitespace-nowrap rounded-full border px-2.5 py-1 text-[12px] font-medium",
+                  listening || waiting
+                    ? "border-white/20 bg-white/10 text-white/90"
                     : "border-white/10 bg-white/[0.06] text-white/55",
-              )}
-            >
-              {(session.phase === "thinking" || session.phase === "connecting") && (
-                <Loader2 className="h-3 w-3 animate-spin" />
-              )}
-              {PHASE_LABEL[session.phase] ?? "Live"}
-            </motion.div>
+                )}
+              >
+                {session.phase === "connecting" && <Loader2 className="h-3 w-3 animate-spin" />}
+                {pill}
+              </motion.div>
+            )}
           </AnimatePresence>
         </header>
 
@@ -187,29 +235,19 @@ export default function InterviewRoom() {
               persona={persona}
               levelRef={session.voice.levelRef}
               phase={session.phase}
-              behavior={session.behavior}
-              avatar={session.avatar}
             />
-
-            {/* Lower third — the name plate a call app puts on the speaker. */}
-            <div className="pointer-events-none absolute bottom-3 left-3 sm:bottom-5 sm:left-5">
-              <motion.div
-                initial={{ opacity: 0, x: -12 }}
-                animate={{ opacity: 1, x: 0 }}
-                transition={{ duration: DURATION.slow, ease: EASE_OUT_EXPO, delay: 0.3 }}
-                className="rounded-xl border border-white/10 bg-black/45 px-3 py-2 backdrop-blur-md"
-              >
-                <p className="font-display text-sm font-bold leading-tight text-white">{persona.name}</p>
-                <p className="text-[11px] leading-tight text-white/60">{persona.credential}</p>
-              </motion.div>
-            </div>
 
             <SelfView
               stream={media.stream}
               cameraOn={media.cameraOn}
               micOn={media.micOn}
               levelRef={media.levelRef}
-              listening={listening}
+              listening={listening || waiting}
+              notice={
+                joined && cameraOn && presence.detecting && presence.presence === "away"
+                  ? "You're out of frame"
+                  : null
+              }
               className="absolute right-3 top-3 sm:right-5 sm:top-5"
             />
 
@@ -220,7 +258,11 @@ export default function InterviewRoom() {
                 line={session.currentLine}
                 transcript={session.transcript}
                 interim={session.interim}
-                className="absolute inset-x-0 bottom-[5.5rem] sm:bottom-24"
+                typing={showTypeBox}
+                className={cn(
+                  "absolute inset-x-0",
+                  showTypeBox ? "bottom-[9.5rem] sm:bottom-40" : "bottom-[7rem] sm:bottom-[7.5rem]",
+                )}
               />
             )}
 
@@ -242,7 +284,7 @@ export default function InterviewRoom() {
                 letting the microphone appear to work and transcribe nothing. */}
             {joined && !session.speechSupported && (
               <div className="absolute inset-x-0 top-3 mx-auto w-fit max-w-[90%] rounded-xl border border-warning/40 bg-warning/20 px-3 py-2 text-center text-xs text-white backdrop-blur-md">
-                This browser can't transcribe speech. Use Chrome or Edge for the full interview.
+                This browser can't transcribe speech. Type your answers below, or use Chrome or Edge to speak them.
               </div>
             )}
 
@@ -269,9 +311,10 @@ export default function InterviewRoom() {
                       {persona.name} is waiting
                     </h1>
                     <p className="mt-2.5 text-sm leading-relaxed text-white/65">
-                      They've read your essays and your activities list. Speak out loud —
-                      they'll wait for you to finish, then reply. There's no question counter,
-                      and it ends when the conversation does.
+                      They've read your essays and your activities list, and they can see you,
+                      so treat it like the real thing. Talk normally: interrupt if you need to,
+                      ask them to repeat something, or ask for a minute and they'll wait until
+                      you're back.
                     </p>
                     <Button size="lg" className="mt-6 w-full" onClick={() => void join()}>
                       Join now
@@ -357,7 +400,47 @@ export default function InterviewRoom() {
         {/* ── Controls ─────────────────────────────────────────────────── */}
         {joined && session.phase !== "ended" && (
           <div className="pointer-events-none absolute inset-x-0 bottom-5 z-20 flex justify-center px-4 sm:bottom-7">
-            <div className="pointer-events-auto">
+            <div className="pointer-events-auto flex w-full max-w-xl flex-col items-center gap-2">
+              {showTypeBox ? (
+                <form
+                  className="flex w-full items-center gap-2 rounded-2xl border border-white/15 bg-stone-900/90 p-1.5 backdrop-blur-md"
+                  onSubmit={(e) => {
+                    e.preventDefault();
+                    sendTyped();
+                  }}
+                >
+                  <input
+                    autoFocus
+                    value={draft}
+                    onChange={(e) => setDraft(e.target.value)}
+                    placeholder={speechBlocked ? "Your microphone isn't available. Type your answer..." : "Type your answer..."}
+                    aria-label="Type your answer"
+                    className="min-w-0 flex-1 bg-transparent px-3 py-2 text-sm text-white placeholder:text-white/40 focus:outline-none"
+                  />
+                  <Button type="submit" size="sm" disabled={!draft.trim()}>
+                    Send
+                  </Button>
+                  {!speechBlocked && (
+                    <button
+                      type="button"
+                      onClick={() => setTyping(false)}
+                      className="px-2 text-xs text-white/50 hover:text-white/80"
+                    >
+                      Speak instead
+                    </button>
+                  )}
+                </form>
+              ) : (
+                joined && (listening || waiting) && (
+                  <button
+                    type="button"
+                    onClick={() => setTyping(true)}
+                    className="text-xs text-white/50 underline-offset-4 hover:text-white/80 hover:underline"
+                  >
+                    Type an answer instead
+                  </button>
+                )
+              )}
               <CallControls
                 phase={session.phase}
                 elapsedSeconds={session.elapsedSeconds}
@@ -369,6 +452,7 @@ export default function InterviewRoom() {
                 onToggleCaptions={() => setCaptionsOn((v) => !v)}
                 onSubmitAnswer={session.submitAnswer}
                 onLeave={() => void leave()}
+                answered={answeredCount}
               />
             </div>
           </div>

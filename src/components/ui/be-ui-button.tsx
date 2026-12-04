@@ -1,9 +1,5 @@
-import {
-  AnimatePresence,
-  motion,
-  useReducedMotion,
-  type HTMLMotionProps,
-} from "framer-motion";
+import { AnimatePresence, motion, type HTMLMotionProps } from "framer-motion";
+import { useReducedMotion } from "@/hooks/useReducedMotion";
 import {
   forwardRef,
   type PointerEvent,

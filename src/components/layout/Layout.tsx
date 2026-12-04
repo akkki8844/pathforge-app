@@ -34,7 +34,7 @@ export function Layout({ children }: LayoutProps) {
   // browsing them, logged in or not, should see the account Navbar (with its
   // Journey/Activities/Builders links) or the lateral-nav GuestNavbar. They
   // get a logo + back button instead.
-  const MARKETING_PATHS = ["/pricing", "/about", "/contact", "/terms", "/privacy", "/refund-policy", "/faq", "/guides/ivy-league-admissions", "/guides/ivy-league-study-tools"];
+  const MARKETING_PATHS = ["/pricing", "/download", "/about", "/contact", "/terms", "/privacy", "/refund-policy", "/faq", "/guides/ivy-league-admissions", "/guides/ivy-league-study-tools"];
   const isMarketingPage = MARKETING_PATHS.includes(location.pathname);
   // The sitewide footer is marketing chrome: Pricing, About, Terms, the guides.
   // It belongs on the public site, not under a signed-in workspace page — on
@@ -73,10 +73,13 @@ export function Layout({ children }: LayoutProps) {
         <main className="flex-1 min-w-0">
           {/* Catches the page's lazy chunk here, below the navbar, so moving
               between pages keeps the bar in place and only the page area
-              shows its skeleton. */}
-          <Suspense fallback={<PageSkeleton pathname={location.pathname} />}>
-            <PageTransition>{children}</PageTransition>
-          </Suspense>
+              shows its skeleton. The boundary sits inside PageTransition:
+              a page that suspends after its first paint (TestPrepGate shows
+              a skeleton, then its lazy page) would otherwise hide the fading
+              wrapper mid-animation and leave it stuck at opacity 0. */}
+          <PageTransition>
+            <Suspense fallback={<PageSkeleton pathname={location.pathname} />}>{children}</Suspense>
+          </PageTransition>
         </main>
         {showFooter && <Footer />}
         {user && !zen && <FeedbackWidget />}

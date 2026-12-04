@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { createPortal } from "react-dom";
-import { AnimatePresence, motion, useReducedMotion } from "framer-motion";
+import { AnimatePresence, motion } from "framer-motion";
+import { useReducedMotion } from "@/hooks/useReducedMotion";
 import { ArrowLeft, ArrowRight, X } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { DURATION, EASE_OUT_EXPO } from "@/lib/motion";
@@ -460,7 +461,7 @@ export function JourneyTour({
                   type="button"
                   onClick={goBack}
                   disabled={index === 0}
-                  className="inline-flex items-center gap-1 rounded-md border border-border bg-background px-2.5 py-1.5 font-display text-[10px] font-bold uppercase tracking-[0.14em] text-foreground transition-colors hover:bg-muted/50 disabled:pointer-events-none disabled:opacity-40"
+                  className="aq-btn aq-gloss aq-white inline-flex items-center gap-1 rounded-full px-2.5 py-1.5 font-display text-[10px] font-bold uppercase tracking-[0.14em] text-foreground disabled:pointer-events-none disabled:opacity-40"
                 >
                   <ArrowLeft className="h-3 w-3" />
                   Back
@@ -468,7 +469,7 @@ export function JourneyTour({
                 <button
                   type="button"
                   onClick={goNext}
-                  className="inline-flex items-center gap-1 rounded-md bg-primary px-2.5 py-1.5 font-display text-[10px] font-bold uppercase tracking-[0.14em] text-primary-foreground transition-colors hover:bg-primary/90"
+                  className="aq-btn aq-gloss aq-blue inline-flex items-center gap-1 rounded-full px-2.5 py-1.5 font-display text-[10px] font-bold uppercase tracking-[0.14em]"
                 >
                   {index === total - 1 ? "Done" : "Next"}
                   {index < total - 1 && <ArrowRight className="h-3 w-3" />}

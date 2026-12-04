@@ -65,7 +65,7 @@ export function CouponSuccessModal({
           >
             <button
               onClick={onClose}
-              className="absolute top-4 right-4 z-10 h-9 w-9 rounded-full bg-background/80 hover:bg-muted flex items-center justify-center text-muted-foreground hover:text-foreground transition-colors"
+              className="aq-btn aq-gloss aq-white absolute top-4 right-4 z-10 h-9 w-9 rounded-full flex items-center justify-center text-muted-foreground hover:text-foreground"
               aria-label="Close"
             >
               <span className="text-xl leading-none" aria-hidden="true">×</span>
@@ -130,12 +130,12 @@ export function CouponSuccessModal({
                       onActivatePlan();
                       onClose();
                     }}
-                    className="w-full h-11 rounded-xl font-semibold"
+                    className="w-full h-11 font-semibold"
                   >
                     Activate {planName} now
                   </Button>
                 ) : (
-                  <Button onClick={onClose} variant="outline" className="w-full h-11 rounded-xl">
+                  <Button onClick={onClose} variant="outline" className="w-full h-11">
                     Continue
                   </Button>
                 )}

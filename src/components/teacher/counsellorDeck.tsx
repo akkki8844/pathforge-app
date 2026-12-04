@@ -8,6 +8,8 @@ import {
 } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { Card, CardHead, Rise } from "@/components/dashboard/deck";
+import { gradeLabel, scoreLabel, studentName } from "@/lib/teacher/format";
+import { todayValue } from "@/lib/teacher/followups";
 import { CollegeLogo } from "@/components/CollegeLogo";
 import { Input } from "@/components/ui/input";
 import {
@@ -50,15 +52,15 @@ const T = {
   note: "text-[12.5px] font-normal leading-[1.5] tracking-[-0.003em]",
 } as const;
 
-const todayISO = () => new Date().toISOString().slice(0, 10);
+// Local date: toISOString() is UTC, so east of Greenwich the follow-up form
+// defaulted to yesterday and "overdue" was a day late.
+const todayISO = todayValue;
 
 function initial(name: string): string {
   return (name.trim()[0] ?? "S").toUpperCase();
 }
 
-function displayName(s: { full_name: string | null; email: string | null }): string {
-  return s.full_name || s.email || "Student";
-}
+const displayName = studentName;
 
 // ── Masthead ──────────────────────────────────────────────────────────
 
@@ -129,7 +131,7 @@ export function Masthead({
             <Link
               key={a.href}
               to={a.href}
-              className="inline-flex min-h-[40px] items-center rounded-full border border-border bg-card px-4 text-[13px] font-medium text-foreground transition-colors hover:border-foreground/25 hover:bg-muted/50"
+              className="aq-btn aq-gloss aq-white inline-flex min-h-[40px] items-center rounded-full px-4 text-[13px] font-medium text-foreground"
             >
               {a.label}
             </Link>
@@ -169,54 +171,62 @@ export function TodayCard({
     [students],
   );
 
+  /**
+   * One row per student, every reason they are here listed on it. The list
+   * used to emit a row per reason, so one quiet, low-scoring student with an
+   * overdue follow-up appeared three times and pushed everyone else down.
+   */
   const signals = useMemo(() => {
-    const out: Array<{ id: string; label: string; href: string; urgent: boolean }> = [];
+    type Row = { id: string; label: string; reasons: string[]; href: string; urgent: boolean; weight: number };
+    const rows = new Map<string, Row>();
+    const row = (studentId: string): Row => {
+      let r = rows.get(studentId);
+      if (!r) {
+        r = {
+          id: studentId,
+          label: nameMap.get(studentId) ?? "A student",
+          reasons: [],
+          href: `/teacher/students/${studentId}`,
+          urgent: false,
+          weight: 0,
+        };
+        rows.set(studentId, r);
+      }
+      return r;
+    };
 
-    // A submitted draft is the one item on this list where a student is
-    // sitting waiting on this counsellor specifically, so it leads.
-    essays.slice(0, 3).forEach((e) => {
-      out.push({
-        id: `e-${e.id}`,
-        label: `Read ${nameMap.get(e.student_id) ?? "a student"}'s draft — ${e.title}`,
-        href: "/teacher/essays",
-        urgent: e.waitingDays >= 7,
-      });
-    });
+    // A submitted draft is where a student is waiting on this counsellor
+    // specifically, so it weighs most and its row opens the essay queue.
+    for (const e of essays) {
+      const r = row(e.student_id);
+      r.reasons.push(`draft waiting: ${e.title}`);
+      r.href = "/teacher/essays";
+      r.urgent ||= e.waitingDays >= 7;
+      r.weight += 4;
+    }
+    for (const f of followups) {
+      if (f.status !== "open" || f.due_date > today) continue;
+      const r = row(f.student_id);
+      r.reasons.push(`${f.due_date < today ? "overdue" : "due today"}: ${f.note}`);
+      r.urgent ||= f.due_date < today;
+      r.weight += 3;
+    }
+    for (const s of students) {
+      if (s.status !== "behind") continue;
+      const r = row(s.user_id);
+      r.reasons.push(s.overall_score > 0 ? `score ${s.overall_score}/100` : "journey not started");
+      r.urgent = true;
+      r.weight += 2;
+    }
+    for (const s of inactive) {
+      const r = row(s.user_id);
+      r.reasons.push(s.daysInactive >= 999 ? "never active" : `quiet ${s.daysInactive} days`);
+      r.weight += 1;
+    }
 
-    followups
-      .filter((f) => f.status === "open" && f.due_date <= today)
-      .slice(0, 6)
-      .forEach((f) => {
-        out.push({
-          id: `f-${f.id}`,
-          label: `Follow up with ${nameMap.get(f.student_id) ?? "a student"} — ${f.note}`,
-          href: `/teacher/students/${f.student_id}`,
-          urgent: f.due_date < today,
-        });
-      });
-
-    students
-      .filter((s) => s.status === "behind")
-      .slice(0, 3)
-      .forEach((s) => {
-        out.push({
-          id: `b-${s.user_id}`,
-          label: `Set the next step for ${displayName(s)} — ${s.overall_score}/100`,
-          href: `/teacher/students/${s.user_id}`,
-          urgent: true,
-        });
-      });
-
-    inactive.slice(0, 3).forEach((s) => {
-      out.push({
-        id: `i-${s.user_id}`,
-        label: `Re-engage ${s.display_name} — ${s.daysInactive >= 999 ? "never active" : `${s.daysInactive} days quiet`}`,
-        href: `/teacher/students/${s.user_id}`,
-        urgent: false,
-      });
-    });
-
-    return out;
+    return [...rows.values()]
+      .sort((a, b) => b.weight - a.weight || a.label.localeCompare(b.label))
+      .slice(0, 8);
   }, [followups, students, inactive, essays, nameMap, today]);
 
   const submit = async (e: React.FormEvent) => {
@@ -265,7 +275,12 @@ export function TodayCard({
                           s.urgent ? "bg-white" : "bg-white/40",
                         )}
                       />
-                      <span className={cn("min-w-0 flex-1 text-white", T.row)}>{s.label}</span>
+                      <span className="min-w-0 flex-1">
+                        <span className={cn("block text-white", T.row)}>{s.label}</span>
+                        <span className={cn("mt-0.5 block text-white/70", T.note)}>
+                          {s.reasons.join(" · ")}
+                        </span>
+                      </span>
                       <ArrowUpRight className="mt-1 h-3.5 w-3.5 shrink-0 text-white/40 transition-transform group-hover:translate-x-px group-hover:-translate-y-px" />
                     </Link>
                   </li>
@@ -336,7 +351,7 @@ export function TodayCard({
               <button
                 type="submit"
                 aria-label="Add task"
-                className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl border border-white/25 text-white transition-colors hover:bg-white/10"
+                className="aq-btn aq-gloss aq-raise flex h-10 w-10 shrink-0 items-center justify-center rounded-full border border-white/30 bg-white/15 text-white hover:bg-white/25"
               >
                 <Plus className="h-4 w-4" />
               </button>
@@ -395,91 +410,6 @@ function TargetMarks({
         </span>
       )}
     </span>
-  );
-}
-
-/**
- * The counsellor's equivalent of the student's college list: the short,
- * ordered answer to "who am I responsible for, and who first".
- */
-export function CohortCard({
-  students,
-  loading,
-}: {
-  students: RosterStudent[];
-  loading: boolean;
-}) {
-  const ranked = useMemo(() => {
-    const rank = (s: RosterStudent) => (s.status === "behind" ? 0 : s.status === "steady" ? 1 : 2);
-    return [...students]
-      .sort((a, b) => rank(a) - rank(b) || a.overall_score - b.overall_score)
-      .slice(0, 7);
-  }, [students]);
-
-  const behind = students.filter((s) => s.status === "behind").length;
-
-  return (
-    <Rise delay={0.05} className="h-full">
-      <Card className="flex h-full flex-col">
-        <CardHead
-          title="Your cohort"
-          sub={
-            students.length === 0
-              ? "Students who pick your school during onboarding land here."
-              : `${students.length} linked, ordered by who needs you first.`
-          }
-          to="#roster"
-          action="Full roster"
-        />
-
-        <div className="mt-6 flex-1">
-          {loading ? (
-            <p className={cn("text-muted-foreground", T.body)}>Loading your roster…</p>
-          ) : ranked.length === 0 ? (
-            <p className={cn("text-muted-foreground", T.body)}>
-              No students linked yet. Nothing here is estimated — the list stays empty until a
-              student links to your school.
-            </p>
-          ) : (
-            <ul className="-mx-3 space-y-px">
-              {ranked.map((s) => (
-                <li key={s.user_id}>
-                  <Link
-                    to={`/teacher/students/${s.user_id}`}
-                    className="group flex items-center gap-3 rounded-xl px-3 py-2.5 transition-colors hover:bg-muted/50"
-                  >
-                    <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full border border-border text-[13px] font-semibold text-foreground">
-                      {initial(displayName(s))}
-                    </span>
-                    <span className="min-w-0 flex-1">
-                      <span className={cn("block truncate text-foreground", T.row)}>
-                        {displayName(s)}
-                      </span>
-                      <span className={cn("block truncate text-muted-foreground", T.note)}>
-                        {s.intended_major || "Major undecided"} · Grade {s.grade ?? "—"} ·{" "}
-                        {s.overall_score > 0 ? `${s.overall_score}/100` : "not scored yet"}
-                      </span>
-                    </span>
-                    <TargetMarks names={s.target_universities} />
-                    {s.status === "behind" && (
-                      <span className={cn("shrink-0 text-destructive", T.note)}>Priority</span>
-                    )}
-                  </Link>
-                </li>
-              ))}
-            </ul>
-          )}
-        </div>
-
-        {students.length > 0 && (
-          <p className={cn("mt-6 text-muted-foreground", T.note)}>
-            {behind === 0
-              ? "Nobody is currently below thirty."
-              : `${behind} student${behind === 1 ? "" : "s"} below thirty.`}
-          </p>
-        )}
-      </Card>
-    </Rise>
   );
 }
 
@@ -592,7 +522,7 @@ export function FollowupsCard({ students }: { students: RosterStudent[] }) {
                 />
                 <button
                   type="submit"
-                  className="flex h-10 items-center justify-center gap-1.5 rounded-xl bg-[hsl(var(--primary))] px-4 text-sm font-medium text-white transition-opacity hover:opacity-90 md:col-span-1"
+                  className="aq-btn aq-gloss aq-raise flex h-10 items-center justify-center gap-1.5 rounded-full bg-[hsl(var(--primary))] px-4 text-sm font-medium text-white transition-opacity hover:opacity-90 md:col-span-1"
                 >
                   <Plus className="h-4 w-4" />
                   <span className="md:hidden">Add follow-up</span>
@@ -751,7 +681,7 @@ export function SignalsCard({
                       <span className={cn("block truncate text-foreground", T.row)}>{s.display_name}</span>
                       <span className={cn("block text-muted-foreground", T.note)}>
                         {s.daysInactive >= 999 ? "never active" : `${s.daysInactive} days quiet`} ·{" "}
-                        {s.overall_score}/100
+                        {scoreLabel(s.overall_score)}
                       </span>
                     </span>
                   </Link>
@@ -967,7 +897,7 @@ export function RosterCard({
                           {displayName(s)}
                         </span>
                         <span className={cn("block truncate text-muted-foreground", T.note)}>
-                          {s.intended_major || "Major undecided"} · Grade {s.grade ?? "—"}
+                          {s.intended_major || "Major undecided"} · {gradeLabel(s.grade)}
                         </span>
                       </span>
                     </span>

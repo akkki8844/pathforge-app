@@ -318,7 +318,7 @@ export function StudentStrategyView({ studentId, insight, academicSummary, ecSum
                       key={area}
                       type="button"
                       onClick={() => toggleArea(area)}
-                      className={`text-xs px-3 py-1.5 rounded-full border transition-colors ${
+                      className={`aq-btn aq-gloss aq-raise text-xs px-3 py-1.5 rounded-full border ${
                         active
                           ? "bg-accent text-accent-foreground border-accent"
                           : "bg-background text-muted-foreground border-border hover:border-foreground/40"

@@ -455,7 +455,7 @@ export default function Docs() {
               type="button"
               onClick={() => openFolder(null)}
               className={cn(
-                "inline-flex items-center gap-1 rounded-md px-2 py-1 hover:bg-muted",
+                "aq-btn inline-flex items-center gap-1 rounded-full px-2 py-1 hover:bg-muted",
                 !folderId && "font-medium text-foreground",
                 folderId && "text-muted-foreground",
               )}

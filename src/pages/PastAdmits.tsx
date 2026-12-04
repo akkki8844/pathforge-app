@@ -1,5 +1,6 @@
 import { useState, useMemo, useCallback, useEffect, useRef } from "react";
-import { motion, AnimatePresence, useReducedMotion } from "framer-motion";
+import { motion, AnimatePresence } from "framer-motion";
+import { useReducedMotion } from "@/hooks/useReducedMotion";
 import { Search, ArrowUpDown } from "lucide-react";
 import { Input } from "@/components/ui/input";
 import { Seo } from "@/components/Seo";
@@ -56,7 +57,7 @@ function FilterChip({
     <button
       onClick={onClick}
       className={cn(
-        "relative rounded-full px-3 py-1 text-xs font-medium transition-colors border",
+        "aq-btn aq-gloss aq-raise relative rounded-full px-3 py-1 text-xs font-medium border",
         active
           ? "border-transparent text-primary-foreground"
           : "bg-background text-muted-foreground border-border hover:text-foreground hover:border-foreground/20",

@@ -196,8 +196,11 @@ export function MessageDockBar() {
           draggable={false}
         />
       }
-      brandLabel="Pathforge messages"
-      onBrandClick={() => navigate("/communications/chats")}
+      // The logo goes home, the same as the navbar logo, and the menu button is
+      // the way into every conversation. Both used to open Chats, so one of
+      // the two buttons on the pill did nothing the other didn't.
+      brandLabel="Pathforge home"
+      onBrandClick={() => navigate("/dashboard")}
       menuLabel="All conversations"
       onMenuClick={() => navigate("/communications/chats")}
       onSelect={(person) => setActiveId(person.id)}

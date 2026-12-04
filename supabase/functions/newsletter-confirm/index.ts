@@ -1,3 +1,4 @@
+import { sendAppEmail } from "../_shared/send-app-email.ts";
 import { serve } from "https://deno.land/std@0.168.0/http/server.ts";
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
 
@@ -59,17 +60,13 @@ serve(async (req) => {
       }
 
       // Now that consent is verified, send the welcome email (idempotent).
-      const { error: emailError } = await supabase.functions.invoke(
-        "send-transactional-email",
-        {
-          body: {
-            templateName: "newsletter-welcome",
-            recipientEmail: row.email,
-            idempotencyKey: `newsletter-welcome-${row.email}`,
-          },
-        },
-      );
-      if (emailError) console.error("newsletter welcome email error:", emailError);
+      try {
+        await sendAppEmail("newsletter-welcome", row.email, {
+          idempotencyKey: `newsletter-welcome-${row.email}`,
+        });
+      } catch (emailError) {
+        console.error("newsletter welcome email error:", emailError);
+      }
     }
 
     return redirectOrJson(req, true, "Subscription confirmed");

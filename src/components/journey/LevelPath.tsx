@@ -326,7 +326,7 @@ function LevelReportChip({ state, onClick }: { state: LevelReportState; onClick:
       whileHover={{ y: -1 }}
       whileTap={{ y: 1 }}
       className={cn(
-        "shrink-0 inline-flex items-center gap-1.5 rounded-full border px-3 py-1.5",
+        "aq-btn aq-gloss aq-white shrink-0 inline-flex items-center gap-1.5 rounded-full px-3 py-1.5",
         "text-[10px] font-extrabold uppercase tracking-wider transition-colors",
         "focus:outline-none focus-visible:ring-2 focus-visible:ring-primary",
         state === "failed"

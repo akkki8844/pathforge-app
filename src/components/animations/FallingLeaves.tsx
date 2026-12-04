@@ -1,4 +1,5 @@
-import { useInView, useReducedMotion } from "framer-motion";
+import { useInView } from "framer-motion";
+import { useReducedMotion } from "@/hooks/useReducedMotion";
 import { useEffect, useMemo, useRef, useState } from "react";
 
 /**

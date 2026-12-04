@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Link, useNavigate, useParams, useSearchParams } from "react-router-dom";
-import { AnimatePresence, motion, useReducedMotion } from "framer-motion";
+import { AnimatePresence, motion } from "framer-motion";
+import { useReducedMotion } from "@/hooks/useReducedMotion";
 import { Calculator as CalculatorIcon, ChevronDown, Eye, EyeOff, Flag, Highlighter, MoreHorizontal } from "lucide-react";
 import { Seo } from "@/components/Seo";
 import { Button } from "@/components/ui/button";
@@ -717,7 +718,7 @@ export default function TestPrepExam() {
               onClick={() => setShowNavigator((s) => !s)}
               aria-expanded={showNavigator}
               className={cn(
-                "inline-flex items-center gap-1.5 rounded-full border border-border/70 px-3 py-1.5 text-xs font-medium text-foreground transition-colors hover:bg-muted",
+                "aq-btn aq-gloss aq-raise inline-flex items-center gap-1.5 rounded-full border border-border/70 px-3 py-1.5 text-xs font-medium text-foreground hover:bg-muted",
                 FOCUS,
               )}
             >

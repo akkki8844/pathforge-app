@@ -199,7 +199,7 @@ export default function TeacherCounselorOnboarding() {
       onClick={onClick}
       whileHover={{ scale: 1.03 }}
       whileTap={{ scale: 0.97 }}
-      className={`px-3 py-1.5 rounded-full border text-xs font-medium transition-all ${
+      className={`aq-btn aq-gloss aq-raise px-3 py-1.5 rounded-full border text-xs font-medium ${
         active
           ? "bg-accent text-accent-foreground border-accent shadow-sm"
           : "bg-card border-border hover:border-accent/50 text-foreground"
@@ -466,7 +466,7 @@ export default function TeacherCounselorOnboarding() {
                     <button
                       type="button"
                       onClick={() => setProofType("website")}
-                      className={`p-3 rounded-md border text-left transition-all ${proofType === "website" ? "border-accent bg-accent/5" : "border-border hover:border-accent/50"}`}
+                      className={`aq-row p-3 rounded-xl border text-left transition-all ${proofType === "website" ? "border-accent bg-accent/5" : "border-border hover:border-accent/50"}`}
                     >
                       <div className="flex items-center gap-2 text-sm font-medium"><ExternalLink className="h-3.5 w-3.5" /> Staff page link</div>
                       <p className="text-xs text-muted-foreground mt-1">Link to your bio on the school site.</p>
@@ -474,7 +474,7 @@ export default function TeacherCounselorOnboarding() {
                     <button
                       type="button"
                       onClick={() => setProofType("document")}
-                      className={`p-3 rounded-md border text-left transition-all ${proofType === "document" ? "border-accent bg-accent/5" : "border-border hover:border-accent/50"}`}
+                      className={`aq-row p-3 rounded-xl border text-left transition-all ${proofType === "document" ? "border-accent bg-accent/5" : "border-border hover:border-accent/50"}`}
                     >
                       <div className="flex items-center gap-2 text-sm font-medium"><Upload className="h-3.5 w-3.5" /> Upload ID</div>
                       <p className="text-xs text-muted-foreground mt-1">School ID or appointment letter (PDF/image).</p>

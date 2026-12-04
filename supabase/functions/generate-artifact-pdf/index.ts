@@ -31,8 +31,12 @@ function renderPdf(title: string, markdown: string): Uint8Array {
 
   doc.setFont("helvetica", "bold");
   doc.setFontSize(20);
-  doc.text(title, margin, y);
-  y += 28;
+  // A 120-char title overruns the page at 20pt, so wrap it like body text.
+  for (const line of doc.splitTextToSize(title, maxW) as string[]) {
+    doc.text(line, margin, y);
+    y += 26;
+  }
+  y += 2;
   doc.setDrawColor(220);
   doc.line(margin, y, pageW - margin, y);
   y += 18;
@@ -87,8 +91,9 @@ serve(async (req) => {
         status: 400, headers: { ...corsHeaders, "Content-Type": "application/json" },
       });
     }
-    const bytes = renderPdf(String(title).slice(0, 120), String(markdown).slice(0, 60000));
-    const path = `${auth.userId}/${crypto.randomUUID()}/${title.replace(/[^a-z0-9-_ ]/gi, "").trim() || "document"}.pdf`;
+    const safeTitle = String(title).slice(0, 120);
+    const bytes = renderPdf(safeTitle, String(markdown).slice(0, 60000));
+    const path = `${auth.userId}/${crypto.randomUUID()}/${safeTitle.replace(/[^a-z0-9-_ ]/gi, "").trim() || "document"}.pdf`;
 
     const supabase = createClient(
       Deno.env.get("SUPABASE_URL")!, Deno.env.get("SUPABASE_ANON_KEY")!,
@@ -101,7 +106,10 @@ serve(async (req) => {
 
     const { data: row, error: insErr } = await supabase.from("advisor_artifacts").insert({
       user_id: auth.userId, conversation_id: conversationId || null,
-      kind: "pdf", title, file_path: path, file_mime: "application/pdf",
+      kind: "pdf", title: safeTitle, file_path: path, file_mime: "application/pdf",
+      // Source markdown, so the inline chat card can show a real excerpt
+      // instead of a bare title. The panel still prefers the PDF itself.
+      content_markdown: String(markdown).slice(0, 60000),
     }).select().single();
     if (insErr) throw insErr;
 
@@ -110,7 +118,7 @@ serve(async (req) => {
     });
   } catch (e) {
     console.error("generate-artifact-pdf error", e);
-    return new Response(JSON.stringify({ error: (e as Error).message }), {
+    return new Response(JSON.stringify({ error: "Could not generate the PDF. Please try again." }), {
       status: 500, headers: { ...corsHeaders, "Content-Type": "application/json" },
     });
   }

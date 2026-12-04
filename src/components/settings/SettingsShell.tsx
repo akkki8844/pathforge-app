@@ -19,7 +19,7 @@ export type SettingsSectionId =
   | "privacy"
   | "billing"
   | "usage"
-  | "connectors";
+  | "mcp";
 
 
 type NavItem = {
@@ -45,7 +45,10 @@ const NAV_GROUPS: { label: string; items: NavItem[] }[] = [
       { id: "appearance", label: "Appearance", icon: Palette, hint: "Theme & density" },
       { id: "language", label: "Language", icon: Languages, hint: "Display & AI language" },
       { id: "notifications", label: "Notifications", icon: Bell, hint: "Alerts & AI updates" },
-      { id: "connectors", label: "Connectors", icon: Plug, hint: "LinkedIn, Calendar" },
+      /* Connectors are exclusive to the Pathforge desktop app. What is left
+         on the web is the opposite direction of travel: Pathforge as an MCP
+         server an outside AI client can read. */
+      { id: "mcp", label: "MCP server", icon: Plug, hint: "Claude, ChatGPT & MCP clients" },
     ],
   },
   {
@@ -74,7 +77,7 @@ export function SettingsShell({
   const [active, setActive] = useState<SettingsSectionId>(initial);
   const { dirtyBySection } = useSettingsForm();
 
-  // React to ?section= changes (e.g. external links jumping to Connectors).
+  // React to ?section= changes (e.g. external links jumping to a tab).
   useEffect(() => {
     const next = searchParams.get("section") as SettingsSectionId | null;
     if (next && sections[next] && next !== active) setActive(next);
@@ -130,16 +133,16 @@ export function SettingsShell({
                             key={item.id}
                             onClick={() => setActive(item.id)}
                             className={cn(
-                              "group relative flex items-center gap-3.5 rounded-xl px-3.5 py-3 text-left transition-all duration-200",
+                              "group relative isolate flex items-center gap-3.5 rounded-2xl px-3.5 py-3 text-left transition-colors duration-200",
                               isActive
-                                ? "bg-foreground/[0.06] text-foreground shadow-sm"
+                                ? "text-foreground"
                                 : "text-muted-foreground hover:bg-foreground/[0.03] hover:text-foreground"
                             )}
                           >
                             {isActive && (
                               <motion.span
                                 layoutId="settings-active-bar"
-                                className="absolute left-0 top-2 bottom-2 w-[3px] rounded-r-full bg-primary"
+                                className="aq-pill-on absolute inset-0 -z-10 rounded-2xl"
                                 transition={{ type: "spring", stiffness: 500, damping: 36 }}
                               />
                             )}

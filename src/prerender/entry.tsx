@@ -50,21 +50,31 @@ import Index from "@/pages/Index";
 import About from "@/pages/About";
 import Contact from "@/pages/Contact";
 import Pricing from "@/pages/Pricing";
+import Download from "@/pages/Download";
 import Terms from "@/pages/Terms";
 import Privacy from "@/pages/Privacy";
 import RefundPolicy from "@/pages/RefundPolicy";
 import CookiePolicy from "@/pages/CookiePolicy";
+import Faq from "@/pages/Faq";
+import IvyLeagueAdmissions from "@/pages/guides/IvyLeagueAdmissions";
+import IvyLeagueStudyTools from "@/pages/guides/IvyLeagueStudyTools";
+import ExtracurricularActivities from "@/pages/guides/ExtracurricularActivities";
 
 /** The routes this build emits static HTML for. Must all be reachable signed out. */
 export const PRERENDER_ROUTES = [
   "/",
   "/pricing",
+  "/download",
   "/about",
   "/contact",
   "/terms",
   "/privacy",
   "/refund-policy",
   "/cookies",
+  "/faq",
+  "/guides/ivy-league-admissions",
+  "/guides/ivy-league-study-tools",
+  "/guides/extracurricular-activities",
 ] as const;
 
 function PublicRoutes() {
@@ -72,12 +82,17 @@ function PublicRoutes() {
     <Routes>
       <Route path="/" element={<Index />} />
       <Route path="/pricing" element={<Layout><Pricing /></Layout>} />
+      <Route path="/download" element={<Layout><Download /></Layout>} />
       <Route path="/about" element={<Layout><About /></Layout>} />
       <Route path="/contact" element={<Layout><Contact /></Layout>} />
       <Route path="/terms" element={<Layout><Terms /></Layout>} />
       <Route path="/cookies" element={<Layout><CookiePolicy /></Layout>} />
       <Route path="/privacy" element={<Layout><Privacy /></Layout>} />
       <Route path="/refund-policy" element={<Layout><RefundPolicy /></Layout>} />
+      <Route path="/faq" element={<Layout><Faq /></Layout>} />
+      <Route path="/guides/ivy-league-admissions" element={<Layout><IvyLeagueAdmissions /></Layout>} />
+      <Route path="/guides/ivy-league-study-tools" element={<Layout><IvyLeagueStudyTools /></Layout>} />
+      <Route path="/guides/extracurricular-activities" element={<Layout><ExtracurricularActivities /></Layout>} />
     </Routes>
   );
 }

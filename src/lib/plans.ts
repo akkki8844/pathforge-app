@@ -134,11 +134,11 @@ export const PLANS: PlanConfig[] = [
     allowancePeriod: "day",
     icon: Sparkles,
     accent: "from-slate-400 to-slate-500",
-    advisorModel: "PFA 5.5",
+    advisorModel: "Gemini 2.5 Flash",
     advisorModelBlurb: "Fast answers for everyday planning questions.",
     features: [
       "The full 300-quest Journey",
-      "PFA 5.5 advisor model (Gemini 2.5 Flash)",
+      "Gemini 2.5 Flash advisor model",
       "Activities, essays & resume builders",
       "Full daily allowance, resets every 24 h",
       "Advisor chats draw on the same daily allowance",
@@ -162,12 +162,12 @@ export const PLANS: PlanConfig[] = [
     icon: Zap,
     accent: "from-indigo-500 to-violet-600",
     highlighted: true,
-    advisorModel: "PFA 6.5",
+    advisorModel: "GPT-5 mini",
     advisorModelBlurb:
       "Reasons across your whole profile — scores, activities and target list — before it answers.",
     features: [
       "Everything in Free",
-      "PFA 6.5 advisor model (GPT-5 mini)",
+      "GPT-5 mini advisor model",
       "About 2× the free allowance",
       "Priority screenshot verification",
       "All application & LinkedIn builders",
@@ -186,12 +186,12 @@ export const PLANS: PlanConfig[] = [
     allowancePeriod: "month",
     icon: Crown,
     accent: "from-amber-400 via-orange-500 to-rose-500",
-    advisorModel: "PFA 7",
+    advisorModel: "Gemini 2.5 Pro",
     advisorModelBlurb:
       "Our deepest reasoning model — for essay strategy, school-list calls and anything you only get one shot at.",
     features: [
       "Everything in Pro",
-      "PFA 7 advisor model (Gemini 2.5 Pro)",
+      "Gemini 2.5 Pro advisor model",
       "About 8× the free allowance",
       "Fastest verification queue",
       "1:1 priority support",

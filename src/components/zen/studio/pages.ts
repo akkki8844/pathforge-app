@@ -59,6 +59,16 @@ export const PAGES: Partial<Record<StationId, PageLink[]>> = {
     { label: "Outcomes", href: "/outcomes", note: "How they add up" },
   ],
   reader: [{ label: "Advisor", href: "/advisor", note: "Talk it through with your advisor" }],
+  progress: [
+    { label: "Journey", href: "/journey", note: "Your quests, level by level" },
+    { label: "Outcomes", href: "/outcomes", note: "Where your profile stands, and what moves it" },
+  ],
+  mirror: [{ label: "Interview Simulator", href: "/interview", note: "Practise out loud and get feedback" }],
+  globe: [{ label: "Universities", href: "/universities", note: "Every college, mapped and compared" }],
+  telescope: [
+    { label: "Financial Aid", href: "/explore/aid", note: "Each school's aid forms, in order" },
+    { label: "Scholarships", href: "/scholarships", note: "Funding you can apply for" },
+  ],
 };
 
 /** The station a page lives at, for the directory's "at the ..." notes. */

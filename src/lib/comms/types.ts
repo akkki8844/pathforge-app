@@ -130,6 +130,12 @@ export interface ConversationMember {
    * second table that can drift out of agreement with the messages themselves.
    */
   last_read_at: string | null;
+  /**
+   * When this member's app last received the conversation's newest message
+   * (migration 20261202120000). Null before that migration or before the
+   * first delivery; the sender's ticks fall back to sent/read without it.
+   */
+  delivered_at?: string | null;
   muted: boolean;
   pinned: boolean;
   joined_at: string;

@@ -1,7 +1,8 @@
 import { useEffect, useState, useRef } from "react";
 import { useSearchParams } from "react-router-dom";
 import { notifyUsageConsumed } from "@/contexts/UsageContext";
-import { motion, AnimatePresence, useReducedMotion } from "framer-motion";
+import { motion, AnimatePresence } from "framer-motion";
+import { useReducedMotion } from "@/hooks/useReducedMotion";
 import {
   Check, Copy, Sparkles, ChevronRight, Eye, Upload, X, Image as ImageIcon, BarChart3, Loader2, Lock, TrendingUp, UserRound } from "lucide-react";
 import { Button } from "@/components/ui/button";
@@ -15,7 +16,8 @@ import { notifyTaskComplete } from "@/lib/notifyTask";
 import LinkedInAnalysis from "@/components/LinkedInAnalysis";
 import LinkedInGrow from "@/components/LinkedInGrow";
 
-import { useLinkedInImport } from "@/hooks/useLinkedInImport";
+import { useLinkedInImport, notifyLinkedInImported } from "@/hooks/useLinkedInImport";
+import { ImportLinkedInModal } from "@/components/ImportLinkedInModal";
 import { useDraftPersistence } from "@/hooks/useDraftPersistence";
 import linkedinLogo from "@/assets/linkedin-logo.png";
 import { Seo } from "@/components/Seo";
@@ -50,17 +52,23 @@ export default function ProfileBuilder() {
   const [showPreview, setShowPreview] = useState(false);
   const [showAnalysis, setShowAnalysis] = useState(false);
   const [showGrow, setShowGrow] = useState(false);
+  // The import used to live in Settings -> Connectors, which every entry
+  // point here linked to. Connectors are exclusive to the desktop app now,
+  // so the import - a PDF the student uploads, never a connected account -
+  // opens where it is needed instead.
+  const [importOpen, setImportOpen] = useState(false);
   const [postImage, setPostImage] = useState<string | null>(null);
   const [postImageFile, setPostImageFile] = useState<File | null>(null);
   const fileInputRef = useRef<HTMLInputElement>(null);
   useAiGenerationGuard(liGenerating, "LinkedIn generation");
 
-  // Legacy ?import=1 query param now redirects to centralized connectors page
+  // ?import=1 opens the import dialog straight away. It used to redirect to
+  // the connectors page, which no longer exists on the web.
   useEffect(() => {
     if (searchParams.get("import") === "1") {
       searchParams.delete("import");
       setSearchParams(searchParams, { replace: true });
-      window.location.href = "/profile?section=connectors";
+      setImportOpen(true);
     }
   }, [searchParams, setSearchParams]);
 
@@ -159,11 +167,9 @@ export default function ProfileBuilder() {
             )}
           </div>
           {!linkedinImport && (
-            <Button asChild variant="outline" className="flex-shrink-0">
-              <a href="/profile?section=connectors">
-                <img src={linkedinLogo} alt="" className="mr-2 h-4 w-4 rounded-sm" />
-                Import LinkedIn in Settings
-              </a>
+            <Button variant="outline" className="flex-shrink-0" onClick={() => setImportOpen(true)}>
+              <img src={linkedinLogo} alt="" className="mr-2 h-4 w-4 rounded-sm" />
+              Import my LinkedIn
             </Button>
           )}
         </motion.header>
@@ -194,7 +200,7 @@ export default function ProfileBuilder() {
                       outlive the page. Import first, then analyze. */}
                   <button
                     onClick={() => {
-                      if (!linkedinImport) { window.location.href = "/profile?section=connectors"; return; }
+                      if (!linkedinImport) { setImportOpen(true); return; }
                       setShowAnalysis(true); setShowPreview(false); setShowGrow(false);
                     }}
                     className={`w-full flex items-center justify-between px-3 py-2.5 rounded-lg text-left transition-colors ${showAnalysis ? "bg-primary/10 text-primary" : "hover:bg-muted text-muted-foreground hover:text-foreground"}`}
@@ -208,7 +214,7 @@ export default function ProfileBuilder() {
                   </button>
                   <button
                     onClick={() => {
-                      if (!linkedinImport) { window.location.href = "/profile?section=connectors"; return; }
+                      if (!linkedinImport) { setImportOpen(true); return; }
                       setShowGrow(true); setShowAnalysis(false); setShowPreview(false);
                     }}
                     className={`w-full flex items-center justify-between px-3 py-2.5 rounded-lg text-left transition-colors ${showGrow ? "bg-primary/10 text-primary" : "hover:bg-muted text-muted-foreground hover:text-foreground"}`}
@@ -369,6 +375,11 @@ export default function ProfileBuilder() {
           </div>
         </div>
       </div>
+      <ImportLinkedInModal
+        open={importOpen}
+        onOpenChange={setImportOpen}
+        onImported={notifyLinkedInImported}
+      />
     </div>
   );
 }

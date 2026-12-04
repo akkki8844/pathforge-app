@@ -87,16 +87,16 @@ const SCRIPT: Record<string, { tagline: string; steps: TourStep[] }> = {
     ],
   },
   "/outcomes": {
-    tagline: "The record, not the intention.",
+    tagline: "Your profile, kept as you go.",
     steps: [
       {
-        title: "Outcomes is what actually happened",
-        body: "Results, awards, published work, placements — the things a reader can verify. Everything logged here feeds your profile score and the admissions estimates.",
+        title: "Outcomes is your profile",
+        body: "Like a professional profile, but for school: experience, projects, awards, volunteering, research. Your resume, the Advisor and the admissions estimates all read from it.",
         mood: "idle",
       },
       {
-        title: "Add one now, even a small one",
-        body: "A single logged outcome changes what the Advisor and the Admissions page can tell you. An empty record is the reason most first estimates come back vague.",
+        title: "Log one thing now, even a small one",
+        body: "Use Add entry to log it under the right section, such as experience, projects or awards. You can edit or expand any entry later.",
         mood: "happy",
       },
     ],

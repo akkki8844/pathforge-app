@@ -113,7 +113,7 @@ export function InviteFriendsPanel() {
             <Button type="button" size="sm" variant="outline" onClick={share} className="h-8 text-[11px] gap-1.5">
               <Share2 className="h-3 w-3" /> Share
             </Button>
-            <a href={mailto} className="inline-flex items-center gap-1.5 h-8 px-3 rounded-md border bg-background text-[11px] hover:bg-muted">
+            <a href={mailto} className="aq-btn aq-gloss aq-white inline-flex items-center gap-1.5 h-8 px-3 rounded-full text-[11px]">
               <Mail className="h-3 w-3" /> Email
             </a>
             <span className="ml-auto text-[11px] text-muted-foreground self-center">

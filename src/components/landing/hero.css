@@ -1,0 +1,329 @@
+/*
+ * Landing hero and menubar. Layout grammar after a mac desktop: a grey
+ * menubar, a dotted desk, small app windows lying around the name, one big
+ * window under it. Timings mirror the reference: items rise 8px over 0.45s
+ * with a short stagger; the logo squashes twice every 7 s.
+ */
+
+/* -- Header: liquid glass ---------------------------------------------- */
+.lp .nav-wrap { pointer-events: none; }
+.lp .nav-wrap a,
+.lp .nav-wrap button,
+.lp .nav-wrap .nav-panel { pointer-events: auto; }
+.lp .nav-glass {
+  /* Liquid glass, the glassy-dashboard recipe (gd-top / gd-dock) on neutral tones. */
+  position: relative;
+  isolation: isolate;
+  border-radius: 9999px;
+  color: #0a0a0a;
+  border: 1px solid rgba(255, 255, 255, 0.62);
+  background:
+    linear-gradient(165deg, rgba(255, 255, 255, 0.5), transparent 32% 73%, rgba(255, 255, 255, 0.5)),
+    rgba(255, 255, 255, 0.48);
+  -webkit-backdrop-filter: blur(15px) saturate(1.35);
+  backdrop-filter: blur(15px) saturate(1.35);
+  box-shadow:
+    inset 1px 1px 1px rgba(255, 255, 255, 0.9),
+    inset -1px -1px 1px rgba(15, 23, 42, 0.14),
+    inset 0 -2px 5px rgba(255, 255, 255, 0.5),
+    0 7px 20px rgba(15, 23, 42, 0.17);
+  transition: background-color 0.2s, box-shadow 0.2s;
+}
+.lp .nav-glass:hover {
+  background:
+    linear-gradient(165deg, rgba(255, 255, 255, 0.5), transparent 32% 73%, rgba(255, 255, 255, 0.5)),
+    rgba(255, 255, 255, 0.84);
+}
+.lp .nav-glass:focus-visible { outline: 2px solid #0b84ff; outline-offset: 3px; }
+.lp .nav-name { font-size: 17px; font-weight: 500; letter-spacing: -0.5px; line-height: 1; }
+.lp .nav-cta {
+  display: inline-flex;
+  align-items: center;
+  height: 42px;
+  padding: 0 18px;
+  font-size: 15px;
+  font-weight: 500;
+  letter-spacing: -0.3px;
+}
+.lp .nav-burger { display: grid; place-items: center; width: 42px; height: 42px; padding: 0; }
+.lp .nav-lines { display: flex; flex-direction: column; gap: 4px; width: 16px; }
+.lp .nav-lines i { display: block; height: 2px; border-radius: 2px; background: #0a0a0a; }
+.lp .nav-panel {
+  position: absolute;
+  top: calc(100% + 10px);
+  right: 0;
+  width: 232px;
+  padding: 6px;
+  border-radius: 24px;
+}
+.lp .nav-panel:hover {
+  background:
+    linear-gradient(165deg, rgba(255, 255, 255, 0.5), transparent 32% 73%, rgba(255, 255, 255, 0.5)),
+    rgba(255, 255, 255, 0.48);
+}
+/* Links in the panel are plain rows, like the dock's: the pick shows on hover. */
+.lp .nav-item {
+  display: flex;
+  align-items: center;
+  height: 42px;
+  padding: 0 16px;
+  border-radius: 9999px;
+  color: #0a0a0a;
+  font-size: 15px;
+  letter-spacing: -0.3px;
+  transition: transform 0.15s, background-color 0.2s, box-shadow 0.2s;
+}
+.lp .nav-item:hover {
+  background-color: #fff;
+  box-shadow: inset 0 1px 0 #fff, 0 2px 7px rgba(15, 23, 42, 0.16);
+}
+.lp .nav-item:focus-visible { outline: 2px solid #0b84ff; outline-offset: 2px; }
+.lp .nav-item:active { transform: scale(0.98); }
+
+.lp .nav-logo .nav-squish { line-height: 0; }
+.lp .nav-squish {
+  display: block;
+  transform-origin: 50% 50%;
+  animation: nav-logo-squish 7s ease infinite;
+}
+.lp .nav-look { display: block; transform-origin: 50% 70%; }
+.lp .nav-logo:hover .nav-look { animation: nav-logo-look 1.8s ease infinite; }
+
+@keyframes nav-logo-squish {
+  0%, 60% { animation-timing-function: ease-in; transform: scaleY(1) scaleX(1); }
+  61.05% { animation-timing-function: cubic-bezier(0.34, 1.75, 0.6, 1); transform: scaleY(0.9) scaleX(1.03); }
+  62.5%, 65.14% { animation-timing-function: ease-in; transform: scaleY(1) scaleX(1); }
+  66.19% { animation-timing-function: cubic-bezier(0.34, 1.75, 0.6, 1); transform: scaleY(0.9) scaleX(1.03); }
+  67.64%, 100% { transform: scaleY(1) scaleX(1); }
+}
+@keyframes nav-logo-look {
+  0%, 8% { animation-timing-function: cubic-bezier(0.4, 0, 0.6, 1.2); transform: skew(0deg); }
+  20%, 40% { animation-timing-function: cubic-bezier(0.4, 0, 0.6, 1.2); transform: skew(-7deg); }
+  52%, 72% { animation-timing-function: ease-out; transform: skew(7deg); }
+  84%, 100% { transform: skew(0deg); }
+}
+
+/* -- Hero desk ----------------------------------------------------------- */
+.lp .lp-desk.hero-desk { background-size: 34px 34px; background-position: 17px 17px; }
+
+.lp .hero-title {
+  font-size: clamp(4rem, 1rem + 7.6vw, 8rem);
+  font-weight: 500;
+  line-height: 1.05;
+  letter-spacing: -0.045em;
+  color: #000;
+}
+.lp .hero-sub {
+  letter-spacing: -0.6px;
+  color: #000;
+  font-size: clamp(1.05rem, 0.9rem + 0.4vw, 1.25rem);
+  line-height: 1.5;
+}
+.lp .hero-btns .lp-aqua { height: 2.75rem; font-size: 1.08rem; }
+.lp .hero-note {
+  letter-spacing: -0.36px;
+  color: rgba(0, 0, 0, 0.4);
+  font-size: 13px;
+  text-shadow: 0 1px 1px rgba(255, 255, 255, 0.8);
+}
+
+/* Scattered items: positioned inside a stage at most 1440px wide. */
+.lp .hero-stage {
+  position: absolute;
+  inset: 0;
+  margin: 0 auto;
+  max-width: 1440px;
+  pointer-events: none;
+}
+.lp .hero-spot { position: absolute; width: 0; height: 0; }
+.lp .hero-item { position: absolute; left: 0; top: 0; width: max-content; pointer-events: auto; cursor: grab; touch-action: none; user-select: none; }
+.lp .hero-item:active { cursor: grabbing; }
+
+.lp .hero-in { animation: hero-in 0.45s ease-out var(--enter-delay, 0.11s) backwards; }
+.lp .hero-in-fade { animation: hero-fade 0.45s ease-out var(--enter-delay, 0.11s) backwards; }
+@keyframes hero-in {
+  0% { opacity: 0; translate: 0 8px; }
+  100% { opacity: 1; translate: 0 0; }
+}
+@keyframes hero-fade {
+  0% { opacity: 0; }
+  100% { opacity: 1; }
+}
+
+/* A small mac window. */
+.lp .hero-win-wrap { display: flex; flex-direction: column; align-items: center; gap: 6px; }
+.lp .hero-win {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  padding: 8px 4px 4px;
+  border: 1px solid transparent;
+  border-radius: 8px;
+  background:
+    linear-gradient(90deg, #d6d5d7 0%, #f0f0f0 50%, #d6d5d7 100%) padding-box,
+    linear-gradient(180deg, rgba(0, 0, 0, 0.85) 0%, rgba(0, 0, 0, 0.1) 100%) border-box;
+  filter: drop-shadow(0 10px 12px rgba(0, 0, 0, 0.12));
+}
+.lp .hero-win::after {
+  content: "";
+  position: absolute;
+  inset: -0.5px;
+  border-radius: inherit;
+  pointer-events: none;
+  box-shadow: inset 0 1px 1px rgba(255, 255, 255, 0.8);
+}
+.lp .hero-win-bar { display: flex; align-items: center; justify-content: space-between; padding: 0 4px 8px; }
+.lp .hero-dots { display: flex; gap: 5px; }
+.lp .hero-dot {
+  width: 11px;
+  height: 11px;
+  border-radius: 9999px;
+  box-shadow: inset 0 0 0 0.5px rgba(0, 0, 0, 0.25);
+}
+.lp .hero-dot:nth-child(1) { background: #ff5f57; }
+.lp .hero-dot:nth-child(2) { background: #febc2e; }
+.lp .hero-dot:nth-child(3) { background: #28c840; }
+.lp .hero-win-x { width: 8px; height: 8px; color: rgba(0, 0, 0, 0.35); }
+.lp .hero-screen { position: relative; overflow: hidden; border-radius: 4px; background: #e9e8ea; }
+.lp .hero-screen > img {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  animation: hero-kb 14s ease-in-out infinite alternate;
+  animation-delay: var(--kb-delay, 0s);
+  will-change: transform;
+}
+@keyframes hero-kb {
+  from { transform: scale(1); }
+  to { transform: scale(1.08); }
+}
+.lp .hero-caption {
+  letter-spacing: -0.36px;
+  color: rgba(0, 0, 0, 0.4);
+  font-size: 12px;
+  white-space: nowrap;
+  text-shadow: 0 1px 1px rgba(255, 255, 255, 0.8);
+}
+
+/* A loose print with a white border. */
+.lp .hero-print {
+  display: block;
+  padding: 4px;
+  background: #fff;
+  border-radius: 3px;
+  box-shadow: 0 6px 12px -4px rgba(15, 23, 42, 0.3), 0 1px 2px rgba(15, 23, 42, 0.18);
+}
+.lp .hero-print img { display: block; max-width: none; object-fit: cover; border-radius: 1px; }
+
+.lp .hero-face {
+  font-size: 18px;
+  letter-spacing: 0.02em;
+  color: #111;
+  white-space: nowrap;
+}
+
+/* The big window. */
+.lp .hero-bigwin {
+  position: relative;
+  overflow: hidden;
+  border: 1px solid #000;
+  border-radius: 14px;
+  background: #e9e8ea;
+  box-shadow: 0 10px 24px rgba(0, 0, 0, 0.12), 0 2.5rem 5rem -2rem rgba(15, 23, 42, 0.35);
+}
+.lp .hero-bigwin::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  pointer-events: none;
+  box-shadow: inset 0 1px 1px rgba(255, 255, 255, 0.8);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .lp .nav-squish,
+  .lp .nav-logo:hover .nav-look,
+  .lp .hero-screen > img { animation: none; }
+  .lp .hero-in { animation-name: hero-fade; }
+}
+
+/* -- Our own touches: meme clips, the Common App sticker, a notification,
+      and a hand-drawn underline under the name. --------------------------- */
+.lp .hero-screen-clip { position: relative; overflow: hidden; background: #111; }
+.lp .hero-play {
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  transform: translate(-50%, -50%);
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 4px 10px 4px 8px;
+  border-radius: 9999px;
+  font-size: 12px;
+  font-weight: 500;
+  line-height: 1;
+  color: #fff;
+  background: rgba(10, 10, 10, 0.55);
+  border: 1px solid rgba(255, 255, 255, 0.35);
+  -webkit-backdrop-filter: blur(8px);
+  backdrop-filter: blur(8px);
+  pointer-events: none;
+}
+.lp .hero-meme {
+  position: absolute; left: 6px; right: 6px; bottom: 6px; z-index: 1;
+  font: 400 13px/1.05 Impact, "Arial Black", "Helvetica Neue", sans-serif; letter-spacing: 0.01em;
+  text-transform: uppercase; text-align: center; color: #fff;
+  text-shadow: 1px 1px 0 #000, -1px -1px 0 #000, 1px -1px 0 #000, -1px 1px 0 #000, 0 1px 3px rgba(0, 0, 0, 0.6);
+  pointer-events: none; text-wrap: balance;
+}
+.lp .hero-meme-top { top: 6px; bottom: auto; }
+.lp .hero-logo-sticker {
+  display: inline-flex; align-items: center; justify-content: center;
+  padding: 10px 12px; border-radius: 14px; background: #fff;
+  box-shadow: 0 0 0 3px #fff, 0 0 0 4px rgba(0, 0, 0, 0.08), 0 0.6rem 1.2rem -0.5rem rgba(15, 23, 42, 0.45);
+}
+.lp .hero-logo-sticker img { display: block; width: 112px; height: auto; }
+.lp .hero-toast {
+  display: flex; align-items: flex-start; gap: 10px; width: 236px; padding: 10px 12px;
+  border-radius: 14px; text-align: left;
+  background: rgba(250, 250, 252, 0.86);
+  -webkit-backdrop-filter: blur(14px) saturate(1.4); backdrop-filter: blur(14px) saturate(1.4);
+  border: 1px solid rgba(0, 0, 0, 0.08);
+  box-shadow: 0 0.9rem 1.8rem -1rem rgba(15, 23, 42, 0.5);
+}
+.lp .hero-toast-icon {
+  flex: none; display: grid; place-items: center; width: 34px; height: 34px; border-radius: 9px;
+  background: #fff; box-shadow: inset 0 0 0 1px rgba(0, 0, 0, 0.08); overflow: hidden;
+}
+/* Only the swoosh: the logo is drawn at 30px tall and slid left so its mark sits in the tile. */
+.lp .hero-toast-icon { justify-items: start; }
+.lp .hero-toast-icon img { height: 40px; width: auto; max-width: none; margin-left: -68px; }
+.lp .hero-toast-text { display: flex; min-width: 0; flex-direction: column; gap: 1px; }
+.lp .hero-toast-head { display: flex; justify-content: space-between; font: 600 12px/1.3 var(--lp-sans); color: #1d1d1f; }
+.lp .hero-toast-time { font-weight: 400; color: #8a8a8e; }
+.lp .hero-toast-body { font: 400 12px/1.35 var(--lp-sans); color: #3a3a3c; }
+.lp .hero-scribble {
+  position: absolute; left: 2%; bottom: -0.06em; width: 96%; height: 0.24em;
+  overflow: visible; pointer-events: none; z-index: -1;
+}
+.lp .hero-appicon { display: inline-flex; flex-direction: column; align-items: center; gap: 5px; }
+.lp .hero-appicon img { display: block; box-shadow: 0 0 0 1px rgba(0, 0, 0, 0.08), 0 0.5rem 1rem -0.45rem rgba(15, 23, 42, 0.55); }
+.lp .hero-appicon-label {
+  padding: 1px 6px; border-radius: 4px; background: rgba(255, 255, 255, 0.75);
+  font: 500 12px/1.4 var(--lp-sans); color: #1d1d1f;
+}
+.lp .hero-founders-link {
+  height: 32px;
+  padding: 0 14px;
+  border-radius: 9999px;
+  font-size: 14px;
+  font-weight: 500;
+  color: #0a0a0a;
+  background: #fff;
+  border: 1px solid rgba(0, 0, 0, 0.12);
+  box-shadow: 0 4px 12px -6px rgba(15, 23, 42, 0.35);
+}
+.lp .hero-founders-link:hover { background: #f7f7f7; }
+.lp .hero-founders-link:focus-visible { outline: 2px solid #0b84ff; outline-offset: 3px; }

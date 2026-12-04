@@ -6,7 +6,7 @@ import { TeacherLayout } from "@/components/teacher/TeacherLayout";
 import { Seo } from "@/components/Seo";
 import { GridField, News } from "@/components/dashboard/deck";
 import {
-  CohortCard, CohortSummary, ColleaguesCard, FollowupsCard, Masthead, RosterCard,
+  CohortSummary, ColleaguesCard, FollowupsCard, Masthead, RosterCard,
   SignalsCard, TodayCard,
 } from "@/components/teacher/counsellorDeck";
 import {
@@ -16,6 +16,10 @@ import { useTeacherRoster } from "@/hooks/useTeacherRoster";
 import { useCounselorActivity } from "@/hooks/useCounselorActivity";
 import { useCounselorFollowups } from "@/hooks/useCounselorFollowups";
 import { useCounsellorQueue } from "@/hooks/useCounsellorQueue";
+import { studentName } from "@/lib/teacher/format";
+import { OpportunitiesCard } from "@/components/teacher/OpportunitiesCard";
+import { CopilotHero } from "@/components/teacher/copilot/CopilotHero";
+import { SandboxCard } from "@/components/teacher/SandboxCard";
 
 /**
  * The counsellor home.
@@ -31,8 +35,8 @@ import { useCounsellorQueue } from "@/hooks/useCounsellorQueue";
  *   1. Who am I and what day is it.
  *   2. What needs me first, and what is sitting in my own queue.
  *   3. The cohort in five numbers.
- *   4. Who I am responsible for, and what is dated soonest.
- *   5. Where the whole list is aiming — the view no single student page gives.
+ *   4. What is dated soonest, and where the whole list is aiming.
+ *   5. Opportunities closing soon that match someone on the roster.
  *   6. What I promised to come back to.
  *   7. What the platform noticed on its own.
  *   8. What is happening in admissions, and who else is on this with me.
@@ -46,7 +50,7 @@ export default function TeacherDashboard() {
 
   const studentIds = useMemo(() => students.map((s) => s.user_id), [students]);
   const nameMap = useMemo(
-    () => new Map(students.map((s) => [s.user_id, s.full_name || s.email || "Student"])),
+    () => new Map(students.map((s) => [s.user_id, studentName(s)])),
     [students],
   );
   const scoreMap = useMemo(
@@ -57,7 +61,7 @@ export default function TeacherDashboard() {
   const { recent, deadlines, inactive, loading: activityLoading } =
     useCounselorActivity({ studentIds, nameMap, scoreMap });
   const { items: followups } = useCounselorFollowups();
-  const { essays, meetings, loading: queueLoading } = useCounsellorQueue(studentIds);
+  const { essays, meetings, loading: queueLoading, essayError } = useCounsellorQueue(studentIds);
 
   return (
     <TeacherLayout bare>
@@ -80,6 +84,8 @@ export default function TeacherDashboard() {
           <div className="space-y-4">
             <Masthead students={students} loading={loading} />
 
+            <CopilotHero students={students} followups={followups} inactive={inactive} essays={essays} />
+
             <div className="grid gap-4 lg:grid-cols-12">
               <div className="lg:col-span-7">
                 <TodayCard
@@ -95,6 +101,7 @@ export default function TeacherDashboard() {
                   meetings={meetings}
                   students={students}
                   loading={queueLoading}
+                  essayError={essayError}
                 />
               </div>
             </div>
@@ -105,16 +112,21 @@ export default function TeacherDashboard() {
               essayCount={essays.length}
             />
 
+            {/* A demo student dashboard on made-up data, for showing others. */}
+            <SandboxCard />
+
+            {/* The priority list that sat here repeated the roster below it
+                and the Today card above it; one place per student. */}
             <div className="grid gap-4 lg:grid-cols-12">
-              <div className="lg:col-span-7">
-                <CohortCard students={students} loading={loading} />
-              </div>
               <div className="lg:col-span-5">
                 <DeadlinesCard deadlines={deadlines} loading={activityLoading} />
               </div>
+              <div className="lg:col-span-7">
+                <ApplyingCard students={students} loading={loading} />
+              </div>
             </div>
 
-            <ApplyingCard students={students} loading={loading} />
+            <OpportunitiesCard students={students} />
 
             <FollowupsCard students={students} />
 

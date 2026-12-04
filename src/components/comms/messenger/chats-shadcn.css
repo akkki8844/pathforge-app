@@ -1,0 +1,156 @@
+/*
+ * Chats runs on stock shadcn/ui (new-york) instead of the Aqua look.
+ *
+ * Chats.tsx sets `data-chats` on <html> while the page is open, so these
+ * rules also reach the menus, tooltips and sheets Radix portals to <body>.
+ * Neutral zinc tokens, one accent (the brand blue as --primary), flat
+ * surfaces: no gloss, no glass blur, no lift on hover, no coloured glows,
+ * no dotted desk. Tailwind utilities still win over everything here.
+ */
+
+@layer base {
+  html[data-chats]:root:root {
+    --accent: 240 4.8% 95.9%;
+    --accent-foreground: 240 5.9% 10%;
+    --secondary: 240 4.8% 95.9%;
+    --secondary-foreground: 240 5.9% 10%;
+    --muted: 240 4.8% 95.9%;
+    --muted-foreground: 240 3.8% 46.1%;
+    --border: 240 5.9% 90%;
+    --input: 240 5.9% 90%;
+    --ring: 216 81% 52%;
+    --radius: 0.5rem;
+  }
+  html[data-chats].dark:root:root {
+    --accent: 240 3.7% 15.9%;
+    --accent-foreground: 0 0% 98%;
+    --secondary: 240 3.7% 15.9%;
+    --secondary-foreground: 0 0% 98%;
+    --muted: 240 3.7% 15.9%;
+    --muted-foreground: 240 5% 64.9%;
+    --border: 240 3.7% 17%;
+    --input: 240 3.7% 20%;
+    --ring: 213 94% 58%;
+  }
+}
+
+@layer components {
+  /* The page ground: plain, no dots. */
+  html[data-chats] .aq-desk { background-image: none; }
+  html[data-chats] .chat-wall { background-image: none; }
+
+  /* Buttons: shadcn's flat variants. */
+  html[data-chats] .aq-btn {
+    border-radius: calc(var(--radius) - 2px);
+    transition: color 0.15s ease, background-color 0.15s ease, border-color 0.15s ease, transform 0.1s ease;
+  }
+  html[data-chats] .aq-btn:active:not(:disabled) { transform: scale(0.98); }
+  html[data-chats] .aq-gloss::before { content: none; }
+  html[data-chats] .aq-blue,
+  html[data-chats] .aq-red {
+    background-image: none;
+    border-color: transparent;
+    box-shadow: 0 1px 2px rgb(0 0 0 / 0.05);
+    text-shadow: none;
+  }
+  html[data-chats] .aq-blue:hover:not(:disabled) { filter: none; transform: none; background-color: hsl(var(--primary) / 0.9); }
+  html[data-chats] .aq-red:hover:not(:disabled) { filter: none; transform: none; background-color: hsl(var(--destructive) / 0.9); }
+  html[data-chats] .aq-white {
+    background-color: hsl(var(--background));
+    background-image: none;
+    border-color: hsl(var(--input));
+    box-shadow: 0 1px 2px rgb(0 0 0 / 0.05);
+  }
+  html[data-chats] .aq-white:hover:not(:disabled) {
+    transform: none;
+    background-color: hsl(var(--accent));
+    border-color: hsl(var(--input));
+    box-shadow: 0 1px 2px rgb(0 0 0 / 0.05);
+  }
+  html[data-chats] .aq-glass {
+    background-color: hsl(var(--secondary));
+    background-image: none;
+    -webkit-backdrop-filter: none;
+    backdrop-filter: none;
+    border-color: transparent;
+    box-shadow: none;
+  }
+  html[data-chats] .aq-glass:hover:not(:disabled) { transform: none; background-color: hsl(var(--secondary) / 0.8); }
+  html[data-chats] .aq-ghost:hover:not(:disabled) { background-color: hsl(var(--accent)); color: hsl(var(--accent-foreground)); }
+  html[data-chats] .aq-raise { box-shadow: none; }
+  html[data-chats] .aq-raise:hover:not(:disabled) { transform: none; }
+  html[data-chats] :where(button, a, [role="button"]):is(.bg-primary, .bg-foreground, .bg-destructive):not(.aq-btn) {
+    background-image: none;
+    box-shadow: none;
+  }
+  html[data-chats] .aq-row { box-shadow: none; }
+  html[data-chats] .aq-row:hover:not(:disabled) { box-shadow: none; }
+  html[data-chats] .aq-row:active:not(:disabled) { transform: none; }
+
+  /* Fields: thin border, ring on focus. */
+  html[data-chats] .aq-field {
+    border-radius: calc(var(--radius) - 2px);
+    border-color: hsl(var(--input));
+    background-color: transparent;
+    box-shadow: 0 1px 2px rgb(0 0 0 / 0.05);
+  }
+  html[data-chats] .aq-field:hover:not(:disabled) { border-color: hsl(var(--input)); }
+  html[data-chats] .aq-field:focus-visible,
+  html[data-chats] .aq-field[data-state="open"] {
+    border-color: hsl(var(--ring));
+    box-shadow: 0 0 0 3px hsl(var(--ring) / 0.2);
+  }
+
+  /* Tabs. */
+  html[data-chats] .aq-tabs { border-radius: var(--radius); background-color: hsl(var(--muted)); box-shadow: none; }
+  html[data-chats] .aq-tab { border-radius: calc(var(--radius) - 2px); }
+  html[data-chats] .aq-tab[data-state="active"],
+  html[data-chats] .aq-pill-on {
+    background-color: hsl(var(--background));
+    background-image: none;
+    box-shadow: 0 1px 3px rgb(0 0 0 / 0.1), 0 1px 2px -1px rgb(0 0 0 / 0.1);
+  }
+
+  /* Menus, popovers, tooltips, sheets: opaque, bordered, shadow-md. */
+  html[data-chats] .aq-panel {
+    border-radius: calc(var(--radius) - 2px);
+    border: 1px solid hsl(var(--border));
+    background-color: hsl(var(--popover));
+    -webkit-backdrop-filter: none;
+    backdrop-filter: none;
+    box-shadow: 0 4px 6px -1px rgb(0 0 0 / 0.1), 0 2px 4px -2px rgb(0 0 0 / 0.1);
+  }
+  html[data-chats] .aq-sheet {
+    border-color: hsl(var(--border));
+    background-color: hsl(var(--background));
+    -webkit-backdrop-filter: none;
+    backdrop-filter: none;
+    box-shadow: 0 10px 15px -3px rgb(0 0 0 / 0.1), 0 4px 6px -4px rgb(0 0 0 / 0.1);
+  }
+
+  /* Small controls. */
+  html[data-chats] .aq-switch { box-shadow: none; }
+  html[data-chats] .aq-switch[data-state="checked"] { background-image: none; }
+  html[data-chats] .aq-knob { background-image: none; box-shadow: 0 1px 2px rgb(0 0 0 / 0.15); }
+  html[data-chats] .aq-check { background-image: none; box-shadow: none; border-radius: 4px; }
+  html[data-chats] .aq-check[data-state="checked"] { background-image: none; border-color: hsl(var(--primary)); }
+  html[data-chats] .aq-track { box-shadow: none; }
+  html[data-chats] .aq-fill { background-image: none; }
+  html[data-chats] .aq-badge-blue { background-image: none; box-shadow: none; }
+  html[data-chats] .aq-badge-white { background-color: transparent; background-image: none; box-shadow: none; }
+}
+
+/* The sky behind the page (ChatSky.tsx): the pricing page's clouds. */
+@layer components {
+  .chat-sky { background-color: #3b7fe0; }
+  .chat-sky-clouds {
+    background: url("/assets/landing/sky-clouds.webp") center top / cover no-repeat;
+  }
+  .chat-sky-wash {
+    background: linear-gradient(rgba(0, 0, 0, 0.1) 0%, rgba(0, 0, 0, 0) 40%);
+  }
+  /* Dark mode: the same sky after sunset, so a dark chat is not a bright blue field. */
+  .dark .chat-sky-wash {
+    background: linear-gradient(rgba(7, 16, 38, 0.62), rgba(7, 16, 38, 0.74));
+  }
+}

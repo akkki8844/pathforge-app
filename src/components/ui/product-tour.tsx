@@ -1,7 +1,8 @@
 "use client";
 
 import * as React from "react";
-import { AnimatePresence, motion, useReducedMotion } from "framer-motion";
+import { AnimatePresence, motion } from "framer-motion";
+import { useReducedMotion } from "@/hooks/useReducedMotion";
 import { createPortal } from "react-dom";
 
 export type TourPlacement = "top" | "bottom" | "left" | "right" | "auto" | "center";

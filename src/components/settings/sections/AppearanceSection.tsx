@@ -108,7 +108,7 @@ export function AppearanceSection() {
                 key={t.id}
                 onClick={() => setTheme(t.id)}
                 className={cn(
-                  "group relative text-left rounded-2xl border p-3 transition-all",
+                  "aq-row group relative text-left rounded-2xl border p-3 transition-all",
                   active
                     ? "border-primary bg-primary/5 shadow-md ring-2 ring-primary/30"
                     : "border-border hover:border-foreground/20 hover:bg-muted/40 hover:shadow-sm"

@@ -227,26 +227,49 @@ function Streak({ d }: { d: DashboardData }) {
   );
 }
 
-/* ── Essays ─────────────────────────────────────────────────────────── */
+/* -- Essays -------------------------------------------------------------- */
 
+/**
+ * The supplements, as far as they have actually been written.
+ *
+ * This slot used to hold the Universities tile. The atlas moved into the
+ * Discover band below, where everything else about the world outside this
+ * student's file now lives, and the board kept a slot that is about the file
+ * itself. Essays is the right thing to put in it: it is the longest piece of
+ * work on the whole application, the page is otherwise only reachable from the
+ * nav, and every number here is this student's own.
+ */
 function Essays({ d }: { d: DashboardData }) {
-  const total = d.totalEssaySections || 0;
+  const total = Math.max(d.totalEssaySections, d.essays.started);
+  const pct = total > 0 ? (d.essays.started / total) * 100 : 0;
+
+  if (d.essays.started === 0) {
+    return (
+      <Tile title="Essays" to="/essays">
+        <Figure>{total || 0}</Figure>
+        <p className="mt-1 text-[12.5px] text-muted-foreground">
+          {total === 1 ? "prompt waiting" : "prompts waiting"}
+        </p>
+        <Empty>
+          Nothing drafted yet. Open a prompt and the first draft, every revision and the word
+          count land here.
+        </Empty>
+      </Tile>
+    );
+  }
+
   return (
     <Tile title="Essays" meta={<PenLine className="h-3.5 w-3.5" aria-hidden />} to="/essays">
-      <Figure unit={total ? `/ ${total}` : undefined}>{d.essays.started}</Figure>
-      <p className="mt-1 text-[12.5px] text-muted-foreground">started</p>
-      <dl className="mt-auto space-y-1.5 text-[13px]">
-        <div className="flex items-center justify-between gap-2">
-          <dt className="text-foreground">Refined</dt>
-          <dd className="text-muted-foreground tabular-nums">{d.essays.refined}</dd>
-        </div>
-        <div className="flex items-center justify-between gap-2">
-          <dt className="text-foreground">Words written</dt>
-          <dd className="text-muted-foreground tabular-nums">
-            {d.essays.words.toLocaleString()}
-          </dd>
-        </div>
-      </dl>
+      <Figure unit={total > 0 ? `/ ${total}` : undefined}>{d.essays.started}</Figure>
+      <p className="mt-1 text-[12.5px] text-muted-foreground tabular-nums">
+        {d.essays.words.toLocaleString()} words written
+      </p>
+      <div className="mt-auto">
+        <Bar value={pct} />
+        <p className="mt-2 text-[12.5px] text-muted-foreground tabular-nums">
+          {d.essays.refined} refined with Pathforge
+        </p>
+      </div>
     </Tile>
   );
 }

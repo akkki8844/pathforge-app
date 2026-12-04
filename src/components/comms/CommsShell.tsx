@@ -32,6 +32,7 @@ export function CommsShell({
   actions,
   fill = false,
   bare = false,
+  rail = false,
   children,
 }: {
   title: string;
@@ -59,6 +60,12 @@ export function CommsShell({
    * because it is how you leave.
    */
   bare?: boolean;
+  /**
+   * The page draws the destinations itself as a vertical app rail (see
+   * `CommsRail`), so the pill row is hidden from the large breakpoint up. It
+   * stays on smaller screens, where there is no room for a rail.
+   */
+  rail?: boolean;
   children: ReactNode;
 }) {
   useCommsRealtime();
@@ -85,7 +92,9 @@ export function CommsShell({
             : "py-6 sm:py-8",
         )}
       >
-        <CommsSubNav />
+        <div className={cn(rail && "lg:hidden")}>
+          <CommsSubNav />
+        </div>
 
         {!bare && (
         <motion.header
@@ -116,6 +125,7 @@ export function CommsShell({
             fill ? "flex min-h-0 flex-1 flex-col" : "mt-6 sm:mt-8",
             fill && !bare && "mt-4",
             fill && bare && "mt-3",
+            fill && bare && rail && "lg:mt-0",
           )}
         >
           {children}
@@ -162,20 +172,83 @@ function CommsSubNav() {
                 to={d.href}
                 aria-current={isActive ? "page" : undefined}
                 className={cn(
-                  "inline-flex min-h-[36px] items-center gap-1.5 rounded-full border px-3 py-1.5 text-xs transition-colors",
+                  "aq-btn aq-gloss aq-white inline-flex min-h-[36px] items-center gap-1.5 rounded-full px-3 py-1.5 text-xs",
                   isActive
                     ? "border-accent bg-accent/10 font-semibold text-accent"
                     : "border-border text-muted-foreground hover:border-accent/50 hover:text-foreground",
                 )}
               >
                 <Icon className="h-3.5 w-3.5 shrink-0" />
-                {d.label}
+                {RAIL_LABEL[d.label] ?? d.label}
                 {count > 0 && <NavCount value={count} muted={isActive} />}
               </Link>
             </li>
           );
         })}
       </ul>
+    </nav>
+  );
+}
+
+/** Short labels for the narrow rail, Teams-style (the full name stays in the tooltip). */
+const RAIL_LABEL: Record<string, string> = { Announcements: "Updates", Objectives: "Tasks" };
+
+/**
+ * The four destinations as a vertical app bar, the way a work messenger runs
+ * its sections down the left edge: icon over label, the active one marked by a
+ * bar on its edge, a fill and weight, and a count where something waits.
+ */
+export function CommsRail({ className }: { className?: string }) {
+  const location = useLocation();
+  const active = commsDestination(location.pathname);
+  const badges = useCommsBadges();
+
+  const countFor = (href: string): number => {
+    if (href === "/communications/chats") return badges.chats;
+    if (href === "/communications/teams") return badges.teams;
+    if (href === "/communications/objectives") return badges.objectives;
+    return 0;
+  };
+
+  return (
+    <nav
+      aria-label="Communications sections"
+      className={cn("flex w-[4.25rem] shrink-0 flex-col items-stretch gap-1 border-r border-border/70 bg-muted/30 py-2", className)}
+    >
+      {COMMUNICATIONS_DESTINATIONS.map((d) => {
+        const isActive = active?.href === d.href;
+        const Icon = d.icon;
+        const count = countFor(d.href);
+        return (
+          <Link
+            key={d.href}
+            to={d.href}
+            title={d.label}
+            aria-current={isActive ? "page" : undefined}
+            className={cn(
+              "group relative mx-1.5 flex flex-col items-center gap-1 rounded-md px-1 py-2 text-[0.625rem] font-medium leading-none transition-colors",
+              isActive ? "bg-accent/[0.12] font-semibold text-accent" : "text-muted-foreground hover:bg-muted hover:text-foreground",
+            )}
+          >
+            {isActive && (
+              <motion.span
+                layoutId="comms-rail-active"
+                transition={{ type: "spring", stiffness: 560, damping: 36 }}
+                className="absolute inset-y-2 -left-1.5 w-[3px] rounded-r-full bg-accent"
+              />
+            )}
+            <span className="relative">
+              <Icon className="h-5 w-5" />
+              {count > 0 && (
+                <span className="absolute -right-2.5 -top-1.5">
+                  <NavCount value={count} />
+                </span>
+              )}
+            </span>
+            <span className="max-w-full truncate">{RAIL_LABEL[d.label] ?? d.label}</span>
+          </Link>
+        );
+      })}
     </nav>
   );
 }

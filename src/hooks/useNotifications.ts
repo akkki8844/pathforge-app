@@ -107,15 +107,29 @@ export function useNotifications(limit: number = NOTIFICATIONS_PAGE) {
             (old) => (old ? [row, ...old.filter((n) => n.id !== row.id)] : [row]),
           );
           qc.setQueryData<number>(notificationKeys.unread(userId), (n) => (n ?? 0) + 1);
-          toast.message(row.title, { description: row.message });
+          // A chat message already announces itself (the chat list, the sound,
+          // the desktop notification): a pop-up for each one would be noise.
+          if (!isChatNotification(row)) toast.message(row.title, { description: row.message });
         },
+      )
+      // A busy conversation keeps one notification and rewrites it in place,
+      // and reading the conversation marks it read: both arrive as UPDATEs.
+      .on(
+        "postgres_changes",
+        {
+          event: "UPDATE",
+          schema: "public",
+          table: "notifications",
+          filter: `user_id=eq.${userId}`,
+        },
+        () => invalidate(),
       )
       .subscribe();
 
     return () => {
       void supabase.removeChannel(channel);
     };
-  }, [userId, qc, limit]);
+  }, [userId, qc, limit, invalidate]);
 
   const markRead = useMutation({
     mutationFn: async (id: string) => {
@@ -196,6 +210,14 @@ export function useNotifications(limit: number = NOTIFICATIONS_PAGE) {
   };
 }
 
+/** A chat message's notification is tagged `chat:<conversation id>` in `sender_role`. */
+export function chatConversationId(n: Pick<NotificationRow, "sender_role">): string | null {
+  return n.sender_role?.startsWith("chat:") ? n.sender_role.slice(5) || null : null;
+}
+
+export const isChatNotification = (n: Pick<NotificationRow, "sender_role">): boolean =>
+  chatConversationId(n) !== null;
+
 /**
  * Where a notification should take you, or nothing.
  *
@@ -207,6 +229,8 @@ export function useNotifications(limit: number = NOTIFICATIONS_PAGE) {
  * notification they tapped is worse than leaving it inert.
  */
 export function notificationHref(n: NotificationRow): string | null {
+  const chat = chatConversationId(n);
+  if (chat) return `/communications/chats?c=${chat}`;
   if (n.broadcast_id) return "/communications/announcements";
   // Written by the scholarship-alerts function for a new match.
   if (n.sender_role === "scholarships") return "/scholarships#alerts";

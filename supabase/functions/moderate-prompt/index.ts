@@ -3,6 +3,7 @@
 // If the AI classifier marks the prompt as harassive/abusive, a row is inserted
 // into public.flagged_prompts and (for high severity) a user_flag is added.
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
+import { callAIGatewayWithFallback } from "../_shared/aiGateway.ts";
 
 const corsHeaders = {
   "Access-Control-Allow-Origin": "*",
@@ -56,21 +57,20 @@ Deno.serve(async (req) => {
 
     let verdict = pre;
     if (!verdict) {
-      const r = await fetch("https://ai.gateway.lovable.dev/v1/chat/completions", {
-        method: "POST",
-        headers: { Authorization: `Bearer ${LOVABLE_API_KEY}`, "Content-Type": "application/json" },
-        body: JSON.stringify({
-          model: "google/gemini-3-flash-preview",
+      const result = await callAIGatewayWithFallback(
+        LOVABLE_API_KEY,
+        ["google/gemini-2.5-flash", "google/gemini-3-flash-preview"],
+        {
           messages: [
             { role: "system", content: SYSTEM },
             { role: "user", content: prompt },
           ],
           temperature: 0,
           max_tokens: 200,
-        }),
-      });
-      if (!r.ok) return json({ flagged: false, error: `gateway ${r.status}` });
-      const d = await r.json();
+        },
+      );
+      if (!result.ok) return json({ flagged: false, error: `gateway ${result.status}` });
+      const d = result.data;
       const text = (d.choices?.[0]?.message?.content || "").trim().replace(/^```json|```$/g, "").trim();
       try {
         verdict = JSON.parse(text);

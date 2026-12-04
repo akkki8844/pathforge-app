@@ -28,6 +28,7 @@ import { Seo } from "@/components/Seo";
 import { AiGenerationNotice } from "@/components/AiGenerationNotice";
 import { useAiGenerationGuard } from "@/hooks/useAiGenerationGuard";
 import { Eyebrow, Panel, Title } from "@/components/cluely/primitives";
+import { SendToCounsellor } from "@/components/essays/SendToCounsellor";
 
 const checklistItems = [
   { key: "opening", label: "Strong opening hook" },
@@ -428,6 +429,11 @@ export default function Essays() {
           </TabsContent>
         </Tabs>
         </motion.div>
+
+        <SendToCounsellor
+          title={essayTypes.find((t) => t.value === essayType)?.label ?? "Essay draft"}
+          content={originalEssay}
+        />
 
         {/* Checklist + Tips. The sm step matters: 1 → 3 columns put three cards
             into ~230px each at tablet width. */}

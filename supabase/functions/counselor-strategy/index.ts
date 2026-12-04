@@ -4,6 +4,7 @@
 // real journey + outcomes data. Costs 1 credit per call.
 
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2.45.0";
+import { callAIGatewayWithFallback } from "../_shared/aiGateway.ts";
 
 const corsHeaders = {
   "Access-Control-Allow-Origin": "*",
@@ -110,14 +111,10 @@ ${JSON.stringify(profile, null, 2)}
 Produce: (1) a 2-3 sentence "diagnosis" of where this student stands, (2) 3-6 next best actions.
 Each action needs: title (5-9 words), why (one sentence tied to this student), category, effort (low/medium/high), timeframe (e.g. "next 2 weeks", "by end of term").`;
 
-    const aiResp = await fetch("https://ai.gateway.lovable.dev/v1/chat/completions", {
-      method: "POST",
-      headers: {
-        Authorization: `Bearer ${LOVABLE_API_KEY}`,
-        "Content-Type": "application/json",
-      },
-      body: JSON.stringify({
-        model: "google/gemini-3-flash-preview",
+    const result = await callAIGatewayWithFallback(
+      LOVABLE_API_KEY,
+      ["google/gemini-2.5-flash", "google/gemini-3-flash-preview"],
+      {
         messages: [
           { role: "system", content: systemPrompt },
           { role: "user", content: userPrompt },
@@ -158,18 +155,17 @@ Each action needs: title (5-9 words), why (one sentence tied to this student), c
           },
         }],
         tool_choice: { type: "function", function: { name: "deliver_strategy" } },
-      }),
-    });
+      },
+    );
 
-    if (!aiResp.ok) {
-      const t = await aiResp.text();
-      console.error("AI gateway error", aiResp.status, t);
-      if (aiResp.status === 429) return json({ error: "Rate limited, try again shortly." }, 429);
-      if (aiResp.status === 402) return json({ error: "AI credits exhausted on the workspace." }, 402);
+    if (!result.ok) {
+      console.error("AI gateway error", result.status, result.errText);
+      if (result.status === 429) return json({ error: "Rate limited, try again shortly." }, 429);
+      if (result.status === 402) return json({ error: "AI credits exhausted on the workspace." }, 402);
       return json({ error: "AI service error" }, 500);
     }
 
-    const aiJson = await aiResp.json();
+    const aiJson = result.data;
     const call = aiJson?.choices?.[0]?.message?.tool_calls?.[0];
     let parsed: { diagnosis: string; next_actions: NextAction[] } = { diagnosis: "", next_actions: [] };
     try {

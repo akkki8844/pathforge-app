@@ -227,7 +227,7 @@ export function PollCard({ poll, people }: { poll: PollWithVotes; people: Person
               onClick={() => handlePick(opt.id)}
               disabled={busy}
               className={cn(
-                "group relative w-full overflow-hidden rounded-lg border px-3 py-2 text-left text-sm transition-colors",
+                "aq-row group relative w-full overflow-hidden rounded-xl border px-3 py-2 text-left text-sm transition-colors",
                 mine ? "border-primary/50 bg-primary/5" : "border-border hover:border-primary/30",
               )}
             >

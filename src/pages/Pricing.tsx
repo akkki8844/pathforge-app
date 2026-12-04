@@ -1,11 +1,11 @@
 import { useState, useMemo } from "react";
+import { useNavigate } from "react-router-dom";
 import { motion, AnimatePresence } from "framer-motion";
 import { Loader2 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 // The spring-physics CTA button, used only for the plan actions below — the
 // clicks that actually cost money. Everything else on this page stays on the
 // standard Button so a "Cancel" doesn't animate like a purchase.
-import { Button as MotionButton } from "@/components/ui/be-ui-button";
 import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
 import { useUsage } from "@/contexts/UsageContext";
@@ -18,27 +18,16 @@ import { usePaddleCheckout } from "@/hooks/usePaddleCheckout";
 import { useSubscription } from "@/hooks/useSubscription";
 import { Seo } from "@/components/Seo";
 import { CouponSuccessModal } from "@/components/CouponSuccessModal";
-import { TierPlanCard } from "@/components/pricing/TierPlanCard";
-import { PLANS, PLAN_RANK, planTierFromString, discountPercent, usageLabel, type PlanConfig } from "@/lib/plans";
+import { PricingSky, type PlanAction } from "@/components/landing/PricingSky";
+import { PLANS, PLAN_RANK, planTierFromString, usageLabel, type PlanConfig } from "@/lib/plans";
 import { resolveDisplayCurrency, formatConverted } from "@/lib/currency";
 
 const ANNUAL_DISCOUNT = 0.35;
 
-const ENTERPRISE_FEATURES = [
-  "Everything in Max",
-  "Custom usage allowance per institution",
-  "Student & counsellor dashboards",
-  "Bulk class onboarding",
-  "Role-based access control (RBAC)",
-  "Custom integrations & API access",
-  "Single Sign-On (SSO)",
-  "Service Level Agreement (SLA)",
-  "Dedicated success manager",
-];
-
 export default function Pricing() {
   const { usageData, claimFreePlan, switchPlan, redeemCoupon } = useUsage();
   const { user, onboardingData } = useAuth();
+  const navigate = useNavigate();
   const [claiming, setClaiming] = useState(false);
   const [switching, setSwitching] = useState<string | null>(null);
   const [annual, setAnnual] = useState(false);
@@ -248,8 +237,57 @@ export default function Pricing() {
     }, 250);
   };
 
+  const spin = <Loader2 className="h-4 w-4 animate-spin" />;
+  const actionFor = (plan: PlanConfig): PlanAction => {
+    const isFreeUnlock = usageData?.freePlanGrant === plan.tier;
+    // Compare tiers, not raw plan strings: the server stores whatever the
+    // webhook wrote ("pro_monthly", "enterprise", "admin").
+    const currentTier = planTierFromString(usageData?.plan);
+    const planActive =
+      currentTier === plan.tier &&
+      (!usageData?.planExpiresAt || new Date(usageData.planExpiresAt) > new Date());
+    const isCurrent = isFreeUnlock ? false : currentTier === plan.tier;
+    const isPaid = plan.priceUSD > 0;
+    const isDowngradeTarget =
+      !!usageData && !isFreeUnlock && PLAN_RANK[planTierFromString(usageData.plan)] > PLAN_RANK[plan.tier];
+    const name = plan.name.toLowerCase();
+
+    if (!isPaid) {
+      if (!user) return { label: "start free", onClick: () => navigate("/auth?role=student&view=signup") };
+      if (isDowngradeTarget) {
+        return {
+          label: switching === plan.tier ? spin : "switch to free",
+          onClick: () => handleSwitchPlan(plan),
+          disabled: switching === plan.tier,
+        };
+      }
+      if (isCurrent) return { label: "current plan", disabled: true };
+      return { label: "free forever", disabled: true };
+    }
+    if (isFreeUnlock) {
+      return { label: claiming ? spin : "activate for $0", onClick: () => handleClaimFreePlan(plan), disabled: claiming, primary: true };
+    }
+    if (planActive) return { label: "current plan", disabled: true };
+    if (isDowngradeTarget) {
+      return {
+        label: switching === plan.tier ? spin : `switch to ${name}`,
+        onClick: () => handleSwitchPlan(plan),
+        disabled: switching === plan.tier,
+      };
+    }
+    if (isActive && subscription?.product_id?.startsWith(plan.tier)) {
+      return { label: portalLoading ? spin : "manage subscription", onClick: handleManageSubscription, disabled: portalLoading };
+    }
+    return {
+      label: checkoutLoading ? spin : isActive ? "switch to this plan" : `get ${name}`,
+      onClick: () => handleUpgrade(plan),
+      disabled: checkoutLoading,
+      primary: !!plan.highlighted,
+    };
+  };
+
   return (
-    <div className="min-h-[100svh] relative overflow-hidden">
+    <div className="relative -mt-[4.5rem] min-h-[100svh] overflow-hidden">
       <Seo
         title='Pricing'
         description='Free forever with a daily usage allowance. Plans start at $4/mo for about 2× that allowance monthly, up to $12/mo for about 8×. Enterprise plans for schools and counselling teams.'
@@ -292,237 +330,30 @@ export default function Pricing() {
           },
         }}
       />
-      <div className="absolute inset-0 pointer-events-none">
-        <div className="absolute top-0 left-1/2 -translate-x-1/2 w-[800px] h-[600px] bg-gradient-radial from-primary/8 via-transparent to-transparent rounded-full blur-3xl" />
+      {/* The plans, on the sky (the same section the landing page used to
+          carry). Every card's button runs the real flow below: checkout,
+          switching plan, the coupon unlock or the billing portal. */}
+      {/* The sky fades into this page's own background, not the landing grey. */}
+      <div className="lp prs-fade-out" style={{ background: "transparent" }}>
+        <PricingSky
+          workspaceHref={user ? "/dashboard" : "/auth?role=student&view=signup"}
+          billing={annual ? "yearly" : "monthly"}
+          onBillingChange={(b) => setAnnual(b === "yearly")}
+          actionFor={actionFor}
+          onSchools={() => setShowEnterprise(true)}
+          noteFor={(plan) => {
+            if (usageData?.freePlanGrant === plan.tier) return "unlocked by your coupon: $0";
+            if (plan.priceUSD === 0 || displayCurrency.code === "USD") return null;
+            return `about ${priceFor(plan).displayLocal}/mo`;
+          }}
+          headingLevel={1}
+          title="free for now"
+          subtitle="every student gets pathforge free while we build it with you. no card needed, paid plans open later."
+          locked
+        />
       </div>
 
-      <div className="relative z-10 max-w-6xl mx-auto px-4 py-12 sm:py-20">
-        {/* Header */}
-        <div className="text-center mb-10 space-y-4">
-          <motion.div
-            initial={{ opacity: 0, y: 12 }}
-            animate={{ opacity: 1, y: 0 }}
-            className="text-primary text-xs font-semibold uppercase tracking-wide"
-          >
-            Simple, scalable pricing
-          </motion.div>
-          <motion.h1
-            initial={{ opacity: 0, y: 12 }}
-            animate={{ opacity: 1, y: 0 }}
-            transition={{ delay: 0.05 }}
-            className="text-4xl sm:text-5xl font-bold text-foreground tracking-tight"
-          >
-            Pay for what you{" "}
-            <span className="bg-gradient-to-r from-primary to-accent bg-clip-text text-transparent">actually use</span>
-          </motion.h1>
-          <motion.p
-            initial={{ opacity: 0, y: 12 }}
-            animate={{ opacity: 1, y: 0 }}
-            transition={{ delay: 0.1 }}
-            className="text-muted-foreground text-base max-w-xl mx-auto"
-          >
-            Every AI interaction draws on your usage allowance, shown as a percentage. Free refills daily, forever — paid plans give you a much larger monthly allowance and a deeper advisor model.
-          </motion.p>
-
-          {/* Monthly / Annual toggle */}
-          <motion.div
-            initial={{ opacity: 0, y: 8 }}
-            animate={{ opacity: 1, y: 0 }}
-            transition={{ delay: 0.15 }}
-            className="inline-flex items-center gap-3 mt-4 p-1.5 rounded-full bg-muted/60 border border-border/50"
-          >
-            <button
-              onClick={() => setAnnual(false)}
-              className={`px-4 py-1.5 rounded-full text-sm font-medium transition-all ${
-                !annual ? "bg-background text-foreground shadow-sm" : "text-muted-foreground"
-              }`}
-            >
-              Monthly
-            </button>
-            <button
-              onClick={() => setAnnual(true)}
-              className={`px-4 py-1.5 rounded-full text-sm font-medium transition-all flex items-center gap-2 ${
-                annual ? "bg-background text-foreground shadow-sm" : "text-muted-foreground"
-              }`}
-            >
-              Annual
-              {/* green-700, not green-600: at 10px this is small text and needs
-                  4.5:1. Measured 3.0:1 before, which fails WCAG AA. */}
-              <span className="text-[10px] font-bold bg-green-500/15 text-green-700 dark:text-green-300 px-1.5 py-0.5 rounded">
-                Save 35%
-              </span>
-            </button>
-          </motion.div>
-        </div>
-
-        {/* Plan grid — rendered from src/lib/plans.ts, the same source the
-            in-app billing settings use, so the two can never disagree. */}
-        <h2 className="text-2xl sm:text-3xl font-bold text-foreground tracking-tight text-center mb-6">
-          Plans and usage
-        </h2>
-        {/* pt-4 leaves room for the overhanging "Most Popular" badge. */}
-        <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-6 mb-12 pt-4">
-          {PLANS.map((plan, i) => {
-            const isFreeUnlock = usageData?.freePlanGrant === plan.tier;
-            const price = isFreeUnlock
-              ? { displayUSD: "0", displayLocal: formatConverted(0, displayCurrency), totalUSD: 0 }
-              : priceFor(plan);
-            const off = discountPercent(plan);
-            /* Compare tiers, not raw plan strings. The server stores whatever
-               the webhook wrote — "pro_monthly", "enterprise", "admin" — so an
-               exact match against "pro" told a paying subscriber that they were
-               on no plan at all. planTierFromString is the same normaliser the
-               downgrade check on the next line already used. */
-            const currentTier = planTierFromString(usageData?.plan);
-            const planActive =
-              currentTier === plan.tier &&
-              (!usageData?.planExpiresAt || new Date(usageData.planExpiresAt) > new Date());
-            const isCurrent = isFreeUnlock ? false : currentTier === plan.tier;
-            const isPaid = plan.priceUSD > 0;
-            const isDowngradeTarget =
-              !!usageData &&
-              !isFreeUnlock &&
-              PLAN_RANK[planTierFromString(usageData.plan)] > PLAN_RANK[plan.tier];
-            const badge = isFreeUnlock
-              ? "Unlocked by coupon"
-              : plan.highlighted
-              ? "Most popular"
-              : undefined;
-            const saveLabel = isFreeUnlock
-              ? null
-              : off !== null
-              ? annual
-                ? `${off}% launch + 35% annual`
-                : `Save ${off}%`
-              : null;
-            const note = isFreeUnlock
-              ? null
-              : isPaid
-              ? [
-                  annual ? `billed $${price.totalUSD}/yr` : null,
-                  displayCurrency.code === "USD" ? null : `≈ ${price.displayLocal}/mo`,
-                ]
-                  .filter(Boolean)
-                  .join(" · ") || null
-              : null;
-            return (
-              <motion.div
-                key={plan.tier}
-                initial={{ opacity: 0, y: 20 }}
-                animate={{ opacity: 1, y: 0 }}
-                transition={{ delay: 0.2 + i * 0.05 }}
-                whileHover={{ y: -4 }}
-              >
-                <TierPlanCard
-                  id={`plan-card-${plan.tier}`}
-                  plan={plan}
-                  badge={badge}
-                  priceLabel={`$${price.displayUSD}`}
-                  priceValue={Number(price.displayUSD)}
-                  priceSuffix={isPaid ? "/mo" : "/forever"}
-                  strikeThroughUSD={off !== null && !annual && !isFreeUnlock ? plan.originalPriceUSD : null}
-                  saveLabel={saveLabel}
-                  note={note}
-                >
-                  {!isPaid ? (
-                    isDowngradeTarget ? (
-                      <MotionButton
-                        onClick={() => handleSwitchPlan(plan)}
-                        disabled={switching === plan.tier}
-                        variant="outline"
-                        className="w-full rounded-xl h-11 font-semibold"
-                      >
-                        {switching === plan.tier ? <Loader2 className="h-4 w-4 animate-spin" /> : "Switch to Free"}
-                      </MotionButton>
-                    ) : (
-                      <MotionButton variant="outline" className="w-full rounded-xl h-11" disabled>
-                        {isCurrent ? "Current Plan" : "Free Forever"}
-                      </MotionButton>
-                    )
-                  ) : isFreeUnlock ? (
-                    <MotionButton
-                      onClick={() => handleClaimFreePlan(plan)}
-                      disabled={claiming}
-                      ripple
-                      className="w-full rounded-xl h-11 font-semibold"
-                    >
-                      {claiming ? <Loader2 className="h-4 w-4 animate-spin" /> : "Activate for $0"}
-                    </MotionButton>
-                  ) : planActive ? (
-                    <MotionButton variant="outline" className="w-full rounded-xl h-11 font-semibold" disabled>
-                      Current Plan
-                    </MotionButton>
-                  ) : isDowngradeTarget ? (
-                    <MotionButton
-                      onClick={() => handleSwitchPlan(plan)}
-                      disabled={switching === plan.tier}
-                      variant="outline"
-                      className="w-full rounded-xl h-11 font-semibold"
-                    >
-                      {switching === plan.tier ? <Loader2 className="h-4 w-4 animate-spin" /> : `Switch to ${plan.name}`}
-                    </MotionButton>
-                  ) : isActive && subscription?.product_id?.startsWith(plan.tier) ? (
-                    <MotionButton
-                      onClick={handleManageSubscription}
-                      disabled={portalLoading}
-                      variant="outline"
-                      className="w-full rounded-xl h-11 font-semibold"
-                    >
-                      {portalLoading ? <Loader2 className="h-4 w-4 animate-spin" /> : "Manage Subscription"}
-                    </MotionButton>
-                  ) : (
-                    <MotionButton
-                      onClick={() => handleUpgrade(plan)}
-                      disabled={checkoutLoading}
-                      ripple
-                      className="w-full rounded-xl h-11 font-semibold"
-                      variant={plan.highlighted ? "primary" : "outline"}
-                    >
-                      {checkoutLoading ? (
-                        <Loader2 className="h-4 w-4 animate-spin" />
-                      ) : isActive ? (
-                        "Switch to this plan"
-                      ) : (
-                        `Upgrade to ${plan.name}`
-                      )}
-                    </MotionButton>
-                  )}
-                </TierPlanCard>
-              </motion.div>
-            );
-          })}
-
-          {/* Enterprise */}
-          <motion.div
-            initial={{ opacity: 0, y: 20 }}
-            animate={{ opacity: 1, y: 0 }}
-            transition={{ delay: 0.35 }}
-            whileHover={{ y: -4 }}
-          >
-            <article className="flex flex-col rounded-2xl border border-border p-6 h-full">
-              <h3 className="text-xl font-bold text-foreground">Enterprise</h3>
-              <p className="mt-1 text-xs text-muted-foreground">For schools & counselling teams</p>
-              <p className="mt-4 text-3xl font-bold text-foreground">Custom</p>
-              <p className="mt-3 pt-3 border-t border-border text-sm font-medium text-foreground">
-                Custom usage allowance <span className="text-muted-foreground">· PFA 7</span>
-              </p>
-              <ul className="mt-4 flex-1 space-y-2">
-                {ENTERPRISE_FEATURES.map((f) => (
-                  <li key={f} className="flex gap-2 text-sm text-muted-foreground">
-                    <span aria-hidden="true">–</span>
-                    <span>{f}</span>
-                  </li>
-                ))}
-              </ul>
-              <div className="mt-5 pt-4 border-t border-border">
-                <MotionButton onClick={() => setShowEnterprise(true)} variant="outline" className="w-full rounded-xl h-11">
-                  Contact sales
-                </MotionButton>
-              </div>
-            </article>
-          </motion.div>
-        </div>
-
+      <div className="relative z-10 max-w-6xl mx-auto px-4 pb-12 sm:pb-20">
         {/* Coupon redemption */}
         <motion.div
           initial={{ opacity: 0, y: 12 }}
@@ -684,7 +515,7 @@ export default function Pricing() {
                       <Button
                         onClick={handleEnterprise}
                         disabled={enterpriseSubmitting}
-                        className="w-full h-12 rounded-xl gap-2 bg-gradient-to-r from-primary to-accent text-primary-foreground hover:opacity-90 font-semibold"
+                        className="w-full h-12 gap-2 bg-gradient-to-r from-primary to-accent text-primary-foreground hover:opacity-90 font-semibold"
                       >
                         {enterpriseSubmitting ? (
                           <><Loader2 className="h-4 w-4 animate-spin" /> Sending…</>
@@ -720,7 +551,7 @@ export default function Pricing() {
                       <span className="font-semibold text-foreground">{enterpriseForm.email}</span>.
                       Keep an eye on your inbox.
                     </p>
-                    <Button onClick={closeEnterprise} variant="outline" className="rounded-xl h-11 px-8">
+                    <Button onClick={closeEnterprise} variant="outline" className="h-11 px-8">
                       Close
                     </Button>
                   </motion.div>

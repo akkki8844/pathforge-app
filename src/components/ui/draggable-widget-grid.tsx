@@ -30,7 +30,7 @@ import {
     type PointerEvent as ReactPointerEvent,
     type ReactNode,
 } from 'react'
-import { MotionConfig, motion, useDragControls } from 'framer-motion'
+import { motion, useDragControls } from 'framer-motion'
 
 /* ------------------------------------------------------------------ *
  * Types
@@ -70,6 +70,12 @@ export interface DraggableWidgetGridProps {
     rowHeight?: number
     /** Corner radius of a widget in px. */
     radius?: number
+    /**
+     * `card` paints each tile (card colour, hairline ring). `none` leaves the
+     * tile clear for content that brings its own surface, such as a glass
+     * card; the drop outline still shows.
+     */
+    surface?: 'card' | 'none'
     className?: string
 }
 
@@ -472,6 +478,7 @@ const Widget = memo(function Widget({
     position,
     count,
     renderItem,
+    surface,
 }: {
     item: WidgetItem
     col: number
@@ -490,6 +497,7 @@ const Widget = memo(function Widget({
     position: number
     count: number
     renderItem?: (item: never, size: WidgetSize) => ReactNode
+    surface: 'card' | 'none'
 }) {
     const controls = useDragControls()
     const node = useRef(null as HTMLDivElement | null)
@@ -654,9 +662,9 @@ const Widget = memo(function Widget({
                     bounce: 0.12,
                     delay,
                 }}
-                className={`relative isolate flex h-full w-full flex-col overflow-hidden rounded-[var(--widget-radius)] bg-card text-card-foreground ring-inset transition-shadow duration-300 [clip-path:inset(0_round_var(--widget-radius))] ${
-                    landed ? 'ring-2 ring-foreground/40' : 'ring-1 ring-border'
-                }`}>
+                className={`relative isolate flex h-full w-full flex-col overflow-hidden rounded-[var(--widget-radius)] text-card-foreground ring-inset transition-shadow duration-300 [clip-path:inset(0_round_var(--widget-radius))] ${
+                    surface === 'card' ? 'bg-card' : ''
+                } ${landed ? 'ring-2 ring-foreground/40' : surface === 'card' ? 'ring-1 ring-border' : ''}`}>
                 {renderItem?.(item as never, sizeOf(w, h))}
             </motion.div>
         </motion.div>
@@ -677,6 +685,7 @@ export function DraggableWidgetGrid({
     gap = 12,
     rowHeight,
     radius = 24,
+    surface = 'card',
     className = '',
 }: DraggableWidgetGridProps) {
     const [items, setItems] = useState(() => initialItems ?? DEFAULT_ITEMS)
@@ -904,7 +913,7 @@ export function DraggableWidgetGrid({
     )
 
     return (
-        <MotionConfig reducedMotion="user">
+        <>
             <div
                 className={`relative w-full ${className}`}
                 style={{ '--widget-radius': `${radius}px` } as CSSProperties}>
@@ -954,12 +963,13 @@ export function DraggableWidgetGrid({
                                 renderItem={
                                     renderItem as (item: never, size: WidgetSize) => ReactNode
                                 }
+                                surface={surface}
                             />
                         )
                     })}
                 </div>
             </div>
-        </MotionConfig>
+        </>
     )
 }
 

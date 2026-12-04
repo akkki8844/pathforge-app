@@ -1,9 +1,7 @@
-import { useReducedMotion } from "framer-motion";
+import { useReducedMotion } from "@/hooks/useReducedMotion";
 import { Award, ExternalLink } from "lucide-react";
 import { ScrollReveal } from "@/components/animations/ScrollReveal";
 import { cn } from "@/lib/utils";
-import podcastShot from "@/assets/podcast-future-mogul.webp.asset.json";
-import articleShot from "@/assets/feature-article.webp.asset.json";
 
 /**
  * The 2026 Global Recognition Award section on /about.
@@ -83,7 +81,7 @@ const APPEARANCES: AppearanceItem[] = [
     title: "Building strategic clarity for students",
     blurb:
       "Dhiya Raja sits down with Pathforge founder Govind Mulchandani on what long-term positioning looks like for a student, and why it is not the same as stacking a résumé.",
-    image: podcastShot.url,
+    image: "/awards/podcast-future-mogul.webp",
     alt: "Spotify episode card for the Future Mogul Podcast interview with Pathforge",
     cta: "Listen on Spotify",
   },
@@ -93,7 +91,7 @@ const APPEARANCES: AppearanceItem[] = [
     title: "Pathforge — Govind Mulchandani",
     blurb:
       "A written profile on the thinking behind the platform: AI as a way to add depth and structure to a student's work, rather than a shortcut around it.",
-    image: articleShot.url,
+    image: "/awards/feature-article.webp",
     alt: "First page of the printed feature article about Pathforge and Govind Mulchandani",
     cta: "Read the article",
   },

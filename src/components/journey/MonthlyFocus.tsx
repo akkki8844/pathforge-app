@@ -278,7 +278,7 @@ export function MonthlyFocus({ milestones, scores, completedMilestones, onToggle
                     transition={{ delay: i * 0.04 }}
                     {...hoverNudge}
                     onClick={() => toggleSub(s.id)}
-                    className="w-full flex items-start gap-2.5 p-2.5 rounded-lg bg-card border border-border/50 hover:border-accent/40 transition-colors text-left group"
+                    className="aq-row w-full flex items-start gap-2.5 p-2.5 rounded-xl bg-card border border-border/50 hover:border-accent/40 transition-colors text-left group"
                   >
                     <div className="mt-0.5 flex-shrink-0">
                       {done ? (
@@ -331,7 +331,7 @@ export function MonthlyFocus({ milestones, scores, completedMilestones, onToggle
               <button
                 key={m.id}
                 onClick={() => handleManualPick(m)}
-                className="w-full text-left p-3 rounded-lg border border-border/60 hover:border-accent hover:bg-accent/5 transition-all group"
+                className="aq-row w-full text-left p-3 rounded-xl border border-border/60 hover:border-accent hover:bg-accent/5 transition-all group"
               >
                 <div className="flex items-center gap-2 mb-1 flex-wrap">
                   <Badge variant="outline" className="text-[9px] px-1.5 py-0 h-4 capitalize">

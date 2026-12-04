@@ -1,4 +1,6 @@
 import type { RosterStudent } from "@/hooks/useTeacherRoster";
+import { resolveCollegeDomain } from "@/components/CollegeLogo";
+import { studentName } from "@/lib/teacher/format";
 
 /**
  * The cohort's target universities, counted.
@@ -14,14 +16,12 @@ export interface TargetTally {
   students: Array<{ id: string; name: string }>;
 }
 
-function displayName(s: { full_name: string | null; email: string | null }): string {
-  return s.full_name || s.email || "Student";
-}
-
 /**
  * Counts every university named across the roster's target lists, most-named
- * first. Case-insensitive on the key, but the first spelling seen is the one
- * shown — these are free-text entries and "MIT" should not become "mit".
+ * first. Keyed by the university's web domain where one resolves, so "MIT" and
+ * "Massachusetts Institute of Technology" are one school; otherwise by the
+ * lowercased name. The longest spelling seen is shown, since free-text entries
+ * abbreviate and the full name is the clearer label.
  */
 export function tallyTargets(students: RosterStudent[]): TargetTally[] {
   const byKey = new Map<string, TargetTally>();
@@ -29,16 +29,19 @@ export function tallyTargets(students: RosterStudent[]): TargetTally[] {
     for (const raw of s.target_universities ?? []) {
       const name = (raw ?? "").trim();
       if (!name) continue;
-      const key = name.toLowerCase();
+      const key = resolveCollegeDomain(name) ?? name.toLowerCase();
       const entry = byKey.get(key);
       if (entry) {
+        // One student listing both spellings still counts once.
+        if (entry.students.some((x) => x.id === s.user_id)) continue;
         entry.count += 1;
-        entry.students.push({ id: s.user_id, name: displayName(s) });
+        if (name.length > entry.name.length) entry.name = name;
+        entry.students.push({ id: s.user_id, name: studentName(s) });
       } else {
         byKey.set(key, {
           name,
           count: 1,
-          students: [{ id: s.user_id, name: displayName(s) }],
+          students: [{ id: s.user_id, name: studentName(s) }],
         });
       }
     }

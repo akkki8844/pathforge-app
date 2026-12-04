@@ -1,11 +1,6 @@
 import { type ReactNode, useEffect, useRef, useState } from "react";
-import {
-  AnimatePresence,
-  animate,
-  motion,
-  useMotionValue,
-  useReducedMotion,
-} from "framer-motion";
+import { AnimatePresence, animate, motion, useMotionValue } from "framer-motion";
+import { useReducedMotion } from "@/hooks/useReducedMotion";
 import { cn } from "@/lib/utils";
 import { DURATION, EASE_OUT_EXPO, STAGGER_WINDOW } from "@/lib/motion";
 

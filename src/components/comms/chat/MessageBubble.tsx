@@ -1,20 +1,24 @@
-import { useMemo, useState } from "react";
-import { AnimatePresence, motion, useReducedMotion } from "framer-motion";
+import { useMemo, useState, type ElementType } from "react";
+import { AnimatePresence, motion } from "framer-motion";
+import { useReducedMotion } from "@/hooks/useReducedMotion";
 import {
   AlertCircle,
   Check,
   CheckCheck,
+  ChevronDown,
+  Clock,
   Copy,
   CornerUpLeft,
   CornerUpRight,
   Download,
   FileText,
   Info,
-  Loader2,
   Pencil,
   Pin,
   PinOff,
   SmilePlus,
+  Star,
+  StarOff,
   Trash2,
 } from "lucide-react";
 import { toast } from "sonner";
@@ -27,6 +31,13 @@ import {
   ContextMenuSeparator,
   ContextMenuTrigger,
 } from "@/components/ui/context-menu";
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuSeparator,
+  DropdownMenuTrigger,
+} from "@/components/ui/dropdown-menu";
 import {
   Popover,
   PopoverContent,
@@ -43,8 +54,19 @@ import { displayName, type PersonMap } from "@/hooks/comms/usePeople";
 import { useAttachmentUrl, type ChatMessage } from "@/hooks/comms/useMessages";
 import { DURATION, EASE_OUT_EXPO, transition } from "@/lib/motion";
 
-/** How far a message has got. Derived by the thread from members' read marks. */
-export type DeliveryState = "sending" | "sent" | "read" | "failed";
+/**
+ * How far a message has got, derived by the thread from the other members'
+ * marks: sending (clock), sent (one tick), delivered (two grey ticks), read
+ * (two blue ticks).
+ */
+export type DeliveryState = "sending" | "sent" | "delivered" | "read" | "failed";
+
+/** Who has read, received or not yet received one of my messages, by name. */
+export interface MessageReceipts {
+  read: string[];
+  delivered: string[];
+  pending: string[];
+}
 
 /**
  * One message.
@@ -79,12 +101,12 @@ export function MessageBubble({
   isOwn,
   showAuthor,
   isRunEnd,
+  isRunStart,
   replyTo,
   isPinned,
   canPin,
   delivery,
-  readByCount,
-  memberCount,
+  getReceipts,
   onReply,
   onEdit,
   onDelete,
@@ -94,6 +116,10 @@ export function MessageBubble({
   onJumpToMessage,
   currentUserId,
   highlighted,
+  showAvatar = true,
+  isStarred = false,
+  onToggleStar,
+  onRetry,
 }: {
   message: ChatMessage;
   people: PersonMap;
@@ -102,13 +128,19 @@ export function MessageBubble({
   showAuthor: boolean;
   /** True when the next message is from someone else — the tail goes here. */
   isRunEnd: boolean;
+  /**
+   * Set where the caller knows where a run begins: the avatar then sits at the
+   * top of the run beside the name, the way a work messenger lays a turn out.
+   * Left unset, it anchors to the run's last message as before.
+   */
+  isRunStart?: boolean;
   replyTo: ChatMessage | undefined;
   isPinned: boolean;
   canPin: boolean;
   /** Own messages only; undefined suppresses the ticks entirely. */
   delivery?: DeliveryState;
-  readByCount?: number;
-  memberCount?: number;
+  /** Names behind the ticks, for Message info. Own messages only. */
+  getReceipts?: (m: ChatMessage) => MessageReceipts;
   onReply: (m: ChatMessage) => void;
   onEdit: (id: string, body: string) => void;
   onDelete: (m: ChatMessage) => void;
@@ -120,10 +152,18 @@ export function MessageBubble({
   currentUserId: string | undefined;
   /** Set when jumped to from search or the pinned list. */
   highlighted?: boolean;
+  /** Off in a DM, where every message from the other side is the same person. */
+  showAvatar?: boolean;
+  isStarred?: boolean;
+  /** Omit where starring is not offered; the menu item is then not rendered. */
+  onToggleStar?: (m: ChatMessage) => void;
+  /** Send a message that failed again. Shown with the "Not sent" line. */
+  onRetry?: (m: ChatMessage) => void;
 }) {
   const [editing, setEditing] = useState(false);
   const [draft, setDraft] = useState(message.body);
   const [showInfo, setShowInfo] = useState(false);
+  const [moreOpen, setMoreOpen] = useState(false);
   const reduced = useReducedMotion();
   const sender = people[message.sender_id];
 
@@ -133,10 +173,82 @@ export function MessageBubble({
   );
 
   const deleted = !!message.deleted_at;
+  /** Not a row yet (still sending, or failed): nothing can point at it. */
+  const unsent = !!message.pending || !!message.failed;
+  const receipts = showInfo && isOwn && getReceipts ? getReceipts(message) : undefined;
   const bigEmoji = !deleted && !editing && emojiOnlyCount(message.body) > 0;
+  const headerInCard = showAuthor && !isOwn;
   const hasAttachments = !deleted && message.message_attachments.length > 0;
 
   const react = (emoji: string) => onToggleReaction(message.id, emoji);
+
+  /**
+   * The message actions, once. The right-click / long-press menu and the "more"
+   * chevron on the hover toolbar render the same list, so the two can never
+   * disagree about what is offered. Delete is always there: your own messages
+   * can go "for everyone", and any message can go "for me".
+   */
+  const menuItems = (Item: ElementType, Sep: ElementType) => (
+    <>
+      <Item onSelect={() => onReply(message)} disabled={deleted || unsent}>
+        <CornerUpLeft className="mr-2 h-4 w-4" /> Reply
+      </Item>
+      <Item onSelect={() => onForward(message)} disabled={deleted || unsent}>
+        <CornerUpRight className="mr-2 h-4 w-4" /> Forward
+      </Item>
+      <Item
+        disabled={deleted || !message.body}
+        onSelect={() => {
+          void navigator.clipboard.writeText(message.body);
+          toast.success("Copied");
+        }}
+      >
+        <Copy className="mr-2 h-4 w-4" /> Copy text
+      </Item>
+      {onToggleStar && (
+        <Item onSelect={() => onToggleStar(message)} disabled={deleted || unsent}>
+          {isStarred ? (
+            <>
+              <StarOff className="mr-2 h-4 w-4" /> Unstar
+            </>
+          ) : (
+            <>
+              <Star className="mr-2 h-4 w-4" /> Star
+            </>
+          )}
+        </Item>
+      )}
+      {canPin && (
+        <Item onSelect={() => onTogglePin(message.id)} disabled={deleted || unsent}>
+          {isPinned ? (
+            <>
+              <PinOff className="mr-2 h-4 w-4" /> Unpin
+            </>
+          ) : (
+            <>
+              <Pin className="mr-2 h-4 w-4" /> Pin message
+            </>
+          )}
+        </Item>
+      )}
+      <Item onSelect={() => setShowInfo((v) => !v)} disabled={unsent}>
+        <Info className="mr-2 h-4 w-4" /> {showInfo ? "Hide info" : "Message info"}
+      </Item>
+      <Sep />
+      {isOwn && !deleted && (
+        <Item onSelect={() => setEditing(true)} disabled={unsent}>
+          <Pencil className="mr-2 h-4 w-4" /> Edit
+        </Item>
+      )}
+      <Item
+        className="text-destructive focus:text-destructive"
+        onSelect={() => onDelete(message)}
+        disabled={message.pending}
+      >
+        <Trash2 className="mr-2 h-4 w-4" /> Delete
+      </Item>
+    </>
+  );
 
   const quote = replyTo && (
     <button
@@ -146,8 +258,8 @@ export function MessageBubble({
       className={cn(
         "mb-1.5 block w-full rounded-lg border-l-[3px] px-2.5 py-1.5 text-left text-xs transition-colors",
         isOwn
-          ? "border-accent-foreground/50 bg-background/20 text-accent-foreground/85 hover:bg-background/30"
-          : "border-accent/60 bg-accent/[0.07] text-muted-foreground hover:bg-accent/[0.12]",
+          ? "border-primary/60 bg-background/50 text-muted-foreground hover:bg-background/70"
+          : "border-primary/60 bg-primary/[0.07] text-muted-foreground hover:bg-primary/[0.12]",
         !onJumpToMessage && "cursor-default",
       )}
     >
@@ -173,9 +285,10 @@ export function MessageBubble({
     <span
       className={cn(
         "pointer-events-none float-right ml-2 mt-[0.4rem] flex translate-y-px items-center gap-1 text-[0.625rem] tabular-nums leading-none",
-        isOwn ? "text-accent-foreground/65" : "text-muted-foreground",
+        "text-muted-foreground",
       )}
     >
+      {isStarred && <Star className="h-2.5 w-2.5 fill-current" aria-label="Starred" />}
       {isPinned && <Pin className="h-2.5 w-2.5" aria-label="Pinned" />}
       {message.edited_at && !deleted && <span>edited</span>}
       {messageTime(message.created_at)}
@@ -183,8 +296,20 @@ export function MessageBubble({
     </span>
   );
 
+  /**
+   * Teams-style card header: the author and the time on one line inside the
+   * card, at the start of a run in a group. The floated time above is then
+   * left out, so the time is never shown twice.
+   */
+  const cardHeader = headerInCard && (
+    <span className="mb-0.5 block truncate text-[0.8125rem] font-semibold leading-snug text-foreground">
+      {displayName(sender)}
+    </span>
+  );
+
   const bubbleBody = (
     <>
+      {cardHeader}
       {quote}
 
       {deleted ? (
@@ -278,8 +403,11 @@ export function MessageBubble({
   const hoverTools = !deleted && !editing && (
     <div
       className={cn(
-        "pointer-events-none absolute top-1 z-10 hidden items-center gap-0.5 rounded-full border border-border bg-popover/95 p-0.5 opacity-0 shadow-md backdrop-blur transition-opacity duration-150 group-hover/msg:pointer-events-auto group-hover/msg:opacity-100 group-focus-within/msg:pointer-events-auto group-focus-within/msg:opacity-100 md:flex",
-        isOwn ? "left-0 -translate-x-[calc(100%+0.5rem)]" : "right-0 translate-x-[calc(100%+0.5rem)]",
+        // Shown on hover, on keyboard focus, and on a tap (the bubble takes
+        // focus), so touch screens reach the same actions as the mouse.
+        "pointer-events-none absolute -top-[1.7rem] z-10 flex translate-y-1 items-center gap-0.5 rounded-md border border-border bg-popover p-0.5 opacity-0 shadow-md transition-[opacity,transform] duration-150 ease-out group-hover/msg:pointer-events-auto group-hover/msg:translate-y-0 group-hover/msg:opacity-100 group-focus-within/msg:pointer-events-auto group-focus-within/msg:translate-y-0 group-focus-within/msg:opacity-100 motion-reduce:translate-y-0",
+        moreOpen && "pointer-events-auto translate-y-0 opacity-100",
+        isOwn ? "left-2" : "right-2",
       )}
     >
       <Popover>
@@ -304,6 +432,7 @@ export function MessageBubble({
       <button
         type="button"
         onClick={() => onReply(message)}
+        disabled={unsent}
         aria-label="Reply to this message"
         className="inline-flex h-7 w-7 items-center justify-center rounded-full text-muted-foreground transition-colors hover:bg-muted hover:text-foreground"
       >
@@ -313,11 +442,27 @@ export function MessageBubble({
       <button
         type="button"
         onClick={() => onForward(message)}
+        disabled={unsent}
         aria-label="Forward this message"
         className="inline-flex h-7 w-7 items-center justify-center rounded-full text-muted-foreground transition-colors hover:bg-muted hover:text-foreground"
       >
         <CornerUpRight className="h-3.5 w-3.5" />
       </button>
+
+      <DropdownMenu open={moreOpen} onOpenChange={setMoreOpen}>
+        <DropdownMenuTrigger asChild>
+          <button
+            type="button"
+            aria-label="More actions"
+            className="inline-flex h-7 w-7 items-center justify-center rounded-full text-muted-foreground transition-colors hover:bg-muted hover:text-foreground"
+          >
+            <ChevronDown className="h-3.5 w-3.5" />
+          </button>
+        </DropdownMenuTrigger>
+        <DropdownMenuContent align={isOwn ? "start" : "end"} className="w-48">
+          {menuItems(DropdownMenuItem, DropdownMenuSeparator)}
+        </DropdownMenuContent>
+      </DropdownMenu>
     </div>
   );
 
@@ -336,9 +481,9 @@ export function MessageBubble({
       dragElastic={{ left: 0, right: 0.32 }}
       dragSnapToOrigin
       onDragEnd={(_, info) => {
-        if (info.offset.x > 56) onReply(message);
+        if (info.offset.x > 56 && !unsent) onReply(message);
       }}
-      onDoubleClick={() => !deleted && onReply(message)}
+      onDoubleClick={() => !deleted && !unsent && onReply(message)}
       className={cn(
         "group/msg relative flex gap-2.5 px-1",
         isOwn ? "flex-row-reverse" : "flex-row",
@@ -347,8 +492,10 @@ export function MessageBubble({
       {/* The avatar sits at the *end* of a run, next to the last thing said —
           the same anchoring WhatsApp and iMessage use, and the reason a run of
           six messages reads as one turn rather than six. */}
-      <span className="w-9 shrink-0 self-end">
-        {!isOwn && isRunEnd && <PersonAvatar person={sender} size="sm" />}
+      <span className={cn(isOwn || !showAvatar ? "hidden" : "w-9 shrink-0", isRunStart === undefined ? "self-end" : "self-start")}>
+        {!isOwn && showAvatar && (isRunStart === undefined ? isRunEnd : isRunStart) && (
+          <PersonAvatar person={sender} size="sm" />
+        )}
       </span>
 
       <div
@@ -357,18 +504,14 @@ export function MessageBubble({
           isOwn && "items-end",
         )}
       >
-        {showAuthor && !isOwn && (
-          <span className="mb-1 px-1.5 text-xs font-semibold text-accent">
-            {displayName(sender)}
-          </span>
-        )}
 
         <ContextMenu>
           <ContextMenuTrigger asChild>
             <div
+              tabIndex={-1}
               className={cn(
-                "relative w-fit max-w-full transition-shadow",
-                highlighted && "rounded-2xl ring-2 ring-warning ring-offset-2 ring-offset-background",
+                "relative w-fit max-w-full outline-none transition-shadow",
+                highlighted && "rounded-lg ring-2 ring-warning ring-offset-2 ring-offset-background",
               )}
             >
               {hoverTools}
@@ -381,6 +524,7 @@ export function MessageBubble({
                     isOwn ? "text-right" : "text-left",
                   )}
                 >
+                  {cardHeader && <div className="mb-1 text-left leading-normal">{cardHeader}</div>}
                   {quote && <div className="mb-1.5 text-sm">{quote}</div>}
                   <span>{message.body}</span>
                   <span
@@ -396,13 +540,15 @@ export function MessageBubble({
               ) : (
                 <div
                   className={cn(
-                    "overflow-hidden rounded-[1.35rem] border px-3.5 py-2 shadow-[0_1px_2px_rgba(15,23,42,0.05)]",
+                    // Messenger bubbles: yours on the outgoing tint at the
+                    // right, theirs on the incoming colour at the left, with
+                    // the corner squared off at the start of a run where the
+                    // tail would be (WhatsApp, Telegram).
+                    "overflow-hidden rounded-[1.05rem] px-2.5 pb-1.5 pt-1.5 border border-border/70",
                     isOwn
-                      ? "border-transparent bg-accent text-accent-foreground"
-                      : "border-border/60 bg-card text-foreground",
-                    // The tail: the corner nearest the speaker is squared off on
-                    // the last bubble of a run, so a run reads as one shape.
-                    isRunEnd && (isOwn ? "rounded-br-md" : "rounded-bl-md"),
+                      ? "bg-[hsl(var(--chat-out))] text-[hsl(var(--chat-out-ink))]"
+                      : "bg-[hsl(var(--chat-in))] text-foreground",
+                    (isRunStart ?? isRunEnd) && (isOwn ? "rounded-tr-[0.3rem]" : "rounded-tl-[0.3rem]"),
                     message.pending && "opacity-60",
                     message.failed && "border-destructive ring-1 ring-destructive/40",
                   )}
@@ -418,53 +564,40 @@ export function MessageBubble({
               <QuickReactionRow onPick={react} compact />
             </div>
             <ContextMenuSeparator />
-            <ContextMenuItem onSelect={() => onReply(message)} disabled={deleted}>
-              <CornerUpLeft className="mr-2 h-4 w-4" /> Reply
-            </ContextMenuItem>
-            <ContextMenuItem onSelect={() => onForward(message)} disabled={deleted}>
-              <CornerUpRight className="mr-2 h-4 w-4" /> Forward
-            </ContextMenuItem>
-            <ContextMenuItem
-              disabled={deleted || !message.body}
-              onSelect={() => {
-                void navigator.clipboard.writeText(message.body);
-                toast.success("Copied");
-              }}
-            >
-              <Copy className="mr-2 h-4 w-4" /> Copy text
-            </ContextMenuItem>
-            {canPin && (
-              <ContextMenuItem onSelect={() => onTogglePin(message.id)} disabled={deleted}>
-                {isPinned ? (
-                  <>
-                    <PinOff className="mr-2 h-4 w-4" /> Unpin
-                  </>
-                ) : (
-                  <>
-                    <Pin className="mr-2 h-4 w-4" /> Pin message
-                  </>
-                )}
-              </ContextMenuItem>
-            )}
-            <ContextMenuItem onSelect={() => setShowInfo((v) => !v)}>
-              <Info className="mr-2 h-4 w-4" /> {showInfo ? "Hide info" : "Message info"}
-            </ContextMenuItem>
-            {isOwn && !deleted && (
-              <>
-                <ContextMenuSeparator />
-                <ContextMenuItem onSelect={() => setEditing(true)}>
-                  <Pencil className="mr-2 h-4 w-4" /> Edit
-                </ContextMenuItem>
-                <ContextMenuItem
-                  className="text-destructive focus:text-destructive"
-                  onSelect={() => onDelete(message)}
-                >
-                  <Trash2 className="mr-2 h-4 w-4" /> Delete for everyone
-                </ContextMenuItem>
-              </>
-            )}
+            {menuItems(ContextMenuItem, ContextMenuSeparator)}
           </ContextMenuContent>
         </ContextMenu>
+
+        {/* A message that did not go out stays here, with the way to resend it. */}
+        {message.failed && (
+          <p
+            role="alert"
+            className="mt-1 flex items-center gap-2 px-1 text-xs text-destructive"
+          >
+            <AlertCircle className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+            Not sent
+            {onRetry && (
+              <Button
+                type="button"
+                variant="link"
+                size="sm"
+                onClick={() => onRetry(message)}
+                className="h-auto p-0 text-xs font-semibold"
+              >
+                Try again
+              </Button>
+            )}
+            <Button
+              type="button"
+              variant="link"
+              size="sm"
+              onClick={() => onDelete(message)}
+              className="h-auto p-0 text-xs text-muted-foreground"
+            >
+              Delete
+            </Button>
+          </p>
+        )}
 
         {/*
          * Reactions, only when there are some.
@@ -496,10 +629,10 @@ export function MessageBubble({
                   aria-label={`${g.count} reacted ${g.emoji}`}
                   whileTap={reduced ? undefined : { scale: 0.88 }}
                   className={cn(
-                    "inline-flex items-center gap-1 rounded-full border px-2 py-0.5 text-xs shadow-sm transition-colors",
+                    "inline-flex h-6 items-center gap-1 rounded-md border px-1.5 text-xs transition-colors",
                     g.mine
-                      ? "border-accent/60 bg-accent/12 font-semibold text-accent"
-                      : "border-border bg-card text-muted-foreground hover:border-accent/40",
+                      ? "border-primary/40 bg-primary/10 font-medium text-primary"
+                      : "border-border bg-background text-muted-foreground hover:bg-accent",
                   )}
                 >
                   <span aria-hidden>{g.emoji}</span>
@@ -529,14 +662,33 @@ export function MessageBubble({
                   <dd>{fullTimestamp(message.edited_at)}</dd>
                 </div>
               )}
-              {isOwn && readByCount !== undefined && memberCount !== undefined && (
-                <div className="flex gap-2">
-                  <dt className="font-semibold text-foreground">Read by</dt>
-                  <dd>
-                    {readByCount} of {Math.max(memberCount - 1, 0)}{" "}
-                    {memberCount - 1 === 1 ? "person" : "people"}
-                  </dd>
-                </div>
+              {isOwn && receipts && (
+                <>
+                  {receipts.read.length > 0 && (
+                    <div className="flex gap-2">
+                      <dt className="flex items-center gap-1 font-semibold text-foreground">
+                        <CheckCheck className="h-3 w-3 text-[hsl(var(--chat-tick))]" /> Read by
+                      </dt>
+                      <dd>{receipts.read.join(", ")}</dd>
+                    </div>
+                  )}
+                  {receipts.delivered.length > 0 && (
+                    <div className="flex gap-2">
+                      <dt className="flex items-center gap-1 font-semibold text-foreground">
+                        <CheckCheck className="h-3 w-3" /> Delivered to
+                      </dt>
+                      <dd>{receipts.delivered.join(", ")}</dd>
+                    </div>
+                  )}
+                  {receipts.pending.length > 0 && (
+                    <div className="flex gap-2">
+                      <dt className="flex items-center gap-1 font-semibold text-foreground">
+                        <Check className="h-3 w-3" /> Sent, not yet received by
+                      </dt>
+                      <dd>{receipts.pending.join(", ")}</dd>
+                    </div>
+                  )}
+                </>
               )}
             </motion.dl>
           )}
@@ -576,7 +728,7 @@ function QuickReactionRow({
           <button
             type="button"
             aria-label="More reactions"
-            className="ml-0.5 inline-flex h-7 w-7 items-center justify-center rounded-full border border-border text-muted-foreground transition-colors hover:bg-muted hover:text-foreground"
+            className="ml-0.5 inline-flex h-6 w-6 items-center justify-center rounded-md border border-border bg-background text-muted-foreground transition-colors hover:bg-accent hover:text-foreground"
           >
             <SmilePlus className="h-3.5 w-3.5" />
           </button>
@@ -590,43 +742,40 @@ function QuickReactionRow({
 }
 
 /**
- * Sent / read ticks.
+ * Sent, delivered and read ticks.
  *
- * Derived from the other members' `last_read_at`, which the conversation
- * already stores — so this is real read state, not a decoration. One tick means
- * the row is in the database; two filled ticks mean everyone else's read marker
- * has passed it. There is deliberately no separate "delivered" state: nothing
- * in the schema records device delivery, and inventing a tick for it would be
- * telling the user something we do not know.
+ * Derived from the other members' marks, which the conversation already
+ * stores, so this is real state, not decoration: a clock while it sends, one
+ * tick once the row is in the database, two grey ticks once everyone else's
+ * app has received it, two blue ticks once everyone else has read it.
  */
 function DeliveryTicks({ state }: { state: DeliveryState | undefined }) {
   if (!state) return null;
   if (state === "sending") {
-    return <Loader2 className="h-3 w-3 animate-spin" aria-label="Sending" />;
+    return <Clock className="h-3 w-3" aria-label="Sending" />;
   }
   if (state === "failed") {
     return <AlertCircle className="h-3 w-3 text-destructive" aria-label="Not sent" />;
   }
-  if (state === "read") {
-    return (
-      <Tooltip>
-        <TooltipTrigger asChild>
-          <span>
-            <CheckCheck className="h-3.5 w-3.5 text-info" aria-label="Read" />
-          </span>
-        </TooltipTrigger>
-        <TooltipContent side="top">Read</TooltipContent>
-      </Tooltip>
-    );
-  }
+  const label = state === "read" ? "Read" : state === "delivered" ? "Delivered" : "Sent";
+  const Icon = state === "sent" ? Check : CheckCheck;
   return (
     <Tooltip>
       <TooltipTrigger asChild>
-        <span>
-          <Check className="h-3.5 w-3.5" aria-label="Sent" />
-        </span>
+        <motion.span
+          key={state}
+          initial={{ scale: 0.6, opacity: 0 }}
+          animate={{ scale: 1, opacity: 1 }}
+          transition={transition.spring}
+          className="inline-flex"
+        >
+          <Icon
+            className={cn("h-3.5 w-3.5", state === "read" && "text-[hsl(var(--chat-tick))]")}
+            aria-label={label}
+          />
+        </motion.span>
       </TooltipTrigger>
-      <TooltipContent side="top">Sent</TooltipContent>
+      <TooltipContent side="top">{label}</TooltipContent>
     </Tooltip>
   );
 }
@@ -671,9 +820,10 @@ function MentionText({
   body: string;
   mentions: string[];
   people: PersonMap;
-  /** Own bubbles are solid accent, so an accent-coloured mention would vanish. */
+  /** Kept for callers; own messages are a light tint now, so one style serves both. */
   onOwnBubble: boolean;
 }) {
+  void onOwnBubble;
   const names = useMemo(() => {
     const set = new Set<string>();
     for (const id of mentions ?? []) {
@@ -685,31 +835,24 @@ function MentionText({
 
   if (names.size === 0) return <>{body}</>;
 
-  const parts = body.split(/(@[\w][\w .'-]{0,40})/g);
+  // Split on exactly the mentioned names, longest first, so the highlight
+  // covers "@Ravi Sharma" and stops there instead of running on into the
+  // sentence after it.
+  const escaped = [...names]
+    .sort((a, b) => b.length - a.length)
+    .map((n) => n.replace(/[.*+?^${}()|[\]\\]/g, "\\$&"));
+  const parts = body.split(new RegExp(`(@(?:${escaped.join("|")}))(?![\\w])`, "gi"));
   return (
     <>
-      {parts.map((part, i) => {
-        if (!part.startsWith("@")) return <span key={i}>{part}</span>;
-        const candidate = part.slice(1).trim().toLowerCase();
-        const hit = [...names].some(
-          (n) => candidate === n || candidate.startsWith(`${n} `),
-        );
-        return hit ? (
-          <span
-            key={i}
-            className={cn(
-              "rounded px-0.5 font-semibold",
-              onOwnBubble
-                ? "bg-accent-foreground/15 underline underline-offset-2"
-                : "bg-accent/10 text-accent",
-            )}
-          >
+      {parts.map((part, i) =>
+        i % 2 === 1 ? (
+          <span key={i} className="rounded px-0.5 font-medium bg-primary/10 text-primary">
             {part}
           </span>
         ) : (
           <span key={i}>{part}</span>
-        );
-      })}
+        ),
+      )}
     </>
   );
 }
@@ -731,6 +874,27 @@ function Attachment({
 }) {
   const { data: url, isLoading } = useAttachmentUrl(attachment.storage_path);
   const isImage = attachment.mime_type.startsWith("image/");
+  const isAudio = attachment.mime_type.startsWith("audio/");
+
+  if (isAudio) {
+    return (
+      <div className="flex min-w-[15rem] items-center gap-2 py-0.5">
+        {url ? (
+          <audio
+            controls
+            preload="metadata"
+            src={url}
+            aria-label={/^voice-/.test(attachment.file_name) ? "Voice message" : attachment.file_name}
+            className="h-9 w-full max-w-[18rem]"
+          />
+        ) : (
+          <span className="text-xs text-muted-foreground">
+            {isLoading ? "Loading voice message…" : "Voice message unavailable"}
+          </span>
+        )}
+      </div>
+    );
+  }
 
   if (isImage) {
     return (
@@ -762,16 +926,16 @@ function Attachment({
       target="_blank"
       rel="noopener noreferrer"
       className={cn(
-        "flex items-center gap-3 rounded-2xl border px-3 py-2.5 transition-colors",
+        "flex items-center gap-3 rounded-lg border px-3 py-2.5 transition-colors",
         onOwnBubble
-          ? "border-accent-foreground/25 bg-background/15 hover:bg-background/25"
+          ? "border-border/60 bg-background/50 hover:bg-background/80"
           : "border-border bg-muted/40 hover:bg-muted/70",
       )}
     >
       <span
         className={cn(
-          "inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-xl",
-          onOwnBubble ? "bg-background/20" : "bg-card",
+          "inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-md",
+          "bg-card",
         )}
       >
         <FileText className="h-4 w-4" />

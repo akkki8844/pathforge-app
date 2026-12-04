@@ -11,7 +11,8 @@ import { supabase } from "@/integrations/supabase/client";
 import { useAuth } from "@/contexts/AuthContext";
 import { useSettingsForm } from "../SettingsFormContext";
 import { Trash2, Plus } from "lucide-react";
-import { ADVISOR_MODELS, modelFromGateway } from "@/lib/advisorModels";
+import { ADVISOR_MODELS, VENDOR_NAMES, modelFromGateway } from "@/lib/advisorModels";
+import { ModelLogo } from "@/components/advisor/ModelLogo";
 import { RowsSkeleton } from "@/components/PageSkeletons";
 
 // Same ladder the Advisor composer shows, so the two pickers can never
@@ -23,7 +24,9 @@ const MODELS = ADVISOR_MODELS.map((m) => ({
   // The burn rate rides along with the label because this picker changes what
   // the advisor costs, and someone setting it here may never see the composer's
   // token meter before the choice takes effect.
-  label: `${m.label}, powered by ${m.modelName} (${m.weight}× tokens) — ${m.blurb}`,
+  label: `${m.modelName} by ${VENDOR_NAMES[m.vendor]} (${m.weight}× tokens)`,
+  vendor: m.vendor,
+  blurb: m.blurb,
 }));
 
 const RETENTION = [
@@ -183,9 +186,16 @@ export function AdvisorSettingsSection() {
             onValueChange={(v) => set("model", v)}
             disabled={loading}
           >
-            <SelectTrigger className="w-64"><SelectValue /></SelectTrigger>
+            <SelectTrigger className="w-72"><SelectValue /></SelectTrigger>
             <SelectContent>
-              {MODELS.map((m) => <SelectItem key={m.value} value={m.value}>{m.label}</SelectItem>)}
+              {MODELS.map((m) => (
+                <SelectItem key={m.value} value={m.value} title={m.blurb}>
+                  <span className="flex items-center gap-2">
+                    <ModelLogo vendor={m.vendor} />
+                    {m.label}
+                  </span>
+                </SelectItem>
+              ))}
             </SelectContent>
           </Select>
         </SettingsRow>

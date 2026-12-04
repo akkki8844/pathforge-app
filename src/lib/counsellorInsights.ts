@@ -31,7 +31,11 @@ export interface InsightInput {
 export type Priority = "high_priority" | "needs_attention" | "on_track";
 
 export interface CounsellorInsight {
-  /** 0-100 holistic profile score, weighted across academics + ECs + signals. */
+  /**
+   * 0-100, the student's journey score: the same number the roster, Today and
+   * Analytics show. The weighted blend below decides priority only; showing it
+   * as "profile score" made one student 14/100 on the roster and 18/100 here.
+   */
   profileScore: number;
   /** Counsellor-facing priority label (replaces vague "risk"). */
   priority: Priority;
@@ -99,7 +103,7 @@ export function computeInsight(input: InsightInput): CounsellorInsight {
 
   if (comps === 0) {
     missing.push("No competitions entered.");
-    suggestions.push("Shortlist 1–2 competitions aligned with the intended major.");
+    suggestions.push("Shortlist 1–2 competitions aligned with the intended major (see Opportunities for verified deadlines that match).");
   } else if (comps >= 2) {
     strengths.push(`${comps} competitions entered.`);
   }
@@ -120,7 +124,7 @@ export function computeInsight(input: InsightInput): CounsellorInsight {
     suggestions.push("Build a balanced target list (reach / match / safety) within 2 weeks.");
   }
 
-  // ---------- Profile score (weighted) ----------
+  // ---------- Priority score (weighted; never displayed) ----------
   // 60% journey overall + 10% per signal present (projects/roles/comps/targets) capped.
   const journeyPart = (s?.overall_score ?? 0) * 0.6;
   const signals =
@@ -129,13 +133,14 @@ export function computeInsight(input: InsightInput): CounsellorInsight {
     (comps > 0 ? 1 : 0) +
     ((ob?.target_universities?.length ?? 0) > 0 ? 1 : 0);
   const signalPart = (signals / 4) * 40;
-  const profileScore = Math.round(Math.max(0, Math.min(100, journeyPart + signalPart)));
+  const priorityScore = Math.round(Math.max(0, Math.min(100, journeyPart + signalPart)));
+  const profileScore = Math.round(Math.max(0, Math.min(100, s?.overall_score ?? 0)));
 
   // ---------- Priority ----------
   const negatives = weaknesses.length + missing.length;
   let priority: Priority = "on_track";
-  if (profileScore < 35 || negatives >= 5) priority = "high_priority";
-  else if (profileScore < 65 || negatives >= 3) priority = "needs_attention";
+  if (priorityScore < 35 || negatives >= 5) priority = "high_priority";
+  else if (priorityScore < 65 || negatives >= 3) priority = "needs_attention";
 
   const riskLevel: CounsellorInsight["riskLevel"] =
     priority === "high_priority" ? "high" : priority === "needs_attention" ? "medium" : "low";

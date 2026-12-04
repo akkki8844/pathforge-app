@@ -49,6 +49,12 @@ interface Options {
   onEndpoint: (text: string) => void;
   /** While true, the microphone stays closed — the interviewer is talking. */
   muted: boolean;
+  /**
+   * Silence, in ms, from the moment the floor opens before an answer that never
+   * started counts as no answer at all. Null waits indefinitely, which is what
+   * a granted "give me a minute" needs.
+   */
+  idleMs?: number | null;
 }
 
 type SpeechRecognitionLike = {
@@ -68,7 +74,7 @@ function getRecognitionCtor(): (new () => SpeechRecognitionLike) | null {
   return (w.SpeechRecognition ?? w.webkitSpeechRecognition ?? null) as (new () => SpeechRecognitionLike) | null;
 }
 
-export function useInterviewSpeech({ silenceMs, onEndpoint, muted }: Options): InterviewSpeech {
+export function useInterviewSpeech({ silenceMs, onEndpoint, muted, idleMs = null }: Options): InterviewSpeech {
   const [transcript, setTranscript] = useState("");
   const [interim, setInterim] = useState("");
   const [listening, setListening] = useState(false);
@@ -78,13 +84,20 @@ export function useInterviewSpeech({ silenceMs, onEndpoint, muted }: Options): I
   const wantListeningRef = useRef(false);
   const silenceTimerRef = useRef<number | null>(null);
   const transcriptRef = useRef("");
+  const interimRef = useRef("");
+  const mutedRef = useRef(muted);
+  mutedRef.current = muted;
+  /** Late-bound so `fireEndpoint` can recycle the recogniser it is defined before. */
+  const startRef = useRef<() => void>(() => {});
   const onEndpointRef = useRef(onEndpoint);
   const silenceMsRef = useRef(silenceMs);
+  const idleMsRef = useRef<number | null>(idleMs);
   /** Set while we deliberately tear the recogniser down, so `onend` doesn't restart it. */
   const stoppingRef = useRef(false);
 
   onEndpointRef.current = onEndpoint;
   silenceMsRef.current = silenceMs;
+  idleMsRef.current = idleMs;
 
   const supported = typeof window !== "undefined" && getRecognitionCtor() !== null;
 
@@ -97,16 +110,50 @@ export function useInterviewSpeech({ silenceMs, onEndpoint, muted }: Options): I
 
   const fireEndpoint = useCallback(() => {
     clearSilence();
-    const text = transcriptRef.current.trim();
+    // The in-flight guess counts. When someone stops talking, Chrome often has
+    // the last few words as an interim result that it only finalises a beat
+    // later; dropping it cut the end off every other answer.
+    const text = `${transcriptRef.current} ${interimRef.current}`.replace(/\s+/g, " ").trim();
     transcriptRef.current = "";
+    interimRef.current = "";
     setTranscript("");
     setInterim("");
+    // Recycle the recogniser so that late finalisation of those same words
+    // can't arrive afterwards and be mistaken for the start of the next answer.
+    const rec = recognitionRef.current;
+    if (rec) {
+      recognitionRef.current = null;
+      rec.onresult = null;
+      rec.onerror = null;
+      rec.onend = null;
+      try { rec.abort(); } catch { /* already dead */ }
+      setListening(false);
+      if (wantListeningRef.current && !mutedRef.current) {
+        window.setTimeout(() => {
+          if (wantListeningRef.current && !mutedRef.current && !recognitionRef.current) startRef.current();
+        }, 60);
+      }
+    }
     onEndpointRef.current(text);
   }, [clearSilence]);
 
   const armSilence = useCallback(() => {
     clearSilence();
     silenceTimerRef.current = window.setTimeout(fireEndpoint, silenceMsRef.current);
+  }, [clearSilence, fireEndpoint]);
+
+  /**
+   * The clock for an answer that never starts. Without it, a candidate who
+   * says nothing at all never produces an endpoint, and the interviewer sits
+   * in silence forever instead of doing what a person does after ten seconds
+   * of nothing — checking you are still there.
+   */
+  const armIdle = useCallback(() => {
+    clearSilence();
+    const ms = idleMsRef.current;
+    if (ms != null && !transcriptRef.current) {
+      silenceTimerRef.current = window.setTimeout(fireEndpoint, ms);
+    }
   }, [clearSilence, fireEndpoint]);
 
   const teardown = useCallback(() => {
@@ -151,7 +198,8 @@ export function useInterviewSpeech({ silenceMs, onEndpoint, muted }: Options): I
         transcriptRef.current = `${transcriptRef.current} ${finalChunk}`.replace(/\s+/g, " ").trim();
         setTranscript(transcriptRef.current);
       }
-      setInterim(interimChunk.trim());
+      interimRef.current = interimChunk.trim();
+      setInterim(interimRef.current);
       // Any sound at all — including an interim guess — means they're still
       // going, so the clock restarts. Only genuine silence ends the turn.
       armSilence();
@@ -192,11 +240,13 @@ export function useInterviewSpeech({ silenceMs, onEndpoint, muted }: Options): I
       recognitionRef.current = null;
     }
   }, [armSilence, teardown]);
+  startRef.current = start;
 
   const listen = useCallback(() => {
     wantListeningRef.current = true;
     if (!muted) start();
-  }, [muted, start]);
+    armIdle();
+  }, [armIdle, muted, start]);
 
   const hold = useCallback(() => {
     wantListeningRef.current = false;
@@ -206,6 +256,7 @@ export function useInterviewSpeech({ silenceMs, onEndpoint, muted }: Options): I
 
   const reset = useCallback(() => {
     transcriptRef.current = "";
+    interimRef.current = "";
     setTranscript("");
     setInterim("");
     hold();

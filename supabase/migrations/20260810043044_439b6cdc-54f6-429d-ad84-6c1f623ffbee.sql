@@ -1,0 +1,1 @@
+ALTER FUNCTION public.plan_rank(text) SET search_path = public, pg_temp;

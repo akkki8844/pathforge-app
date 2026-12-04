@@ -234,7 +234,7 @@ export default function TestPrepQuestionBank() {
                 ["Accuracy", accuracyLabel, "last answers"],
                 ["Bookmarked", profile.bookmarks.length.toLocaleString(), "saved for later"],
               ].map(([label, value, sub]) => (
-                <div key={label} className="flex flex-col-reverse rounded-2xl border border-border/70 bg-card px-4 py-3">
+                <div key={label} className="flex flex-col-reverse aq-card px-4 py-3">
                   <dt className="text-[11px] text-muted-foreground">
                     <span className={cn(EYEBROW, "block")}>{label}</span>
                   </dt>
@@ -330,7 +330,7 @@ export default function TestPrepQuestionBank() {
                         aria-checked={checked}
                         onClick={() => toggleDomain(d.id)}
                         className={cn(
-                          "inline-flex h-8 items-center gap-1.5 rounded-full border px-3 text-xs font-medium transition-colors",
+                          "aq-btn aq-gloss aq-white inline-flex h-8 items-center gap-1.5 rounded-full px-3 text-xs font-medium",
                           FOCUS,
                           checked
                             ? "border-[hsl(var(--bb-blue))] bg-[hsl(var(--bb-blue))] text-[hsl(var(--bb-blue-foreground))]"
@@ -423,7 +423,7 @@ export default function TestPrepQuestionBank() {
                     onClick={() => set("bookmarkedOnly", !filters.bookmarkedOnly)}
                     aria-pressed={filters.bookmarkedOnly}
                     className={cn(
-                      "inline-flex h-8 items-center justify-center gap-1.5 rounded-full border px-3 text-xs transition-colors",
+                      "aq-btn aq-gloss aq-white inline-flex h-8 items-center justify-center gap-1.5 rounded-full px-3 text-xs",
                       FOCUS,
                       filters.bookmarkedOnly
                         ? FILTER_TRIGGER_ACTIVE

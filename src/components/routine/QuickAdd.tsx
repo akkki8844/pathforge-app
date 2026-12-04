@@ -148,7 +148,7 @@ export function QuickAddDialog({
             description: null,
             frequency: draft.repeat === "weekly" ? "weekly" : "daily",
             target_days: [],
-            target_per_week: draft.repeat === "weekly" ? 3 : 7,
+            target_per_week: draft.repeat === "weekly" ? 1 : draft.repeat === "weekdays" ? 5 : 7,
             target_quantity: draft.durationMinutes,
             unit: draft.durationMinutes ? "minutes" : null,
             preferred_time: draft.timeStated && draft.at ? toTimeString(draft.at) : null,
@@ -172,7 +172,7 @@ export function QuickAddDialog({
           await createEvent({
             title: draft.title,
             description: null,
-            category: /\bexam|test\b/i.test(text) ? "exam" : "personal",
+            category: /\b(?:exams?|tests?)\b/i.test(text) ? "exam" : "personal",
             starts_at: (draft.at ?? new Date()).toISOString(),
             ends_at: draft.durationMinutes && draft.at
               ? new Date(draft.at.getTime() + draft.durationMinutes * 60_000).toISOString()
@@ -236,7 +236,7 @@ export function QuickAddDialog({
                   key={ex}
                   type="button"
                   onClick={() => setText(ex)}
-                  className="block w-full rounded-lg border border-border/70 px-3 py-2 text-left text-xs text-muted-foreground transition-colors hover:border-accent/50 hover:text-foreground"
+                  className="aq-row block w-full rounded-xl border border-border/70 px-3 py-2 text-left text-xs text-muted-foreground transition-colors hover:border-accent/50 hover:text-foreground"
                 >
                   {ex}
                 </button>
@@ -264,7 +264,7 @@ export function QuickAddDialog({
                         onClick={() => setOverride(k)}
                         aria-pressed={active}
                         className={cn(
-                          "inline-flex items-center gap-1 rounded-full border px-2.5 py-1 text-[11px] transition-colors",
+                          "aq-btn aq-gloss aq-white inline-flex items-center gap-1 rounded-full px-2.5 py-1 text-[11px]",
                           active
                             ? "border-accent bg-accent/10 font-semibold text-accent"
                             : "border-border text-muted-foreground hover:text-foreground",
@@ -377,7 +377,7 @@ export function QuickAddButton({ initialKind }: { initialKind?: QuickAddKind }) 
         type="button"
         onClick={() => setOpen(true)}
         title="Quick add (press Q)"
-        className="inline-flex min-h-[36px] items-center gap-1.5 rounded-full border border-accent/40 bg-accent/10 px-3 py-1.5 text-xs font-semibold text-accent transition-colors hover:bg-accent/20"
+        className="aq-btn aq-gloss aq-raise inline-flex min-h-[36px] items-center gap-1.5 rounded-full border border-accent/40 bg-accent/10 px-3 py-1.5 text-xs font-semibold text-accent hover:bg-accent/20"
       >
         <Plus className="h-3.5 w-3.5" />
         Quick add

@@ -284,7 +284,7 @@ export default function InterviewReportPage() {
         >
           <div
             className="h-1.5 w-full"
-            style={{ background: `linear-gradient(90deg, ${school.color}, ${school.colorSecondary ?? school.color})` }}
+            style={{ background: school.color }}
           />
           <div className="flex flex-col gap-5 p-5 sm:flex-row sm:items-center sm:gap-7 sm:p-6">
             <ScoreRing score={report?.overall_score ?? null} />

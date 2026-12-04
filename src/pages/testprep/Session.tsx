@@ -338,7 +338,7 @@ function SessionRunner() {
 
         <div className="mx-auto grid max-w-6xl gap-6 px-4 py-6 sm:px-6 sm:py-8 lg:grid-cols-[minmax(0,1fr)_280px]">
           <div className="min-w-0">
-            <div className="rounded-2xl border border-border/70 bg-card p-5 shadow-[0_1px_2px_rgba(15,23,42,0.04)] sm:p-7">
+            <div className="aq-card p-5 sm:p-7">
               <AnimatePresence mode="wait" initial={false}>
                 <motion.div
                   key={question.id}
@@ -363,25 +363,25 @@ function SessionRunner() {
             </div>
 
             <div className="mt-4 flex items-center justify-between gap-3">
-              <Button variant="outline" onClick={() => go(index - 1)} disabled={index === 0} className="rounded-xl">
+              <Button variant="outline" onClick={() => go(index - 1)} disabled={index === 0}>
                 {"←"} Previous
               </Button>
               <div className="flex items-center gap-2">
                 {answeredCount > 0 && index === questions.length - 1 && !isChecked && (
-                  <Button variant="outline" onClick={finish} className="rounded-xl">
+                  <Button variant="outline" onClick={finish}>
                     Finish now
                   </Button>
                 )}
                 {!isChecked ? (
-                  <Button onClick={check} disabled={!hasAnswer} className="min-w-[140px] rounded-xl font-bold">
+                  <Button onClick={check} disabled={!hasAnswer} className="min-w-[140px] font-bold">
                     Check answer
                   </Button>
                 ) : index < questions.length - 1 ? (
-                  <Button onClick={() => go(index + 1)} className="min-w-[140px] rounded-xl font-bold">
+                  <Button onClick={() => go(index + 1)} className="min-w-[140px] font-bold">
                     Next question {"→"}
                   </Button>
                 ) : (
-                  <Button onClick={finish} className="min-w-[140px] rounded-xl bg-[hsl(var(--bb-rule))] font-bold text-black hover:bg-[hsl(var(--bb-rule)/0.9)]">
+                  <Button onClick={finish} className="min-w-[140px] bg-[hsl(var(--bb-rule))] font-bold text-black hover:bg-[hsl(var(--bb-rule)/0.9)]">
                     See results
                   </Button>
                 )}
@@ -391,7 +391,7 @@ function SessionRunner() {
 
           {/* Side panel: how the set is going, and every question in it. */}
           <aside className="space-y-4 lg:sticky lg:top-32 lg:self-start">
-            <div className="rounded-2xl border border-border/70 bg-card p-4">
+            <div className="aq-card p-4">
               <div className="flex items-center gap-4">
                 <Ring value={answeredCount ? correctSoFar / answeredCount : null} size={64} stroke={7}>
                   <span className="font-display text-sm font-bold tabular-nums">
@@ -410,7 +410,7 @@ function SessionRunner() {
                 </div>
               </div>
             </div>
-            <div className="rounded-2xl border border-border/70 bg-card p-4">
+            <div className="aq-card p-4">
               <p className="mb-3 text-[11px] font-semibold uppercase tracking-[0.14em] text-muted-foreground">Questions</p>
               <div className="grid grid-cols-6 gap-1.5 sm:grid-cols-10 lg:grid-cols-5">
                 {questions.map((q, i) => {
@@ -424,7 +424,7 @@ function SessionRunner() {
                       aria-label={`Question ${i + 1}${done ? (ok ? ", correct" : ", incorrect") : ""}${flags[q.id] ? ", marked for review" : ""}`}
                       aria-current={i === index ? "true" : undefined}
                       className={cn(
-                        "relative flex h-9 items-center justify-center rounded-lg border text-[12px] font-semibold tabular-nums transition-all hover:-translate-y-0.5",
+                        "aq-btn aq-gloss aq-white relative flex h-9 items-center justify-center rounded-full text-[12px] font-semibold tabular-nums",
                         FOCUS,
                         i === index && "ring-2 ring-[hsl(var(--bb-blue))] ring-offset-1 ring-offset-card",
                         done
@@ -569,7 +569,7 @@ function SessionSummary({
         </Reveal>
 
         {missed.length > 0 && (
-          <Reveal delay={0.08} className="mt-6 rounded-2xl border border-border/70 bg-card p-5">
+          <Reveal delay={0.08} className="mt-6 aq-card p-5">
             <p className="text-[11px] font-semibold uppercase tracking-[0.14em] text-muted-foreground">Top areas to improve</p>
             <Stagger as="ul" className="mt-3 space-y-1" count={Math.min(4, missed.length)} step={0.03}>
               {missed.slice(0, 4).map((s) => (
@@ -590,20 +590,20 @@ function SessionSummary({
         )}
 
         <Reveal delay={0.14} className="mt-6 flex flex-wrap items-center gap-2">
-          <Button asChild className="rounded-xl font-bold">
+          <Button asChild className="font-bold">
             <Link to={resultsHref(testId, attempt.id)}>Review every answer</Link>
           </Button>
           {missed.length > 0 && (
-            <Button asChild variant="outline" className="rounded-xl">
+            <Button asChild variant="outline">
               <Link to={sessionHref(testId, { kind: "topic", skill: missed[0].skillId, count: 10 })}>
                 Drill {skillName(missed[0].skillId)}
               </Link>
             </Button>
           )}
-          <Button asChild variant="outline" className="rounded-xl">
+          <Button asChild variant="outline">
             <Link to={again}>Another set</Link>
           </Button>
-          <Button asChild variant="ghost" className="rounded-xl">
+          <Button asChild variant="ghost">
             <Link to={sectionHref(testId, "")}>Back to Overview</Link>
           </Button>
         </Reveal>

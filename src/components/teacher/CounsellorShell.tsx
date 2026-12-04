@@ -1,6 +1,7 @@
 import { ReactNode } from "react";
 import { CounsellorNavbar } from "@/components/teacher/CounsellorNavbar";
 import { CounsellorCommandPalette } from "@/components/teacher/CounsellorCommandPalette";
+import { CopilotDock } from "@/components/teacher/copilot/CopilotDock";
 
 /**
  * The counsellor workspace shell.
@@ -19,12 +20,13 @@ import { CounsellorCommandPalette } from "@/components/teacher/CounsellorCommand
  */
 export function CounsellorShell({ children }: { children: ReactNode }) {
   return (
-    <div className="relative flex min-h-[100svh] flex-col bg-background">
+    <div className="aq-desk relative flex min-h-[100svh] flex-col">
       <CounsellorNavbar />
       {/* Mounted here rather than per page, so Cmd+K reaches the roster from
           every counsellor surface — including any added later. */}
       <CounsellorCommandPalette />
       <main className="min-w-0 flex-1">{children}</main>
+      <CopilotDock />
     </div>
   );
 }

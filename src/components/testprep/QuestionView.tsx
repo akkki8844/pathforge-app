@@ -1,4 +1,5 @@
-import { motion, useReducedMotion } from "framer-motion";
+import { motion } from "framer-motion";
+import { useReducedMotion } from "@/hooks/useReducedMotion";
 import { Bookmark, Check, Eraser, Flag, Minus, X } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { Input } from "@/components/ui/input";
@@ -170,7 +171,7 @@ export function QuestionView({
                   whileTap={disabled || reduced ? undefined : { scale: 0.995 }}
                   transition={{ duration: DURATION.fast, ease: EASE_OUT_EXPO }}
                   className={cn(
-                    "flex w-full items-start gap-3 rounded-lg border px-3.5 py-3 text-left text-sm transition-colors",
+                    "aq-row flex w-full items-start gap-3 rounded-xl border px-3.5 py-3 text-left text-sm transition-colors",
                     "disabled:cursor-default",
                     FOCUS,
                     right
@@ -382,7 +383,7 @@ function EliminableChoice({
           aria-pressed={eliminated}
           aria-label={eliminated ? `Restore choice ${choice.id}` : `Cross out choice ${choice.id}`}
           className={cn(
-            "inline-flex h-6 w-6 shrink-0 items-center justify-center rounded-full border text-[11px] font-semibold transition-colors",
+            "aq-btn aq-gloss aq-white inline-flex h-6 w-6 shrink-0 items-center justify-center rounded-full text-[11px] font-semibold",
             FOCUS,
             eliminated
               ? "border-[hsl(var(--bb-blue))] bg-[hsl(var(--bb-blue-soft))] text-[hsl(var(--bb-blue))] line-through decoration-2"
@@ -467,7 +468,7 @@ export function ExamQuestionCard({
             aria-label="Toggle answer eliminator"
             title="Cross out choices you've ruled out"
             className={cn(
-              "inline-flex h-7 w-7 shrink-0 items-center justify-center rounded-md border text-muted-foreground transition-colors",
+              "aq-btn aq-gloss aq-white inline-flex h-7 w-7 shrink-0 items-center justify-center rounded-full text-muted-foreground",
               FOCUS,
               eliminatorOn
                 ? "border-[hsl(var(--bb-blue))] bg-[hsl(var(--bb-blue-soft))] text-[hsl(var(--bb-blue))]"

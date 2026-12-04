@@ -77,7 +77,7 @@ export function ItemChip({
       onClick={onClick}
       title={`${KIND_LABEL[item.kind]}: ${item.title}`}
       className={cn(
-        "flex w-full items-center gap-1 overflow-hidden rounded-md border px-1.5 py-0.5 text-left text-[11px] leading-tight transition-colors",
+        "aq-row flex w-full items-center gap-1 overflow-hidden rounded-xl border px-1.5 py-0.5 text-left text-[11px] leading-tight transition-colors",
         s.chip,
         item.done && "opacity-55",
         item.overdue && "ring-1 ring-destructive/60",

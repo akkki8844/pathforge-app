@@ -163,7 +163,7 @@ export default function SupportChatbot() {
             onClick={() => setIsOpen(true)}
             onHoverStart={() => setLauncherHovered(true)}
             onHoverEnd={() => setLauncherHovered(false)}
-            className="pf-corner-fab fixed right-5 z-50 h-11 w-11 rounded-full bg-white shadow-lg ring-1 ring-black/10 flex items-center justify-center hover:shadow-xl transition-shadow"
+            className="pf-corner-fab aq-btn aq-gloss aq-white fixed right-5 z-50 flex h-11 w-11 items-center justify-center"
             aria-label="Open support chat"
             title="Support"
           >
@@ -184,7 +184,7 @@ export default function SupportChatbot() {
                markdown table or a numbered "how do I" answer wrapped every other
                word. 480 by default, 560 once there is room, still clamped to the
                viewport so it never overflows a phone. */
-            className="fixed bottom-4 right-4 sm:bottom-6 sm:right-6 z-50 flex w-[calc(100vw-2rem)] max-w-[calc(100vw-2rem)] flex-col overflow-hidden rounded-2xl border border-border bg-card shadow-2xl h-[70svh] max-h-[calc(100dvh-6rem)] sm:h-[600px] sm:w-[480px] lg:w-[560px]"
+            className="fixed bottom-4 right-4 sm:bottom-6 sm:right-6 z-50 flex w-[calc(100vw-2rem)] max-w-[calc(100vw-2rem)] flex-col overflow-hidden rounded-[1.375rem] aq-sheet h-[70svh] max-h-[calc(100dvh-6rem)] sm:h-[600px] sm:w-[480px] lg:w-[560px]"
           >
             {/* Header */}
             <div className="flex items-center justify-between px-4 py-3 bg-accent/10 border-b border-border">

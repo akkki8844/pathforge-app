@@ -100,7 +100,7 @@ export function LanguageSection() {
                 key={l.value}
                 onClick={() => select(l.value)}
                 className={cn(
-                  "flex items-center gap-3 rounded-xl border p-3 text-left transition-all",
+                  "aq-row flex items-center gap-3 rounded-xl border p-3 text-left transition-all",
                   active
                     ? "border-primary bg-primary/5 shadow-sm"
                     : "border-border hover:border-foreground/20 hover:bg-muted/40"

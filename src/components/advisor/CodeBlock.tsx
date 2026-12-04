@@ -56,7 +56,7 @@ export const CodeBlock = memo(function CodeBlock({
   return (
     <div className="not-prose my-3 overflow-hidden rounded-xl border border-white/10 bg-[#0d1526] shadow-sm">
       <div className="flex items-center justify-between gap-2 border-b border-white/10 bg-white/[0.04] px-3 py-1.5">
-        <span className="font-display text-[11px] uppercase tracking-[0.14em] text-slate-400">
+        <span className="font-mono text-[12px] text-slate-400">
           {languageLabel(lang)}
         </span>
         <div className="flex items-center gap-1">

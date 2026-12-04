@@ -26,7 +26,7 @@ const DEFAULTS: AdvisorSettings = {
   occupation: "",
   traits: "",
   extra_notes: "",
-  // Gateway id for PFA 5.5 (see src/lib/advisorModels.ts). A GA id on purpose:
+  // Gateway id for Gemini 2.5 Flash, the free tier (see src/lib/advisorModels.ts). A GA id on purpose:
   // the previous default was a `-preview` model, and preview ids get retired
   // upstream, which left every account on a dead model until they touched the
   // picker. Legacy stored values are mapped back onto a live tier by

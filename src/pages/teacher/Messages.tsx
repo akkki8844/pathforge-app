@@ -14,6 +14,7 @@ import {
   useConversationActions,
   useConversations,
 } from "@/hooks/comms/useConversations";
+import { studentName } from "@/lib/teacher/format";
 
 /**
  * A counsellor's direct messages with their students.
@@ -124,7 +125,7 @@ export default function TeacherMessages() {
                 filteredStudents.map((s) => {
                   const dm = dmByStudent.get(s.user_id);
                   const isOpen = !!dm && dm.id === openConversationId;
-                  const label = s.full_name || s.email || "Student";
+                  const label = studentName(s);
                   return (
                     <button
                       key={s.user_id}

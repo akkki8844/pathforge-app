@@ -1,0 +1,84 @@
+/* Copilot visuals.
+ *
+ * .cp-orb is adapted from the Siri Orb on 21st.dev (smoothui, MIT): stacked
+ * conic gradients turned by an animated custom property, blurred into a mesh,
+ * recoloured to the Aqua blues. It spins faster while the copilot is working.
+ *
+ * .cp-shimmer is adapted from Text Shimmer on 21st.dev (motion-primitives,
+ * MIT), as a CSS animation instead of a motion component.
+ */
+
+@property --cp-angle {
+  syntax: "<angle>";
+  inherits: false;
+  initial-value: 0deg;
+}
+
+.cp-orb {
+  --c1: #1f6fe8;
+  --c2: #8ec1ff;
+  --c3: #4fa3ff;
+  --c4: #22c3ee;
+  position: relative;
+  display: grid;
+  flex-shrink: 0;
+  overflow: hidden;
+  border-radius: 9999px;
+  background: #eaf2ff;
+  isolation: isolate;
+  box-shadow: inset 0 1px 1px rgb(255 255 255 / 0.7), 0 0 0 0.5px rgb(15 23 42 / 0.14);
+}
+.cp-orb::before,
+.cp-orb::after {
+  content: "";
+  grid-area: 1 / 1;
+  border-radius: 9999px;
+}
+.cp-orb::before {
+  background:
+    conic-gradient(from calc(var(--cp-angle) * 2) at 25% 70%, var(--c3), transparent 20% 80%, var(--c3)),
+    conic-gradient(from calc(var(--cp-angle) * 2) at 45% 75%, var(--c2), transparent 30% 60%, var(--c2)),
+    conic-gradient(from calc(var(--cp-angle) * -3) at 80% 20%, var(--c1), transparent 40% 60%, var(--c1)),
+    conic-gradient(from calc(var(--cp-angle) * 1.5) at 60% 35%, var(--c4), transparent 25% 75%, var(--c4)),
+    conic-gradient(from calc(var(--cp-angle) * -2) at 15% 10%, var(--c2), transparent 10% 90%, var(--c2));
+  filter: blur(var(--cp-blur, 2px)) contrast(1.5) saturate(1.3);
+  animation: cp-spin 18s linear infinite;
+}
+.cp-orb::after {
+  background: radial-gradient(circle at 30% 24%, rgb(255 255 255 / 0.55), transparent 42%);
+}
+.cp-orb[data-busy="true"]::before {
+  animation-duration: 2.8s;
+}
+@keyframes cp-spin {
+  to { --cp-angle: 360deg; }
+}
+
+.cp-shimmer {
+  color: transparent;
+  background-image:
+    linear-gradient(90deg, transparent calc(50% - 2.5em), hsl(var(--foreground)) 50%, transparent calc(50% + 2.5em)),
+    linear-gradient(hsl(var(--muted-foreground)), hsl(var(--muted-foreground)));
+  background-size: 250% 100%, auto;
+  background-repeat: no-repeat, padding-box;
+  -webkit-background-clip: text;
+  background-clip: text;
+  animation: cp-shimmer 2.2s linear infinite;
+}
+@keyframes cp-shimmer {
+  from { background-position: 100% center, 0 0; }
+  to { background-position: 0% center, 0 0; }
+}
+
+html[data-copilot] .pf-corner-fab {
+  display: none;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .cp-orb::before { animation: none; }
+  .cp-shimmer {
+    animation: none;
+    background: none;
+    color: hsl(var(--muted-foreground));
+  }
+}

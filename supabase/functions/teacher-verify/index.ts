@@ -4,7 +4,7 @@ import { createClient } from "https://esm.sh/@supabase/supabase-js@2.45.0";
 const corsHeaders = {
   "Access-Control-Allow-Origin": "*",
   "Access-Control-Allow-Headers":
-    "authorization, x-client-info, apikey, content-type",
+    "authorization, x-client-info, apikey, content-type, x-supabase-client-platform, x-supabase-client-platform-version, x-supabase-client-runtime, x-supabase-client-runtime-version",
 };
 
 Deno.serve(async (req) => {
@@ -86,7 +86,33 @@ Deno.serve(async (req) => {
     const userEmail = (userData.user.email || "").toLowerCase();
     const userDomain = userEmail.split("@")[1] || "";
     const schoolDomain = (school?.domain || "").toLowerCase();
-    const autoVerified = !!schoolDomain && userDomain === schoolDomain;
+    // Only a confirmed address proves the user controls that school domain.
+    const emailConfirmed = !!userData.user.email_confirmed_at;
+    const autoVerified = emailConfirmed && !!schoolDomain && userDomain === schoolDomain;
+
+    // Never downgrade an existing verification for the SAME school.
+    // Counsellors provisioned by an admin land here already verified;
+    // onboarding with a school whose domain does not match their email must
+    // not strip that away.
+    const { data: existingProfile } = await admin
+      .from("teacher_profiles")
+      .select("verified, verified_at, school_id")
+      .eq("user_id", userData.user.id)
+      .maybeSingle();
+
+    const alreadyVerified = !!existingProfile?.verified;
+    // A verified counsellor moving to a different school must prove the new
+    // school the same way a new counsellor does — a confirmed email on the
+    // school's domain. Otherwise the move drops them back to unverified, so
+    // a verified account can never hop into another school's student records.
+    const schoolChanged =
+      alreadyVerified && !!existingProfile?.school_id && existingProfile.school_id !== schoolId;
+    const verified = schoolChanged ? autoVerified : alreadyVerified || autoVerified;
+    const verifiedAt = verified
+      ? schoolChanged
+        ? new Date().toISOString()
+        : (existingProfile?.verified_at ?? new Date().toISOString())
+      : null;
 
     // Upsert teacher profile
     const { error: upsertErr } = await admin
@@ -97,8 +123,8 @@ Deno.serve(async (req) => {
           school_id: schoolId,
           title,
           subject,
-          verified: autoVerified,
-          verified_at: autoVerified ? new Date().toISOString() : null,
+          verified,
+          verified_at: verifiedAt,
         },
         { onConflict: "user_id" } as never,
       );
@@ -112,7 +138,7 @@ Deno.serve(async (req) => {
     }
 
     return new Response(
-      JSON.stringify({ ok: true, verified: autoVerified }),
+      JSON.stringify({ ok: true, verified }),
       { headers: { ...corsHeaders, "Content-Type": "application/json" } },
     );
   } catch (e) {

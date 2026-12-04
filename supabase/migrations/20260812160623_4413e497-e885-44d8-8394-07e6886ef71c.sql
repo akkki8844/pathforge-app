@@ -1,0 +1,1 @@
+insert into public.onboarding_data (user_id, grade, intended_major, country, high_school_name, curriculum, gpa, application_year, extracurricular_level, career_direction, onboarding_completed) values ('5ebffa72-7919-4222-9ae4-fa76bb933d57','11th Grade','Computer Science','India','Test High School','CBSE','3.8','2027','moderate','tech', true) on conflict (user_id) do nothing;

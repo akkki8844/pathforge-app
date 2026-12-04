@@ -1,5 +1,6 @@
 import { serve } from "https://deno.land/std@0.168.0/http/server.ts";
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2.39.3";
+import { fetchAIGateway } from "../_shared/aiGateway.ts";
 
 const corsHeaders = {
   "Access-Control-Allow-Origin": "*",
@@ -146,7 +147,8 @@ serve(async (req) => {
     } else {
       systemPrompt = getApplicationRefinementPrompt(section);
     }
-    if (typeof language === "string" && language && language !== "en") {
+    // Only a bare language tag (e.g. "hi", "pt-BR") may reach the system prompt.
+    if (typeof language === "string" && /^[a-z]{2,3}(-[A-Za-z0-9]{2,8})?$/.test(language) && language !== "en") {
       systemPrompt += `\n\nOUTPUT LANGUAGE: Write the refined text in language code "${language}" (proper grammar and native script). Preserve proper nouns. Do not add an English version.`;
     }
 
@@ -155,40 +157,62 @@ serve(async (req) => {
 
     // Higher-quality model for high-stakes essays + Common App entries, and
     // for agent edits — precision matters more there than speed.
-    const accuracyModel = isEssay || isAgentEdit || (!isLinkedIn)
-      ? "google/gemini-3.1-pro-preview"
-      : "google/gemini-3-flash-preview";
+    //
+    // Each tier is a chain, not a single id. This function used to lead with
+    // preview-tagged models; those get rotated and retired upstream without
+    // notice, and a dead model id is indistinguishable from any other gateway
+    // error, so the builders just stopped refining with a generic toast. The
+    // GA models go first because they are the ones the rest of this codebase
+    // (analyze-essay, generate-resume, linkedin-grow) has stayed working on;
+    // preview ids stay as a trailing option rather than a single point of
+    // failure.
+    const modelChain = isEssay || isAgentEdit || !isLinkedIn
+      ? ["google/gemini-2.5-pro", "google/gemini-2.5-flash"]
+      : ["google/gemini-2.5-flash", "google/gemini-2.5-flash-lite"];
 
     const userContent = isAgentEdit
       ? `CURRENT TEXT:\n\n${input.trim()}\n\nUSER INSTRUCTION:\n\n${instruction}\n\nApply the instruction to the text above. Output only the revised text.`
       : `REFINE THIS TEXT (do not add any new information):\n\n${input.trim()}`;
 
-    const response = await fetch("https://ai.gateway.lovable.dev/v1/chat/completions", {
-      method: "POST",
-      headers: {
-        Authorization: `Bearer ${LOVABLE_API_KEY}`,
-        "Content-Type": "application/json",
-      },
-      body: JSON.stringify({
-        model: accuracyModel,
-        messages: [
-          {
-            role: "system",
-            content: systemPrompt
-          },
-          {
-            role: "user",
-            content: userContent
-          }
-        ],
-        max_tokens: 8000, // High limit for full essays
-        temperature: isAgentEdit ? 0.1 : isEssay ? 0.15 : 0.2, // Lowest for agent edits — precision over flair
-      }),
-    });
+    const callGateway = (model: string) =>
+      fetchAIGateway({
+        method: "POST",
+        headers: {
+          Authorization: `Bearer ${LOVABLE_API_KEY}`,
+          "Content-Type": "application/json",
+        },
+        body: JSON.stringify({
+          model,
+          messages: [
+            { role: "system", content: systemPrompt },
+            { role: "user", content: userContent },
+          ],
+          max_tokens: 8000, // High limit for full essays
+          temperature: isAgentEdit ? 0.1 : isEssay ? 0.15 : 0.2, // Lowest for agent edits — precision over flair
+        }),
+      });
 
-    if (!response.ok) {
-      await refundCredit();
+    let refinedText = "";
+    let lastStatus = 0;
+    let lastError = "";
+
+    for (const model of modelChain) {
+      let response: Response;
+      try {
+        response = await callGateway(model);
+      } catch (err) {
+        // Network-level failure — worth retrying on the next model.
+        lastStatus = 0;
+        lastError = String(err);
+        console.error(`Gateway fetch failed for ${model}:`, lastError);
+        continue;
+      }
+
+      // 429 and 402 are account-level conditions: every model in the chain
+      // will answer the same way, so surface them immediately instead of
+      // burning the fallbacks against the same wall.
       if (response.status === 429) {
+        await refundCredit();
         console.error("Rate limit hit");
         return new Response(
           JSON.stringify({ error: "Rate limit exceeded. Please try again in a moment." }),
@@ -196,22 +220,46 @@ serve(async (req) => {
         );
       }
       if (response.status === 402) {
+        await refundCredit();
         console.error("Payment required");
         return new Response(
           JSON.stringify({ error: "API credits exhausted. Please add credits to continue." }),
           { status: 402, headers: { ...corsHeaders, "Content-Type": "application/json" } }
         );
       }
-      const errorText = await response.text();
-      console.error("AI gateway error:", response.status, errorText);
-      throw new Error(`AI gateway error: ${response.status}`);
+
+      if (!response.ok) {
+        lastStatus = response.status;
+        lastError = await response.text();
+        console.error(`AI gateway error for ${model}:`, lastStatus, lastError);
+        continue;
+      }
+
+      const data = await response.json();
+      const content = data.choices?.[0]?.message?.content?.trim() || "";
+      if (!content) {
+        // An empty completion usually means the model refused or the response
+        // was truncated before any text landed — try the next one.
+        lastStatus = 200;
+        lastError = "empty completion";
+        console.error(`Empty completion from ${model}`);
+        continue;
+      }
+
+      if (model !== modelChain[0]) {
+        console.log(`Served by fallback model ${model} (primary failed: ${lastStatus} ${lastError})`);
+      }
+      refinedText = content;
+      break;
     }
 
-    const data = await response.json();
-    let refinedText = data.choices?.[0]?.message?.content?.trim() || "";
-
     if (!refinedText) {
-      throw new Error("No response from AI");
+      await refundCredit();
+      console.error("All models failed:", lastStatus, lastError);
+      return new Response(
+        JSON.stringify({ error: "The writing model is unavailable right now. Please try again in a moment." }),
+        { status: 503, headers: { ...corsHeaders, "Content-Type": "application/json" } }
+      );
     }
 
     // Extensive post-processing to remove AI preambles and formatting

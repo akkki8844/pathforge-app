@@ -12,11 +12,11 @@ import { useCallback, useSyncExternalStore } from "react";
  * a fallback for the moments the room is not up yet.
  *
  * The state lives on <html data-zen> as well as in React, so CSS can hide
- * anything without every component subscribing, and it is remembered per
- * browser because it is a way of working, not a per-page setting.
+ * anything without every component subscribing. It is never remembered:
+ * every page load starts in the normal site, and Zen begins only when the
+ * student presses the Zen button in the nav bar (or Ctrl/Cmd + .).
  */
 
-const KEY = "pf-zen";
 const TIME_KEY = "pf-zen-time";
 
 export type ZenTime = "day" | "night";
@@ -49,29 +49,16 @@ export function setZenTime(t: ZenTime) {
 export const ZEN_GROUND: Record<ZenTime, string> = { day: "#f3f1ec", night: "#070a14" };
 const EVENT = "pf-zen-change";
 
-function read(): boolean {
-  try {
-    return localStorage.getItem(KEY) === "1";
-  } catch {
-    return false;
-  }
-}
-
 function apply(on: boolean) {
   if (typeof document === "undefined") return;
   if (on) document.documentElement.setAttribute("data-zen", "");
   else document.documentElement.removeAttribute("data-zen");
 }
 
-// Match the attribute to the stored value before first paint of any consumer.
-if (typeof window !== "undefined") apply(read());
+// Zen never survives a page load: start every load in the normal site.
+if (typeof window !== "undefined") apply(false);
 
 export function setZen(on: boolean) {
-  try {
-    localStorage.setItem(KEY, on ? "1" : "0");
-  } catch {
-    /* private mode: still applies for this page view */
-  }
   apply(on);
   window.dispatchEvent(new Event(EVENT));
 }
@@ -81,18 +68,8 @@ export function toggleZen() {
 }
 
 function subscribe(cb: () => void) {
-  // Another tab flipped it: bring this tab's attribute into line first.
-  const onStorage = (e: StorageEvent) => {
-    if (e.key !== KEY) return;
-    apply(read());
-    cb();
-  };
   window.addEventListener(EVENT, cb);
-  window.addEventListener("storage", onStorage);
-  return () => {
-    window.removeEventListener(EVENT, cb);
-    window.removeEventListener("storage", onStorage);
-  };
+  return () => window.removeEventListener(EVENT, cb);
 }
 
 const snapshot = () => typeof document !== "undefined" && document.documentElement.hasAttribute("data-zen");

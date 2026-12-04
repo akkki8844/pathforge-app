@@ -1,11 +1,10 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { AnimatePresence, motion } from "framer-motion";
 import { Check, Copy, GraduationCap, Loader2, PenLine, Search } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
-import { Skeleton } from "@/components/ui/skeleton";
 import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group";
 import { MultiStateButton, type ButtonState } from "@/components/ui/multi-state-button";
 import {
@@ -31,6 +30,7 @@ import { useStagger } from "@/lib/lorMotion";
 import { ComposeProfessorEmailDialog } from "./ComposeProfessorEmailDialog";
 import { SectionRule } from "@/components/lor/lorSurface";
 import { ProfessorCard } from "./ProfessorCard";
+import { ProfessorSearchProgress } from "./ProfessorSearchProgress";
 import type { Professor } from "./professorTypes";
 import { COUNTRY_NAMES_TOP_FIRST } from "@/lib/countries";
 
@@ -184,6 +184,16 @@ const KEYWORDS_BY_FIELD: Record<string, string[]> = {
   Music: ["Composition", "Musicology", "Theory", "Performance"],
 };
 
+/* What an empty result means, keyed by the function's `reason`. */
+const EMPTY_COPY: Record<string, string> = {
+  no_results: "The web search found no faculty pages for this. Try a broader field, or pick a university.",
+  no_pages: "The faculty pages it found could not be read. Try again, or pick a specific university.",
+  no_emails: "The faculty pages it found don't list email addresses. Pick a specific university, or try a related field.",
+  no_match: "The pages it read had addresses, but none for faculty in this field. Try a broader field or fewer research keywords.",
+  error: "Something went wrong while searching. Your search is still set up on the left, so you can run it again.",
+  default: "Try a different university, broaden the field, or remove research keywords.",
+};
+
 export function ProfessorsPanel() {
   const { create } = useRecommenders();
   const stagger = useStagger();
@@ -202,6 +212,16 @@ export function ProfessorsPanel() {
   const [searchState, setSearchState] = useState<ButtonState>("idle");
   const [results, setResults] = useState<Professor[]>([]);
   const [searched, setSearched] = useState(false);
+  /* The field the running search is for, so the progress card names it. */
+  const [searchingField, setSearchingField] = useState("");
+  /* Why the last search came back empty, from the function's `reason`. */
+  const [emptyReason, setEmptyReason] = useState<string | null>(null);
+  /*
+   * Below lg the results column sits under the form, so a search started from
+   * the button at the foot of the form would run entirely off screen. The
+   * column is scrolled into view when a search starts.
+   */
+  const resultsRef = useRef<HTMLDivElement>(null);
 
   // Brag sheet dialog state
   const [bragOpen, setBragOpen] = useState(false);
@@ -240,6 +260,14 @@ export function ProfessorsPanel() {
     setLoading(true);
     setSearchState("loading");
     setSearched(true);
+    setSearchingField(searchField);
+    setEmptyReason(null);
+    if (typeof window !== "undefined" && window.matchMedia("(max-width: 1023px)").matches) {
+      requestAnimationFrame(() => {
+        const reduce = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+        resultsRef.current?.scrollIntoView({ behavior: reduce ? "auto" : "smooth", block: "start" });
+      });
+    }
     try {
       const { data, error } = await supabase.functions.invoke("find-professors", {
         body: {
@@ -258,13 +286,16 @@ export function ProfessorsPanel() {
       // function's own message is on error.context; functionErrorMessage reads it.
       if (error) throw new Error(await functionErrorMessage(error, "Please try again."));
       if (data?.error) throw new Error(data.error);
-      setResults(data?.professors ?? []);
+      const found: Professor[] = Array.isArray(data?.professors) ? data.professors : [];
+      setResults(found);
       setSearchState("success");
-      if (!data?.professors?.length) {
-        toast({ title: "No verified matches", description: "Try a broader field, different university, or fewer keywords." });
+      if (!found.length) {
+        setEmptyReason(typeof data?.reason === "string" ? data.reason : null);
       }
     } catch (e) {
+      setResults([]);
       setSearchState("error");
+      setEmptyReason("error");
       toast({
         title: "Search failed",
         description: e instanceof Error ? e.message : "Please try again.",
@@ -479,33 +510,11 @@ export function ProfessorsPanel() {
         </div>
       </div>
 
-      <div className="min-w-0 lg:col-span-8">
+      <div ref={resultsRef} className="min-w-0 scroll-mt-24 lg:col-span-8">
 
       {/* Results */}
       {loading ? (
-        /* Skeletons in the shape of the result cards, on shadcn's own
-           Skeleton rather than a hand-rolled `animate-pulse` div. A centred
-           spinner tells you to wait; these tell you what is coming and stop
-           the column collapsing to nothing and then jumping back. */
-        <div className="grid gap-3 sm:grid-cols-2">
-          {[0, 1, 2, 3].map((i) => (
-            <div key={i} className="rounded-2xl border border-border/70 bg-card p-5">
-              <div className="flex items-start gap-3">
-                <Skeleton className="h-11 w-11 shrink-0 rounded-lg" />
-                <div className="min-w-0 flex-1 space-y-2">
-                  <Skeleton className="h-3.5 w-32" />
-                  <Skeleton className="h-3 w-44" />
-                  <Skeleton className="h-3 w-36" />
-                </div>
-              </div>
-              <div className="mt-4 flex gap-1.5">
-                <Skeleton className="h-5 w-24 rounded-full" />
-                <Skeleton className="h-5 w-16 rounded-full" />
-              </div>
-              <Skeleton className="mt-4 h-8 w-full rounded-lg" />
-            </div>
-          ))}
-        </div>
+        <ProfessorSearchProgress field={searchingField || field} />
       ) : results.length > 0 ? (
         <div className="space-y-3">
           {/*
@@ -547,11 +556,15 @@ export function ProfessorsPanel() {
       ) : searched ? (
         <div className="rounded-2xl border border-border/70 bg-card px-6 py-14 text-center">
           <h3 className="text-[17px] font-semibold tracking-[-0.015em]">
-            No verified professors found
+            {emptyReason === "error" ? "The search didn't finish" : "No verified professors found"}
           </h3>
           <p className="mx-auto mt-1.5 max-w-sm text-[13.5px] leading-relaxed text-muted-foreground">
-            Try a different university, broaden the field, or remove research keywords.
+            {EMPTY_COPY[emptyReason ?? ""] ?? EMPTY_COPY.default}
           </p>
+          <Button variant="outline" size="sm" className="mt-5" onClick={() => runSearch()}>
+            <Search className="mr-1.5 h-3.5 w-3.5" />
+            Search again
+          </Button>
         </div>
       ) : (
         /*
@@ -584,7 +597,7 @@ export function ProfessorsPanel() {
                   setKeywordTags([]);
                   runSearch(f);
                 }}
-                className="rounded-full border border-border bg-card px-3.5 py-1.5 text-[12.5px] font-medium text-muted-foreground transition-colors hover:border-primary/40 hover:bg-primary/5 hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                className="aq-btn aq-gloss aq-raise rounded-full border border-border bg-card px-3.5 py-1.5 text-[12.5px] font-medium text-muted-foreground hover:border-primary/40 hover:bg-primary/5 hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
               >
                 {f}
               </motion.button>

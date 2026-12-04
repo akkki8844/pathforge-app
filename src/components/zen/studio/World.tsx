@@ -1,7 +1,7 @@
 import { memo, useLayoutEffect, useMemo, useRef } from "react";
 import { useFrame } from "@react-three/fiber";
 import * as THREE from "three";
-import { ROOM, SUN, TERRACE } from "./stage";
+import { PLOT, ROOM, SUN, TERRACE, WING } from "./stage";
 import { makeCanvasTexture, rand } from "./canvases";
 import type { Anim } from "./anim";
 
@@ -176,6 +176,8 @@ const GROUND_FRAG = /* glsl */ `
   uniform vec4 uBox;
   uniform float uDoorX;
   uniform float uPathZ;
+  uniform float uPathEnd;
+  uniform float uDoor2X;
   varying vec3 vW;
   ${NOISE}
 
@@ -189,8 +191,13 @@ const GROUND_FRAG = /* glsl */ `
     col *= 0.9 + grain * 0.2;
 
     // The path from the terrace's steps: pale flags with dark joints.
-    float onPath = (1.0 - smoothstep(0.78, 0.86, abs(p.x - uDoorX))) * smoothstep(uPathZ - 0.02, uPathZ + 0.02, p.y);
+    float onPath = (1.0 - smoothstep(0.78, 0.86, abs(p.x - uDoorX))) * smoothstep(uPathZ - 0.02, uPathZ + 0.02, p.y) * (1.0 - smoothstep(uPathEnd - 0.02, uPathEnd + 0.02, p.y));
+    // A second path from the commons' steps, ending in a round flagged patio.
+    float p2 = (1.0 - smoothstep(0.58, 0.66, abs(p.x - uDoor2X))) * smoothstep(uPathZ - 0.02, uPathZ + 0.02, p.y) * (1.0 - smoothstep(14.6, 14.7, p.y));
+    float patio = 1.0 - smoothstep(2.1, 2.2, length(p - vec2(uDoor2X, 16.7)));
+    onPath = max(onPath, max(p2, patio));
     vec2 fl = vec2(p.x - uDoorX, p.y - uPathZ) * vec2(1.25, 0.85);
+    if (p2 > 0.5 || patio > 0.5) fl = vec2(p.x - uDoor2X, p.y - uPathZ) * vec2(1.25, 0.85);
     vec2 cell = floor(fl);
     vec2 f = fract(fl);
     float joint = smoothstep(0.03, 0.07, min(min(f.x, 1.0 - f.x), min(f.y, 1.0 - f.y)));
@@ -201,6 +208,11 @@ const GROUND_FRAG = /* glsl */ `
     vec2 q = abs(p - uBox.xy) - uBox.zw;
     float dBox = length(max(q, 0.0)) + min(max(q.x, q.y), 0.0);
     col *= 1.0 - 0.42 * exp(-max(dBox, 0.0) * 1.9) * (1.0 - onPath * 0.5);
+
+    // The lane beyond the garden wall: dark gravel with a worn middle.
+    float lane = smoothstep(uPathEnd + 2.2, uPathEnd + 2.4, p.y) * (1.0 - smoothstep(uPathEnd + 8.6, uPathEnd + 8.8, p.y));
+    vec3 gravel = mix(uStone * 0.62, uStone * 0.5, vnoise(p * 7.0)) * (0.9 + 0.2 * h21(floor(p * 18.0)));
+    col = mix(col, gravel, lane);
 
     float r = length(p - vec2(0.0, 2.0));
     col = mix(col, uHaze, smoothstep(22.0, 70.0, r));
@@ -225,6 +237,26 @@ const PAL = {
   stone: [C("#2a3350"), C("#dcd7cb")],
   bg: [C("#040509"), C("#f3f1ec")],
 } as const;
+
+/** What the sky and ground turn toward at golden hour. */
+const WARM = {
+  zenith: C("#6a7fc8"),
+  horizon: C("#ffc08a"),
+  haze: C("#f3cfae"),
+  cloudLight: C("#fff0e0"),
+  cloudDark: C("#c9a3a0"),
+  far: C("#c7a6a8"),
+  mid: C("#a8a79a"),
+  near: C("#7f9a6c"),
+  town: C("#cdb2a8"),
+  grassA: C("#93a458"),
+  grassB: C("#b0b86a"),
+  stone: C("#e6d2b6"),
+};
+/** Blend a palette colour toward its golden-hour colour. */
+function warmed(out: THREE.Color, k: keyof typeof WARM, w: number) {
+  if (w > 0.001) out.lerp(WARM[k], w * 0.85);
+}
 
 const SUN_UP = new THREE.Vector3(...SUN.pos).sub(new THREE.Vector3(...SUN.target)).normalize();
 
@@ -276,10 +308,12 @@ export const World = memo(function World({ anim }: { anim: Anim }) {
         uStone: { value: new THREE.Color() },
         uHaze: { value: new THREE.Color() },
         uBox: {
-          value: new THREE.Vector4(0, (ROOM.back + TERRACE.z1) / 2, ROOM.halfW + 0.1, (TERRACE.z1 - ROOM.back) / 2 + 0.1),
+          value: new THREE.Vector4((WING.x1 - ROOM.halfW) / 2, (ROOM.back + TERRACE.z1) / 2, (WING.x1 + ROOM.halfW) / 2 + 0.3, (TERRACE.z1 - ROOM.back) / 2 + 0.1),
         },
         uDoorX: { value: doorX },
         uPathZ: { value: TERRACE.z1 },
+        uPathEnd: { value: PLOT.z1 },
+        uDoor2X: { value: 11.35 },
       },
     });
   }, []);
@@ -305,6 +339,16 @@ export const World = memo(function World({ anim }: { anim: Anim }) {
     lerp3(u.uMid.value, PAL.mid, day);
     lerp3(u.uNear.value, PAL.near, day);
     lerp3(u.uTown.value, PAL.town, day);
+    const w = anim.warm * day;
+    warmed(u.uZenith.value, "zenith", w);
+    warmed(u.uHorizon.value, "horizon", w);
+    warmed(u.uHaze.value, "haze", w);
+    warmed(u.uCloudLight.value, "cloudLight", w);
+    warmed(u.uCloudDark.value, "cloudDark", w);
+    warmed(u.uFar.value, "far", w);
+    warmed(u.uMid.value, "mid", w);
+    warmed(u.uNear.value, "near", w);
+    warmed(u.uTown.value, "town", w);
     const g = ground.uniforms;
     g.uDay.value = day;
     g.uWorld.value = world;
@@ -313,6 +357,10 @@ export const World = memo(function World({ anim }: { anim: Anim }) {
     lerp3(g.uGrassB.value, PAL.grassB, day);
     lerp3(g.uStone.value, PAL.stone, day);
     lerp3(g.uHaze.value, PAL.haze, day);
+    warmed(g.uGrassA.value, "grassA", w);
+    warmed(g.uGrassB.value, "grassB", w);
+    warmed(g.uStone.value, "stone", w);
+    warmed(g.uHaze.value, "haze", w);
     if (skyMesh.current) skyMesh.current.position.copy(state.camera.position);
   });
 
@@ -629,7 +677,7 @@ function Trees({ anim }: { anim: Anim }) {
     paintTrees(t.ctx, size);
     t.tex.needsUpdate = true;
     const r = rand(77);
-    const n = 46;
+    const n = 64;
     const pos = new Float32Array(n * 3);
     const sz = new Float32Array(n * 2);
     const seed = new Float32Array(n);
@@ -638,11 +686,12 @@ function Trees({ anim }: { anim: Anim }) {
     while (placed < n && guard++ < 4000) {
       // A ring round the building, thicker behind the window; never on the terrace.
       const a = r() * Math.PI * 2;
-      const rad = 24 + r() * 34;
+      const rad = 22 + r() * 36;
       const x = Math.sin(a) * rad;
       const z = 2 + Math.cos(a) * rad;
-      if (Math.abs(x) < 7.5 && z > -8 && z < 16) continue;
-      const h = 9 + r() * 10;
+      // Outside the walled plot, never in it.
+      if (x > PLOT.x0 - 1.5 && x < PLOT.x1 + 1.5 && z > PLOT.z0 - 1.5 && z < PLOT.z1 + 9) continue;
+      const h = (Math.hypot(x - 6, z - 4) < 34 ? 7 : 9) + r() * 10;
       pos.set([x, -0.04, z], placed * 3);
       sz.set([h * (0.8 + r() * 0.3), h], placed * 2);
       seed[placed] = r();

@@ -21,7 +21,7 @@ export const revealUniforms = {
   uPfDraw: { value: -0.5 },
   uPfBand: { value: new THREE.Color("#5f82ff") },
   /** How far each side of the building has dissolved, by CutSide index (0 is "none"). */
-  uPfCut: { value: new Float32Array(6) },
+  uPfCut: { value: new Float32Array(10) },
 };
 
 /*
@@ -32,8 +32,14 @@ export const revealUniforms = {
  * attribute (0 means none), and one uniform per side drives every surface at
  * once: no per-wall materials, and no transparency to sort.
  */
-export type CutSide = "back" | "left" | "right" | "front" | "top";
-const CUT_INDEX: Record<CutSide, number> = { back: 1, left: 2, right: 3, front: 4, top: 5 };
+export type CutSide = "back" | "left" | "right" | "front" | "top" | "uright" | "roof" | "inner" | "roofc";
+const CUT_INDEX: Record<CutSide, number> = { back: 1, left: 2, right: 3, front: 4, top: 5, uright: 6, roof: 7, inner: 8, roofc: 9 };
+/**
+ * How far each side dissolves at most. The partitions between rooms only
+ * ghost (a fifth of their dither stays), so a floor seen from outside still
+ * reads as rooms rather than as one open slab.
+ */
+const CUT_MAX: Record<CutSide, number> = { back: 1, left: 1, right: 1, front: 1, top: 1, uright: 1, roof: 1, inner: 0.82, roofc: 1 };
 
 export function tagCut<T extends THREE.BufferGeometry>(g: T, side: CutSide): T {
   const n = g.getAttribute("position").count;
@@ -47,7 +53,7 @@ export function stepCutaway(goal: Record<CutSide, boolean>, dt: number) {
   const v = revealUniforms.uPfCut.value;
   for (const side of Object.keys(CUT_INDEX) as CutSide[]) {
     const i = CUT_INDEX[side];
-    const to = goal[side] ? 1 : 0;
+    const to = goal[side] ? CUT_MAX[side] : 0;
     v[i] += (to - v[i]) * k;
     if (Math.abs(to - v[i]) < 0.004) v[i] = to;
   }
@@ -78,7 +84,7 @@ const FRAG_HEAD = [
   "uniform float uPfScan;",
   "uniform float uPfDraw;",
   "uniform vec3 uPfBand;",
-  "uniform float uPfCut[6];",
+  "uniform float uPfCut[10];",
   "varying float vPfY;",
   "varying float vPfCut;",
   // 4 x 4 Bayer: an ordered dither, so a dissolving wall is halftone, not noise.

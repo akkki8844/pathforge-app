@@ -116,7 +116,7 @@ export function FeedbackWidget() {
       <button
         type="button"
         onClick={() => setOpen(true)}
-        className="pf-corner-fab fixed right-[4.25rem] z-40 inline-flex h-11 w-11 items-center justify-center rounded-full bg-white text-slate-700 shadow-lg ring-1 ring-black/10 hover:shadow-xl hover:-translate-y-0.5 transition-all"
+        className="pf-corner-fab aq-btn aq-gloss aq-white fixed right-[4.25rem] z-40 inline-flex h-11 w-11 items-center justify-center"
         aria-label="Send feedback"
         title="Feedback"
       >
@@ -138,7 +138,7 @@ export function FeedbackWidget() {
               exit={{ y: 20, opacity: 0, scale: 0.97 }}
               transition={{ type: "spring", damping: 22, stiffness: 240 }}
               onClick={(e) => e.stopPropagation()}
-              className="w-full max-w-md bg-card border border-border rounded-xl shadow-2xl p-5 sm:p-6"
+              className="aq-sheet w-full max-w-md rounded-[1.375rem] p-5 sm:p-6"
             >
               <div className="flex items-start justify-between mb-4">
                 <div>

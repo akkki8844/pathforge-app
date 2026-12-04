@@ -120,7 +120,7 @@ export function ArtifactsPanel({
                   <button
                     key={a.id}
                     onClick={() => setActive(a)}
-                    className="w-full text-left rounded-xl border bg-card p-3 hover:bg-secondary/40 transition-colors"
+                    className="aq-row w-full text-left rounded-xl border bg-card p-3 hover:bg-secondary/40 transition-colors"
                   >
                     <div className="flex items-start gap-3">
                       <div className={cn("h-9 w-9 shrink-0 rounded-lg bg-muted flex items-center justify-center", meta.tone)}>

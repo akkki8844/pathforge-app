@@ -62,7 +62,7 @@ export default function CookiePolicy() {
           </li>
           <li>
             Almost everything below is stored in <strong>local storage</strong>, not in cookies, and
-            stays on your own device. We only use two actual cookies.
+            stays on your own device. We only use three actual cookies.
           </li>
           <li>
             Because none of it is used for advertising, tracking or measurement, there is no consent
@@ -72,7 +72,7 @@ export default function CookiePolicy() {
         </ul>
 
         <h2>1. Cookies we set</h2>
-        <p>Two, and only when the relevant thing happens.</p>
+        <p>Three, and only when the relevant thing happens.</p>
         <table>
           <thead>
             <tr>
@@ -82,6 +82,15 @@ export default function CookiePolicy() {
             </tr>
           </thead>
           <tbody>
+            <tr>
+              <td><code>pf_browser_session</code></td>
+              <td>
+                Written when you sign in with email. If you left &ldquo;Stay logged in&rdquo;
+                unticked, its absence on your next visit tells us the browser was closed, so we
+                sign you out. Contains only <code>1</code>.
+              </td>
+              <td>Until you close the browser</td>
+            </tr>
             <tr>
               <td><code>sidebar:state</code></td>
               <td>
@@ -117,7 +126,7 @@ export default function CookiePolicy() {
           </li>
           <li>
             <strong><code>pathforge_stay_logged_in</code></strong> — whether you asked us to keep you
-            signed in on this device, or only until you close the tab.
+            signed in on this device, or only until you close the browser.
           </li>
           <li>
             <strong><code>pathforge_pending_oauth_redirect</code></strong> — holds where to send you

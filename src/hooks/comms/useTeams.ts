@@ -359,26 +359,14 @@ export function useTeamActions(teamId?: string) {
    */
   const removeMember = useMutation({
     mutationFn: async (input: { teamId: string; userId: string }) => {
-      const { data: conv } = await commsDb
-        .from("conversations")
-        .select("id")
-        .eq("team_id", input.teamId)
-        .maybeSingle();
-
+      // The database removes the chat seat in the same transaction, including
+      // for team admins who cannot delete conversation_members directly.
       const { error } = await commsDb
         .from("team_members")
         .delete()
         .eq("team_id", input.teamId)
         .eq("user_id", input.userId);
       if (error) throw error;
-
-      if (conv?.id) {
-        await commsDb
-          .from("conversation_members")
-          .delete()
-          .eq("conversation_id", conv.id)
-          .eq("user_id", input.userId);
-      }
     },
     onSuccess: invalidate,
   });

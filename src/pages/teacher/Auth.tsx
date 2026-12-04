@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react';
+import { isBannedError } from '@/lib/banNotice';
 import { useNavigate, useSearchParams, Link } from 'react-router-dom';
 import { Mail, Lock, Eye, EyeOff, ArrowRight, ArrowLeft, Loader2, KeyRound } from 'lucide-react';
 import { supabase } from '@/integrations/supabase/client';
@@ -16,6 +17,7 @@ import { AuthQuote } from '@/components/auth/AuthQuote';
 import { COUNSELLOR_AUTH_QUOTES } from '@/data/authQuotes';
 import { AuthShell, AuthHeading, AuthDivider } from '@/components/auth/AuthShell';
 import { Seo } from '@/components/Seo';
+import { forgetPendingOAuth } from '@/lib/auth/pendingOAuth';
 
 // Same stricter shape check the student page uses: zod's .email() accepts
 // "a@b" with no TLD, which is the address people actually fat-finger.
@@ -125,8 +127,13 @@ export default function TeacherAuth() {
     if (!validateForm()) return;
     setLoading(true);
     try {
+      // A password sign-in is not an OAuth callback. Do not let an abandoned
+      // provider handoff influence this explicit counsellor login.
+      forgetPendingOAuth();
       const { error, isAdmin: admin, isTeacher: teacher } = await signIn(email, password, stayLoggedIn);
       if (error) {
+        // A banned account gets the ban popup (set by signIn) instead.
+        if (isBannedError(error)) return;
         toast({
           variant: 'destructive',
           title: 'Sign in failed',

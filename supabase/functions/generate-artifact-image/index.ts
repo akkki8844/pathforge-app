@@ -5,6 +5,14 @@
 // storage bucket and recorded as an `image` artifact row.
 import { serve } from "https://deno.land/std@0.168.0/http/server.ts";
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
+import { callAIGatewayWithFallback } from "../_shared/aiGateway.ts";
+
+// Image-capable models, best first. Preview ids get retired upstream without
+// notice, so never depend on a single one.
+const MODELS = [
+  "google/gemini-3-pro-image-preview",
+  "google/gemini-2.5-flash-image-preview",
+];
 
 const corsHeaders = {
   "Access-Control-Allow-Origin": "*",
@@ -23,8 +31,32 @@ async function verifyAuth(req: Request) {
   );
   const token = authHeader.replace("Bearer ", "");
   const { data: { user }, error } = await supabase.auth.getUser(token);
-  if (error || !user) return { authorized: false } as const;
+  if (error || !user || user.is_anonymous === true) return { authorized: false } as const;
   return { authorized: true, userId: user.id, authHeader } as const;
+}
+
+// The gateway returns the image in one of several shapes depending on model.
+// Try each known location; null means "this completion carried no image".
+function extractDataUrl(aiJson: any): string | null {
+  const msg = aiJson?.choices?.[0]?.message;
+  if (Array.isArray(msg?.images) && msg.images[0]?.image_url?.url) {
+    return msg.images[0].image_url.url;
+  }
+  if (Array.isArray(msg?.content)) {
+    for (const p of msg.content) {
+      if (p?.type === "image_url" && p?.image_url?.url?.startsWith?.("data:image/")) {
+        return p.image_url.url;
+      }
+      if (typeof p?.image_url === "string" && p.image_url.startsWith("data:image/")) {
+        return p.image_url;
+      }
+    }
+  }
+  if (typeof msg?.content === "string") {
+    const m = msg.content.match(/data:image\/[a-zA-Z]+;base64,[A-Za-z0-9+/=]+/);
+    if (m) return m[0];
+  }
+  return null;
 }
 
 function dataUrlToBytes(dataUrl: string): { bytes: Uint8Array; mime: string } {
@@ -63,52 +95,28 @@ serve(async (req) => {
     const safeTitle = String(title).slice(0, 120);
     const safePrompt = String(prompt).slice(0, 4000);
 
-    // Call the Lovable AI gateway image-capable Gemini model. Returns an
-    // assistant message whose content contains a data URL we extract below.
-    const aiResp = await fetch("https://ai.gateway.lovable.dev/v1/chat/completions", {
-      method: "POST",
-      headers: { Authorization: `Bearer ${LOVABLE_API_KEY}`, "Content-Type": "application/json" },
-      body: JSON.stringify({
-        model: "google/gemini-3-pro-image-preview",
+    // Call the Lovable AI gateway image-capable Gemini models in order. A
+    // completion that carries no image counts as a failure and falls through
+    // to the next model.
+    const result = await callAIGatewayWithFallback(
+      LOVABLE_API_KEY,
+      MODELS,
+      {
         messages: [{ role: "user", content: safePrompt }],
         modalities: ["image", "text"],
-      }),
-    });
+      },
+      (data) => extractDataUrl(data) !== null,
+    );
 
-    if (!aiResp.ok) {
-      const txt = await aiResp.text();
-      console.error("image gen failed", aiResp.status, txt);
+    if (!result.ok) {
+      console.error("image gen failed", result.status, result.errText.slice(0, 800));
+      const status = result.status === 429 || result.status === 402 ? result.status : 502;
       return new Response(JSON.stringify({ error: "Image generation failed" }), {
-        status: aiResp.status, headers: { ...corsHeaders, "Content-Type": "application/json" },
+        status, headers: { ...corsHeaders, "Content-Type": "application/json" },
       });
     }
 
-    const aiJson = await aiResp.json();
-    const msg = aiJson?.choices?.[0]?.message;
-    let dataUrl: string | null = null;
-    // Try common locations: images[], content (array), content (string)
-    if (Array.isArray(msg?.images) && msg.images[0]?.image_url?.url) {
-      dataUrl = msg.images[0].image_url.url;
-    } else if (Array.isArray(msg?.content)) {
-      for (const p of msg.content) {
-        if (p?.type === "image_url" && p?.image_url?.url?.startsWith?.("data:image/")) {
-          dataUrl = p.image_url.url; break;
-        }
-        if (typeof p?.image_url === "string" && p.image_url.startsWith("data:image/")) {
-          dataUrl = p.image_url; break;
-        }
-      }
-    }
-    if (!dataUrl && typeof msg?.content === "string") {
-      const m = msg.content.match(/data:image\/[a-zA-Z]+;base64,[A-Za-z0-9+/=]+/);
-      if (m) dataUrl = m[0];
-    }
-    if (!dataUrl) {
-      console.error("no image in AI response", JSON.stringify(aiJson).slice(0, 800));
-      return new Response(JSON.stringify({ error: "No image returned" }), {
-        status: 502, headers: { ...corsHeaders, "Content-Type": "application/json" },
-      });
-    }
+    const dataUrl = extractDataUrl(result.data)!;
 
     const { bytes, mime } = dataUrlToBytes(dataUrl);
     const ext = mime.includes("png") ? "png" : mime.includes("jpeg") ? "jpg" : "png";

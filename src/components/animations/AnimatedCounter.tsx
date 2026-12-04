@@ -1,4 +1,5 @@
-import { motion, useMotionValue, useTransform, animate, useInView, useReducedMotion } from "framer-motion";
+import { motion, useMotionValue, useTransform, animate, useInView } from "framer-motion";
+import { useReducedMotion } from "@/hooks/useReducedMotion";
 import { useEffect, useRef } from "react";
 import { viewportOnce } from "@/lib/motion";
 

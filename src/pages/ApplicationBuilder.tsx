@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from "react";
-import { motion, useReducedMotion } from "framer-motion";
+import { motion } from "framer-motion";
+import { useReducedMotion } from "@/hooks/useReducedMotion";
 import {
   FileSignature, Sparkles, Loader2, Check, Copy, ChevronRight, Eye, FileText } from "lucide-react";
 import { Button } from "@/components/ui/button";

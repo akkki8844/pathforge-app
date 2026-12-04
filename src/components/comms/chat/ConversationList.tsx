@@ -1,9 +1,11 @@
 import { useMemo, useState } from "react";
-import { AnimatePresence, motion, useReducedMotion } from "framer-motion";
+import { AnimatePresence, motion } from "framer-motion";
+import { useReducedMotion } from "@/hooks/useReducedMotion";
 import {
   Bell,
   BellOff,
   CheckCheck,
+  ChevronDown,
   Hash,
   MailOpen,
   Paperclip,
@@ -29,14 +31,9 @@ import { listTimestamp, preview } from "@/lib/comms/format";
 import { displayName, type PersonMap } from "@/hooks/comms/usePeople";
 import { transition } from "@/lib/motion";
 import type { ConversationListItem } from "@/hooks/comms/useConversations";
+import { CONVERSATION_FILTERS, type ConversationFilter } from "@/lib/comms/conversationFilters";
 
-type Filter = "all" | "unread" | "groups";
-
-const FILTERS: { id: Filter; label: string }[] = [
-  { id: "all", label: "All" },
-  { id: "unread", label: "Unread" },
-  { id: "groups", label: "Groups" },
-];
+type Filter = ConversationFilter;
 
 /**
  * The left pane: every conversation the user is in, pinned first.
@@ -64,6 +61,8 @@ export function ConversationList({
   isLoading,
   emptyAction,
   header,
+  filter: filterProp,
+  onFilterChange,
 }: {
   conversations: ConversationListItem[];
   people: PersonMap;
@@ -76,9 +75,22 @@ export function ConversationList({
   emptyAction?: React.ReactNode;
   /** Rendered above the search field — the pane's own title row. */
   header?: React.ReactNode;
+  /**
+   * Controlled filter. When the page owns it (a menu in its own header), the
+   * filter chips under the search field are not drawn.
+   */
+  filter?: Filter;
+  onFilterChange?: (filter: Filter) => void;
 }) {
   const [term, setTerm] = useState("");
-  const [filter, setFilter] = useState<Filter>("all");
+  const [ownFilter, setOwnFilter] = useState<Filter>("all");
+  const controlled = filterProp !== undefined && !!onFilterChange;
+  const filter = controlled ? filterProp : ownFilter;
+  const setFilter = controlled ? onFilterChange : setOwnFilter;
+  const [collapsed, setCollapsed] = useState<{ pinned: boolean; recent: boolean }>({
+    pinned: false,
+    recent: false,
+  });
   const reduced = useReducedMotion();
 
   const titleFor = (c: ConversationListItem) =>
@@ -96,7 +108,8 @@ export function ConversationList({
     return conversations
       .filter((c) => {
         if (filter === "unread") return c.unread_count > 0;
-        if (filter === "groups") return c.kind !== "dm";
+        if (filter === "groups") return c.kind === "group";
+        if (filter === "teams") return c.kind === "team";
         return true;
       })
       .filter((c) => {
@@ -147,7 +160,7 @@ export function ConversationList({
             onChange={(e) => setTerm(e.target.value)}
             placeholder="Search conversations"
             aria-label="Search conversations"
-            className="h-11 rounded-full border-transparent bg-muted/60 pl-10 pr-9 text-sm focus-visible:border-accent/40 focus-visible:bg-card"
+            className="h-9 rounded-md border-transparent bg-muted/60 pl-10 pr-9 text-sm focus-visible:border-accent/40 focus-visible:bg-card"
           />
           {term && (
             <button
@@ -161,8 +174,9 @@ export function ConversationList({
           )}
         </div>
 
-        <div className="flex items-center gap-1.5" role="tablist" aria-label="Filter conversations">
-          {FILTERS.map((f) => {
+        {!controlled && (
+        <div className="flex flex-wrap items-center gap-1" role="tablist" aria-label="Filter conversations">
+          {CONVERSATION_FILTERS.map((f) => {
             const on = filter === f.id;
             return (
               <button
@@ -172,7 +186,7 @@ export function ConversationList({
                 aria-selected={on}
                 onClick={() => setFilter(f.id)}
                 className={cn(
-                  "relative inline-flex items-center gap-1.5 rounded-full px-3 py-1.5 text-xs font-semibold transition-colors",
+                  "relative inline-flex items-center gap-1.5 rounded-md px-2.5 py-1 text-xs font-semibold transition-colors",
                   on ? "text-accent-foreground" : "text-muted-foreground hover:text-foreground",
                 )}
               >
@@ -180,7 +194,7 @@ export function ConversationList({
                   <motion.span
                     layoutId="comms-filter-pill"
                     transition={transition.spring}
-                    className="absolute inset-0 rounded-full bg-accent"
+                    className="absolute inset-0 rounded-md bg-accent"
                   />
                 )}
                 <span className="relative">{f.label}</span>
@@ -198,14 +212,18 @@ export function ConversationList({
             );
           })}
         </div>
+        )}
       </div>
 
-      <ScrollArea className="min-h-0 flex-1">
+      {/* Radix wraps the content in a display:table div that grows to fit
+          its widest row, which stops names and previews from truncating and
+          pushes the time column out of view; block layout fixes it. */}
+      <ScrollArea className="min-h-0 flex-1 [&_[data-radix-scroll-area-viewport]>div]:!block">
         {isLoading ? (
           <div className="space-y-1 p-2">
             {[0, 1, 2, 3, 4, 5].map((i) => (
-              <div key={i} className="flex items-center gap-3.5 rounded-2xl px-3 py-3">
-                <Skeleton className="h-12 w-12 rounded-full" />
+              <div key={i} className="flex items-center gap-3 rounded-md px-2.5 py-2">
+                <Skeleton className="h-10 w-10 rounded-full" />
                 <div className="min-w-0 flex-1 space-y-2.5">
                   <Skeleton className="h-3.5 w-1/2" />
                   <Skeleton className="h-3 w-3/4" />
@@ -223,30 +241,58 @@ export function ConversationList({
         ) : filtered.length === 0 ? (
           <CommsEmpty
             icon={term.trim() ? Search : CheckCheck}
-            title={term.trim() ? "Nothing matched" : filter === "unread" ? "All caught up" : "No groups yet"}
+            title={
+              term.trim()
+                ? "Nothing matched"
+                : filter === "unread"
+                  ? "All caught up"
+                  : filter === "teams"
+                    ? "No team chats yet"
+                    : "No groups yet"
+            }
             description={
               term.trim()
                 ? `No conversation name or recent message contains “${term.trim()}”.`
                 : filter === "unread"
                   ? "Every conversation has been read."
-                  : "Group and team conversations will show up here."
+                  : filter === "teams"
+                    ? "Every team you join has a chat, and it will show up here."
+                    : "Group conversations will show up here."
             }
           />
         ) : (
           <div className="px-2 pb-3">
             <AnimatePresence initial={false}>
-              {pinned.length > 0 && (
-                <>
-                  <SectionLabel key="pinned-label">
-                    <Pin className="h-2.5 w-2.5" /> Pinned
-                  </SectionLabel>
-                  {rows(pinned)}
-                  {rest.length > 0 && (
-                    <SectionLabel key="all-label">All conversations</SectionLabel>
-                  )}
-                </>
-              )}
-              {rows(rest)}
+              {/* One flat, keyed list: AnimatePresence tracks its children by
+                  key, and fragments would hide the rows inside them. */}
+              {[
+                ...(pinned.length > 0
+                  ? [
+                      <SectionLabel
+                        key="pinned-label"
+                        open={!collapsed.pinned}
+                        count={pinned.length}
+                        onToggle={() => setCollapsed((v) => ({ ...v, pinned: !v.pinned }))}
+                      >
+                        Pinned
+                      </SectionLabel>,
+                      ...(collapsed.pinned ? [] : rows(pinned)),
+                    ]
+                  : []),
+                ...(rest.length > 0
+                  ? [
+                      <SectionLabel
+                        key="recent-label"
+                        open={!collapsed.recent}
+                        count={rest.length}
+                        onToggle={() => setCollapsed((v) => ({ ...v, recent: !v.recent }))}
+                      >
+                        Recent
+                      </SectionLabel>,
+                      ...(collapsed.recent ? [] : rows(rest)),
+                    ]
+                  : []),
+              ]}
             </AnimatePresence>
           </div>
         )}
@@ -255,11 +301,36 @@ export function ConversationList({
   );
 }
 
-function SectionLabel({ children }: { children: React.ReactNode }) {
+/** A collapsible section heading, as a work messenger groups its chat list. */
+function SectionLabel({
+  children,
+  open,
+  count,
+  onToggle,
+}: {
+  children: React.ReactNode;
+  open: boolean;
+  count: number;
+  onToggle: () => void;
+}) {
+  const reduced = useReducedMotion();
   return (
-    <p className="flex items-center gap-1.5 px-3 pb-1.5 pt-4 font-display text-[0.625rem] font-bold uppercase tracking-[0.14em] text-muted-foreground">
+    <button
+      type="button"
+      onClick={onToggle}
+      aria-expanded={open}
+      className="flex w-full items-center gap-1 rounded-md px-2 pb-1 pt-3 text-left text-xs font-semibold text-muted-foreground transition-colors hover:text-foreground"
+    >
+      <motion.span
+        animate={{ rotate: open ? 0 : -90 }}
+        transition={reduced ? { duration: 0 } : transition.fast}
+        className="inline-flex"
+      >
+        <ChevronDown className="h-3.5 w-3.5" />
+      </motion.span>
       {children}
-    </p>
+      {!open && <span className="ml-1 tabular-nums text-muted-foreground/70">{count}</span>}
+    </button>
   );
 }
 
@@ -309,8 +380,8 @@ function Row({
           aria-current={selected ? "true" : undefined}
           whileTap={reduced ? undefined : { scale: 0.985 }}
           className={cn(
-            "relative flex w-full items-center gap-3.5 rounded-2xl px-3 py-3 text-left transition-colors",
-            selected ? "bg-accent/[0.09]" : "hover:bg-muted/60",
+            "relative flex w-full items-center gap-3 rounded-md px-2.5 py-2 text-left transition-colors",
+            selected ? "bg-accent/[0.11]" : "hover:bg-muted/60",
           )}
         >
           {/* The selected rail, animated between rows rather than redrawn — it
@@ -320,17 +391,17 @@ function Row({
             <motion.span
               layoutId="comms-selected-rail"
               transition={transition.spring}
-              className="absolute inset-y-2 left-0 w-1 rounded-full bg-accent"
+              className="absolute inset-y-1.5 left-0 w-[3px] rounded-full bg-accent"
             />
           )}
 
           {c.kind === "dm" ? (
             <PersonAvatar
               person={c.other_user_id ? people[c.other_user_id] : undefined}
-              size="lg"
+              size="md"
             />
           ) : (
-            <GroupAvatar title={title} accentName={c.accent} imagePath={c.image_path} size="lg" />
+            <GroupAvatar title={title} accentName={c.accent} imagePath={c.image_path} size="md" />
           )}
 
           <span className="min-w-0 flex-1">
@@ -340,7 +411,7 @@ function Row({
               )}
               <span
                 className={cn(
-                  "truncate text-[0.9375rem] leading-tight",
+                  "truncate text-sm leading-tight",
                   unread ? "font-bold text-foreground" : "font-semibold text-foreground/90",
                 )}
               >
@@ -355,7 +426,7 @@ function Row({
             </span>
             <span
               className={cn(
-                "mt-1.5 flex items-center gap-1 text-[0.8125rem] leading-tight",
+                "mt-1 flex items-center gap-1 text-xs leading-tight",
                 c.last_message_deleted && "italic",
                 unread ? "font-medium text-foreground/75" : "text-muted-foreground",
               )}
@@ -370,7 +441,7 @@ function Row({
             </span>
           </span>
 
-          <span className="flex shrink-0 flex-col items-end gap-1.5 self-start pt-0.5">
+          <span className="flex shrink-0 flex-col items-end gap-1 self-start pt-0.5">
             <span
               className={cn(
                 "text-[0.6875rem] tabular-nums",
@@ -385,7 +456,7 @@ function Row({
                 animate={{ scale: 1, opacity: 1 }}
                 transition={transition.spring}
                 className={cn(
-                  "inline-flex h-5 min-w-[1.25rem] items-center justify-center rounded-full px-1.5 text-[0.6875rem] font-bold tabular-nums",
+                  "inline-flex h-[1.125rem] min-w-[1.125rem] items-center justify-center rounded-full px-1.5 text-[0.625rem] font-bold tabular-nums",
                   // A muted conversation still counts, but quietly — a badge you
                   // cannot silence is a badge you learn to ignore.
                   c.muted
@@ -396,7 +467,7 @@ function Row({
                 {c.unread_count > 99 ? "99+" : c.unread_count}
               </motion.span>
             ) : (
-              <span className="h-5" />
+              <span className="h-[1.125rem]" />
             )}
           </span>
         </motion.button>

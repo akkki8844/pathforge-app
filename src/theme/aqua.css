@@ -1,0 +1,630 @@
+/*
+ * Aqua: the landing page's look for the whole app.
+ *
+ * The landing (src/components/landing, scoped under .lp) is a light grey
+ * dotted desk with glossy blue and white pill buttons and liquid-glass
+ * capsules. Every other page now speaks the same language:
+ *
+ *   - tokens: #f4f4f4 desk, near-black ink, aqua blue #1f6fe8, cool greys;
+ *   - .aq-btn + .aq-blue / .aq-white / .aq-glass / .aq-red: the buttons
+ *     (src/components/ui/button.tsx maps its variants onto these);
+ *   - .aq-card, .aq-field, .aq-tabs / .aq-tab, .aq-panel, .aq-switch,
+ *     .aq-check, .aq-progress, .aq-badge: the shared primitives;
+ *   - .aq-capsule: the glass capsules the navbar and floating docks sit in.
+ *
+ * Everything lives in @layer components, so a utility class passed at a call
+ * site (bg-emerald-600, rounded-md, shadow-none) still wins. The gloss is a
+ * translucent white overlay on top of background-color, so a caller's own
+ * colour keeps the shine.
+ *
+ * The landing keeps its own tokens: .lp pins them on its wrapper.
+ */
+
+@layer base {
+  /* Tripled to outrank index.css, which loads after this file (it is
+     imported at the top of index.css) and pins the app shell white with
+     html[data-app]:not(.dark). */
+  :root:root:root {
+    --background: 0 0% 96%;
+    --foreground: 240 6% 6%;
+    --card: 0 0% 100%;
+    --card-foreground: 240 6% 6%;
+    --popover: 0 0% 100%;
+    --popover-foreground: 240 6% 6%;
+    /* Aqua blue, the landing's button: #1f6fe8. */
+    --primary: 216 81% 52%;
+    --primary-foreground: 0 0% 100%;
+    --secondary: 240 5% 92%;
+    --secondary-foreground: 240 6% 10%;
+    --muted: 240 5% 93%;
+    --muted-foreground: 240 4% 36%;
+    /* Accent is the app's second name for the brand blue (text-accent, bg-accent/10
+       and menu highlights all expect a strong colour), so it is the same aqua. */
+    --accent: 216 81% 52%;
+    --accent-foreground: 0 0% 100%;
+    --highlight: 216 81% 42%;
+    --highlight-foreground: 0 0% 100%;
+    --border: 240 5% 87%;
+    --input: 240 5% 80%;
+    --ring: 211 100% 52%;
+    --radius: 0.875rem;
+
+    --gradient-primary: linear-gradient(180deg, #8ec1ff 0%, #3d8bf5 48%, #1f6fe8 52%, #4fa3ff 100%);
+    --gradient-hero: linear-gradient(180deg, #f4f4f4 0%, #f4f4f4 100%);
+    --gradient-card: linear-gradient(180deg, #ffffff 0%, #fafafa 100%);
+
+    --shadow-sm: 0 1px 2px 0 rgb(15 23 42 / 0.06);
+    --shadow-md: 0 12px 28px -20px rgb(15 23 42 / 0.32);
+    --shadow-lg: 0 22px 52px -30px rgb(15 23 42 / 0.38);
+    --shadow-xl: 0 36px 80px -40px rgb(15 23 42 / 0.42);
+    --shadow-glow: 0 0 0 1px rgb(31 111 232 / 0.16), 0 18px 48px -34px rgb(31 111 232 / 0.55);
+
+    --sidebar-background: 0 0% 100%;
+    --sidebar-foreground: 240 6% 6%;
+    --sidebar-primary: 216 81% 52%;
+    --sidebar-primary-foreground: 0 0% 100%;
+    --sidebar-accent: 214 100% 95%;
+    --sidebar-accent-foreground: 216 80% 36%;
+    --sidebar-border: 240 5% 87%;
+    --sidebar-ring: 211 100% 52%;
+
+    /* The landing's face: the system UI font (SF on Apple, Segoe on Windows). */
+    --aq-sans: -apple-system, BlinkMacSystemFont, "SF Pro Text", "SF Pro Display", system-ui, "Segoe UI", Roboto,
+      "Helvetica Neue", Arial, sans-serif;
+    /* The desk's dots. */
+    --aq-dot: rgb(0 0 0 / 0.11);
+    /* Glass. */
+    --aq-glass-bg: rgb(255 255 255 / 0.55);
+    --aq-glass-sheen: linear-gradient(180deg, rgb(255 255 255 / 0.62) 0%, rgb(255 255 255 / 0.22) 100%);
+    --aq-glass-edge: rgb(255 255 255 / 0.8);
+    --aq-glass-shadow: inset 0 1px 0 rgb(255 255 255 / 0.95), inset 0 -1px 1px rgb(0 0 0 / 0.04),
+      0 0 0 0.5px rgb(0 0 0 / 0.1), 0 10px 28px -14px rgb(15 23 42 / 0.4);
+    --aq-card-shadow: 0 0 0 0.5px rgb(0 0 0 / 0.05), 0 1px 2px rgb(15 23 42 / 0.05),
+      0 1.25rem 2.5rem -1.9rem rgb(15 23 42 / 0.32);
+    --aq-card-shadow-hover: 0 0 0 0.5px rgb(0 0 0 / 0.06), 0 2px 4px rgb(15 23 42 / 0.05),
+      0 1.6rem 3rem -1.9rem rgb(15 23 42 / 0.4);
+  }
+
+  :root:root.dark {
+    --background: 240 6% 7%;
+    --foreground: 0 0% 96%;
+    --card: 240 5% 11%;
+    --card-foreground: 0 0% 96%;
+    --popover: 240 5% 12%;
+    --popover-foreground: 0 0% 96%;
+    --primary: 213 94% 58%;
+    --primary-foreground: 0 0% 100%;
+    --secondary: 240 4% 18%;
+    --secondary-foreground: 0 0% 96%;
+    --muted: 240 4% 16%;
+    --muted-foreground: 240 5% 68%;
+    --accent: 213 94% 58%;
+    --accent-foreground: 0 0% 100%;
+    --highlight: 213 94% 68%;
+    --highlight-foreground: 240 6% 7%;
+    --border: 240 4% 21%;
+    --input: 240 4% 27%;
+    --ring: 211 100% 62%;
+
+    --gradient-hero: linear-gradient(180deg, #111113 0%, #111113 100%);
+    --gradient-card: linear-gradient(180deg, #1b1b1e 0%, #18181b 100%);
+
+    --sidebar-background: 240 5% 11%;
+    --sidebar-foreground: 0 0% 96%;
+    --sidebar-primary: 213 94% 58%;
+    --sidebar-accent: 214 55% 22%;
+    --sidebar-accent-foreground: 213 100% 84%;
+    --sidebar-border: 240 4% 21%;
+
+    --aq-dot: rgb(255 255 255 / 0.07);
+    --aq-glass-bg: rgb(40 40 44 / 0.55);
+    --aq-glass-sheen: linear-gradient(180deg, rgb(255 255 255 / 0.12) 0%, rgb(255 255 255 / 0.03) 100%);
+    --aq-glass-edge: rgb(255 255 255 / 0.14);
+    --aq-glass-shadow: inset 0 1px 0 rgb(255 255 255 / 0.14), 0 0 0 0.5px rgb(0 0 0 / 0.6),
+      0 10px 28px -14px rgb(0 0 0 / 0.8);
+    --aq-card-shadow: 0 0 0 0.5px rgb(255 255 255 / 0.04), 0 1.25rem 2.5rem -1.9rem rgb(0 0 0 / 0.8);
+    --aq-card-shadow-hover: 0 0 0 0.5px rgb(255 255 255 / 0.06), 0 1.6rem 3rem -1.9rem rgb(0 0 0 / 0.9);
+  }
+
+  ::selection { color: #fff; background: #0b84ff; }
+
+  /* Pages that used to carry a palette of their own (the dashboard, the
+     Cluely-style pages, the Outcomes record) now take the app's: each token
+     falls through to the one set above. Exam screens (.bluebook, .act-scheme,
+     .clt-scheme) and Pathbot's teal keep theirs on purpose. */
+  :root:root :is([data-dash], [data-cluely], .cly-scope, [data-record], .rec-scope) {
+    --background: inherit;
+    --foreground: inherit;
+    --card: inherit;
+    --card-foreground: inherit;
+    --popover: inherit;
+    --popover-foreground: inherit;
+    --primary: inherit;
+    --primary-foreground: inherit;
+    --secondary: inherit;
+    --secondary-foreground: inherit;
+    --muted: inherit;
+    --muted-foreground: inherit;
+    --accent: inherit;
+    --accent-foreground: inherit;
+    --border: inherit;
+    --input: inherit;
+    --ring: inherit;
+    --radius: inherit;
+    font-family: var(--aq-sans);
+  }
+  /* Pathbot used to wear its own teal. It is part of the same app, so it now
+     takes the aqua blue; its marks and unread dots follow. */
+  :root:root [data-pathbot] {
+    --primary: inherit;
+    --primary-foreground: inherit;
+    --accent: inherit;
+    --accent-foreground: inherit;
+    --ring: inherit;
+    --pb-brand: 216 81% 52%;
+    --pb-brand-foreground: 0 0% 100%;
+    --pb-brand-ink: 216 80% 40%;
+    --pb-status-unread: 216 81% 52%;
+  }
+  :root:root.dark [data-pathbot] {
+    --pb-brand: 213 94% 58%;
+    --pb-brand-foreground: 0 0% 100%;
+    --pb-brand-ink: 213 100% 75%;
+    --pb-status-unread: 213 94% 60%;
+  }
+
+  /* The advisor keeps its iMessage layout, on the app's colours: aqua for
+     the student's bubbles and the accent, white cards, a desk-grey rail. */
+  :root:root:not(.dark) .advisor-shell {
+    --adv-rail: 0 0% 96%;
+    --adv-card: 0 0% 100%;
+    --adv-me: 216 81% 52%;
+    --adv-accent: 216 81% 46%;
+    --adv-accent-soft: 214 100% 95%;
+  }
+  :root:root.dark .advisor-shell {
+    --adv-me: 213 94% 58%;
+    --adv-accent: 213 94% 62%;
+  }
+
+  :root:root :is([data-dash], [data-cluely], .cly-scope, [data-record], .rec-scope, .advisor-shell)
+    :is(h1, h2, h3, h4, h5, h6, .font-display, button, input, textarea, select) {
+    font-family: var(--aq-sans);
+  }
+
+  /* Liquid glass for the navigation bars (landing, workspace, admin): the
+     recipe of the glassy-dashboard reference (gd-top / gd-dock), on neutral
+     tones so it sits on the grey desk. */
+  :root:root:root {
+    --lg-rim: rgb(255 255 255 / 0.62);
+    --lg-edge-light: rgb(255 255 255 / 0.9);
+    --lg-edge-shade: rgb(15 23 42 / 0.14);
+    --lg-gloss: rgb(255 255 255 / 0.5);
+    --lg-rail: rgb(255 255 255 / 0.48);
+    --lg-inner: rgb(255 255 255 / 0.42);
+    --lg-raised: rgb(255 255 255 / 0.84);
+    --lg-line: rgb(15 23 42 / 0.1);
+    --lg-pick: #ffffff;
+    --lg-shadow: 15 23 42;
+  }
+  :root:root.dark {
+    --lg-rim: rgb(255 255 255 / 0.16);
+    --lg-edge-light: rgb(255 255 255 / 0.3);
+    --lg-edge-shade: rgb(0 0 0 / 0.35);
+    --lg-gloss: rgb(255 255 255 / 0.08);
+    --lg-rail: rgb(34 34 38 / 0.6);
+    --lg-inner: rgb(255 255 255 / 0.07);
+    --lg-raised: rgb(72 72 78 / 0.82);
+    --lg-line: rgb(255 255 255 / 0.12);
+    --lg-pick: rgb(255 255 255 / 0.16);
+    --lg-shadow: 0 0 0;
+  }
+}
+
+@layer components {
+  /* -- The desk behind every app page ------------------------------------ */
+  .aq-desk {
+    background-color: hsl(var(--background));
+    background-image: radial-gradient(circle at 1px 1px, var(--aq-dot) 1px, transparent 1.3px);
+    background-size: 22px 22px;
+    background-position: 11px 11px;
+  }
+
+  /* Page roots that paint the ground themselves step aside, so the desk
+     and its dots show behind every page. */
+  main :is(.min-h-svh, .min-h-screen, .min-h-dvh, .min-h-\[100svh\], .min-h-\[100dvh\]):is(.bg-background, .bg-muted\/30) {
+    background-color: transparent;
+  }
+
+  /* -- Buttons ------------------------------------------------------------ */
+  .aq-btn {
+    position: relative;
+    isolation: isolate;
+    border-radius: 9999px;
+    outline: none;
+    transition:
+      transform 0.18s cubic-bezier(0.2, 0.7, 0.1, 1),
+      box-shadow 0.18s ease,
+      filter 0.18s ease,
+      background-color 0.18s ease,
+      color 0.18s ease;
+  }
+  .aq-btn:focus-visible { outline: 2px solid hsl(var(--ring)); outline-offset: 2px; }
+  .aq-btn:active:not(:disabled) { transform: translateY(1px) scale(0.985); }
+  /* The lens highlight across the top half of every glossy piece. */
+  .aq-gloss::before {
+    content: "";
+    position: absolute;
+    left: 12%;
+    right: 12%;
+    top: 1px;
+    height: 46%;
+    border-radius: 9999px;
+    background: linear-gradient(180deg, rgb(255 255 255 / 0.78), rgb(255 255 255 / 0.06));
+    pointer-events: none;
+    z-index: -1;
+  }
+
+  .aq-blue {
+    border-width: 1px;
+    border-style: solid;
+    color: hsl(var(--primary-foreground));
+    background-color: hsl(var(--primary));
+    background-image: linear-gradient(
+      180deg,
+      rgb(255 255 255 / 0.36) 0%,
+      rgb(255 255 255 / 0.1) 48%,
+      rgb(255 255 255 / 0) 52%,
+      rgb(255 255 255 / 0.2) 100%
+    );
+    border-color: rgb(10 50 130 / 0.38);
+    box-shadow:
+      inset 0 1px 0 rgb(255 255 255 / 0.7),
+      inset 0 -0.3rem 0.6rem rgb(255 255 255 / 0.2),
+      0 0.45rem 1rem -0.5rem rgb(20 70 170 / 0.7);
+    text-shadow: 0 1px 1px rgb(0 30 90 / 0.3);
+  }
+  .aq-blue:hover:not(:disabled) { filter: brightness(1.06); transform: translateY(-1px); }
+
+  .aq-red {
+    border-width: 1px;
+    border-style: solid;
+    color: hsl(var(--destructive-foreground));
+    background-color: hsl(var(--destructive));
+    background-image: linear-gradient(
+      180deg,
+      rgb(255 255 255 / 0.34) 0%,
+      rgb(255 255 255 / 0.08) 48%,
+      rgb(255 255 255 / 0) 52%,
+      rgb(255 255 255 / 0.18) 100%
+    );
+    border-color: rgb(120 10 10 / 0.38);
+    box-shadow:
+      inset 0 1px 0 rgb(255 255 255 / 0.6),
+      inset 0 -0.3rem 0.6rem rgb(255 255 255 / 0.16),
+      0 0.45rem 1rem -0.5rem rgb(160 20 20 / 0.6);
+    text-shadow: 0 1px 1px rgb(80 0 0 / 0.3);
+  }
+  .aq-red:hover:not(:disabled) { filter: brightness(1.06); transform: translateY(-1px); }
+
+  .aq-white {
+    border-width: 1px;
+    border-style: solid;
+    color: hsl(var(--foreground));
+    background-color: hsl(var(--card));
+    background-image: linear-gradient(
+      180deg,
+      rgb(255 255 255 / 0.9) 0%,
+      rgb(255 255 255 / 0.25) 48%,
+      rgb(0 0 0 / 0.035) 52%,
+      rgb(255 255 255 / 0.35) 100%
+    );
+    border-color: rgb(0 0 0 / 0.17);
+    box-shadow:
+      inset 0 1px 0 rgb(255 255 255 / 1),
+      0 0.4rem 0.9rem -0.55rem rgb(15 23 42 / 0.45);
+  }
+  .aq-white:hover:not(:disabled) {
+    transform: translateY(-1px);
+    border-color: rgb(0 0 0 / 0.22);
+    box-shadow:
+      inset 0 1px 0 rgb(255 255 255 / 1),
+      0 0.55rem 1.1rem -0.55rem rgb(15 23 42 / 0.5);
+  }
+  .dark .aq-white {
+    background-image: linear-gradient(
+      180deg,
+      rgb(255 255 255 / 0.13) 0%,
+      rgb(255 255 255 / 0.05) 48%,
+      rgb(255 255 255 / 0) 52%,
+      rgb(255 255 255 / 0.06) 100%
+    );
+    border-color: rgb(255 255 255 / 0.14);
+    box-shadow:
+      inset 0 1px 0 rgb(255 255 255 / 0.12),
+      0 0.4rem 0.9rem -0.55rem rgb(0 0 0 / 0.8);
+  }
+  .dark .aq-gloss.aq-white::before { background: linear-gradient(180deg, rgb(255 255 255 / 0.14), rgb(255 255 255 / 0)); }
+
+  .aq-glass {
+    border-width: 1px;
+    border-style: solid;
+    color: hsl(var(--foreground));
+    background-color: var(--aq-glass-bg);
+    background-image: var(--aq-glass-sheen);
+    -webkit-backdrop-filter: blur(16px) saturate(1.8);
+    backdrop-filter: blur(16px) saturate(1.8);
+    border-color: var(--aq-glass-edge);
+    box-shadow: var(--aq-glass-shadow);
+  }
+  .aq-glass:hover:not(:disabled) { transform: translateY(-1px); background-color: rgb(255 255 255 / 0.72); }
+  .dark .aq-glass:hover:not(:disabled) { background-color: rgb(60 60 66 / 0.6); }
+  .dark .aq-gloss.aq-glass::before { background: linear-gradient(180deg, rgb(255 255 255 / 0.12), rgb(255 255 255 / 0)); }
+
+  .aq-ghost { color: hsl(var(--foreground)); }
+  /* A hand-coloured button keeps its colours and gets the shine and lift. */
+  .aq-raise {
+    box-shadow:
+      inset 0 1px 0 rgb(255 255 255 / 0.45),
+      0 0.35rem 0.8rem -0.5rem rgb(15 23 42 / 0.45);
+  }
+  .aq-raise:hover:not(:disabled) { transform: translateY(-1px); }
+  .aq-ghost:hover:not(:disabled) { background-color: rgb(0 0 0 / 0.055); }
+  .dark .aq-ghost:hover:not(:disabled) { background-color: rgb(255 255 255 / 0.08); }
+
+  /* Clickables styled by hand with a filled colour get the same shine. */
+  :where(button, a, [role="button"]):is(.bg-primary, .bg-foreground, .bg-destructive):not(.aq-btn) {
+    background-image: linear-gradient(
+      180deg,
+      rgb(255 255 255 / 0.3) 0%,
+      rgb(255 255 255 / 0.08) 48%,
+      rgb(255 255 255 / 0) 52%,
+      rgb(255 255 255 / 0.16) 100%
+    );
+    box-shadow:
+      inset 0 1px 0 rgb(255 255 255 / 0.5),
+      0 0.4rem 0.9rem -0.5rem rgb(15 23 42 / 0.5);
+  }
+
+  /* Selectable rows and option cards: they stay rectangular, with a lit top
+     edge and a soft lift on hover, like the cards. */
+  .aq-row {
+    box-shadow: inset 0 1px 0 rgb(255 255 255 / 0.8), 0 1px 2px rgb(15 23 42 / 0.06);
+    transition: box-shadow 0.18s ease, border-color 0.18s ease, background-color 0.18s ease, transform 0.18s ease;
+  }
+  .aq-row:hover:not(:disabled) { box-shadow: inset 0 1px 0 rgb(255 255 255 / 0.8), 0 0.6rem 1.2rem -0.8rem rgb(15 23 42 / 0.35); }
+  .aq-row:active:not(:disabled) { transform: scale(0.995); }
+  .aq-row:focus-visible { outline: 2px solid hsl(var(--ring)); outline-offset: 2px; }
+  .dark .aq-row { box-shadow: inset 0 1px 0 rgb(255 255 255 / 0.05); }
+
+  /* -- Cards: white windows on the desk ------------------------------------ */
+  .aq-card {
+    border-radius: 1.125rem;
+    border: 1px solid hsl(var(--border) / 0.9);
+    background-color: hsl(var(--card));
+    box-shadow: var(--aq-card-shadow);
+    transition: box-shadow 0.2s ease;
+  }
+  .aq-card:hover { box-shadow: var(--aq-card-shadow-hover); }
+
+  /* The one filled tile on a page (the dashboard's Today): a big piece of
+     aqua glass, the button's gloss spread across a panel. */
+  .aq-tile {
+    position: relative;
+    isolation: isolate;
+    overflow: hidden;
+    border: 1px solid rgb(10 50 130 / 0.35);
+    background-color: hsl(var(--primary));
+    background-image:
+      radial-gradient(120% 70% at 50% -10%, rgb(255 255 255 / 0.34), rgb(255 255 255 / 0) 60%),
+      linear-gradient(180deg, rgb(255 255 255 / 0.08), rgb(0 0 0 / 0.08));
+    box-shadow:
+      inset 0 1px 0 rgb(255 255 255 / 0.55),
+      0 1.4rem 2.6rem -1.6rem rgb(20 70 170 / 0.65);
+  }
+
+  /* -- Fields --------------------------------------------------------------- */
+  .aq-field {
+    border-radius: 0.75rem;
+    border: 1px solid hsl(var(--input));
+    background-color: hsl(var(--card));
+    box-shadow: inset 0 1px 2px rgb(15 23 42 / 0.07);
+    outline: none;
+    transition: border-color 0.15s ease, box-shadow 0.15s ease;
+  }
+  .aq-field:hover:not(:disabled) { border-color: hsl(var(--foreground) / 0.3); }
+  .aq-field:focus-visible,
+  .aq-field[data-state="open"] {
+    border-color: hsl(var(--ring));
+    box-shadow: 0 0 0 3.5px hsl(var(--ring) / 0.28), inset 0 1px 2px rgb(15 23 42 / 0.05);
+  }
+  .dark .aq-field { box-shadow: inset 0 1px 2px rgb(0 0 0 / 0.4); }
+
+  /* -- Segmented tabs ------------------------------------------------------- */
+  .aq-tabs {
+    border-radius: 9999px;
+    background-color: rgb(0 0 0 / 0.055);
+    box-shadow: inset 0 1px 2px rgb(0 0 0 / 0.08), inset 0 0 0 0.5px rgb(0 0 0 / 0.06);
+  }
+  .dark .aq-tabs { background-color: rgb(255 255 255 / 0.07); box-shadow: inset 0 1px 2px rgb(0 0 0 / 0.4); }
+  .aq-tab {
+    position: relative;
+    isolation: isolate;
+    border-radius: 9999px;
+    outline: none;
+    transition: color 0.15s ease, background-color 0.15s ease, box-shadow 0.15s ease;
+  }
+  .aq-tab:hover { color: hsl(var(--foreground)); }
+  .aq-tab:focus-visible { outline: 2px solid hsl(var(--ring)); outline-offset: 1px; }
+  .aq-tab[data-state="active"],
+  .aq-pill-on {
+    color: hsl(var(--foreground));
+    background-color: hsl(var(--card));
+    background-image: linear-gradient(180deg, rgb(255 255 255 / 1) 0%, rgb(255 255 255 / 0.3) 48%, rgb(0 0 0 / 0.03) 52%, rgb(255 255 255 / 0.4) 100%);
+    box-shadow:
+      inset 0 1px 0 rgb(255 255 255 / 1),
+      0 0 0 0.5px rgb(0 0 0 / 0.14),
+      0 2px 6px -2px rgb(15 23 42 / 0.35);
+  }
+  .dark .aq-tab[data-state="active"],
+  .dark .aq-pill-on {
+    background-color: rgb(255 255 255 / 0.12);
+    background-image: linear-gradient(180deg, rgb(255 255 255 / 0.12), rgb(255 255 255 / 0.02));
+    box-shadow: inset 0 1px 0 rgb(255 255 255 / 0.14), 0 0 0 0.5px rgb(0 0 0 / 0.6), 0 2px 6px -2px rgb(0 0 0 / 0.6);
+  }
+
+  /* -- Floating glass: menus, dialogs, tooltips, docks ------------------------ */
+  .aq-panel {
+    border-radius: 1rem;
+    border: 1px solid var(--aq-glass-edge);
+    background-color: hsl(var(--popover) / 0.84);
+    -webkit-backdrop-filter: blur(24px) saturate(1.8);
+    backdrop-filter: blur(24px) saturate(1.8);
+    box-shadow:
+      inset 0 1px 0 rgb(255 255 255 / 0.85),
+      0 0 0 0.5px rgb(0 0 0 / 0.12),
+      0 24px 48px -22px rgb(15 23 42 / 0.45);
+  }
+  .dark .aq-panel {
+    background-color: hsl(var(--popover) / 0.82);
+    box-shadow:
+      inset 0 1px 0 rgb(255 255 255 / 0.08),
+      0 0 0 0.5px rgb(0 0 0 / 0.7),
+      0 24px 48px -22px rgb(0 0 0 / 0.85);
+  }
+  .aq-sheet {
+    border: 1px solid var(--aq-glass-edge);
+    background-color: hsl(var(--card) / 0.94);
+    -webkit-backdrop-filter: blur(28px) saturate(1.6);
+    backdrop-filter: blur(28px) saturate(1.6);
+    box-shadow:
+      inset 0 1px 0 rgb(255 255 255 / 0.9),
+      0 0 0 0.5px rgb(0 0 0 / 0.14),
+      0 40px 80px -30px rgb(15 23 42 / 0.5);
+  }
+  .dark .aq-sheet { box-shadow: inset 0 1px 0 rgb(255 255 255 / 0.08), 0 0 0 0.5px rgb(0 0 0 / 0.7), 0 40px 80px -30px rgb(0 0 0 / 0.9); }
+  .aq-capsule {
+    border-radius: 9999px;
+    border: 1px solid var(--aq-glass-edge);
+    background-color: var(--aq-glass-bg);
+    background-image: var(--aq-glass-sheen);
+    -webkit-backdrop-filter: blur(18px) saturate(1.8);
+    backdrop-filter: blur(18px) saturate(1.8);
+    box-shadow: var(--aq-glass-shadow);
+  }
+
+  /* -- Liquid glass (navigation only) ------------------------------------- */
+  .lg-bar {
+    border-radius: 9999px;
+    border: 1px solid var(--lg-rim);
+    background: linear-gradient(165deg, var(--lg-gloss), transparent 32% 73%, var(--lg-gloss)), var(--lg-rail);
+    box-shadow:
+      inset 1px 1px 1px var(--lg-edge-light),
+      inset -1px -1px 1px var(--lg-edge-shade),
+      inset 0 -2px 5px var(--lg-gloss),
+      0 7px 20px rgb(var(--lg-shadow) / 0.17);
+    -webkit-backdrop-filter: blur(15px) saturate(1.35);
+    backdrop-filter: blur(15px) saturate(1.35);
+  }
+  /* The sliding pick behind the current item. */
+  .lg-pick {
+    background: var(--lg-pick);
+    box-shadow: inset 0 1px 0 rgb(255 255 255 / 0.9), 0 2px 7px rgb(var(--lg-shadow) / 0.16);
+  }
+  .dark .lg-pick { box-shadow: inset 0 1px 0 rgb(255 255 255 / 0.18), 0 2px 7px rgb(0 0 0 / 0.4); }
+  /* A round control sitting inside a bar. */
+  .lg-icon {
+    border: 1px solid var(--lg-line);
+    background: var(--lg-inner);
+  }
+  .lg-icon:hover { background: var(--lg-raised); }
+  @media (prefers-reduced-transparency: reduce), (prefers-contrast: more) {
+    .lg-bar { background: hsl(var(--card)); -webkit-backdrop-filter: none; backdrop-filter: none; }
+  }
+
+  /* -- Toggles ---------------------------------------------------------------- */
+  .aq-switch {
+    box-shadow: inset 0 1px 2px rgb(0 0 0 / 0.18), inset 0 0 0 0.5px rgb(0 0 0 / 0.1);
+  }
+  .aq-switch[data-state="unchecked"] { background-color: rgb(0 0 0 / 0.14); }
+  .dark .aq-switch[data-state="unchecked"] { background-color: rgb(255 255 255 / 0.16); }
+  .aq-switch[data-state="checked"] {
+    background-color: hsl(var(--primary));
+    background-image: linear-gradient(180deg, rgb(0 0 0 / 0.12), rgb(255 255 255 / 0.12));
+  }
+  .aq-knob {
+    background-color: #fff;
+    background-image: linear-gradient(180deg, #ffffff 0%, #f2f2f4 100%);
+    box-shadow: 0 0 0 0.5px rgb(0 0 0 / 0.12), 0 1px 3px rgb(0 0 0 / 0.3);
+  }
+  .aq-check {
+    border-radius: 0.3rem;
+    border: 1px solid hsl(var(--input));
+    background-color: hsl(var(--card));
+    background-image: linear-gradient(180deg, rgb(255 255 255 / 0.9), rgb(0 0 0 / 0.03));
+    box-shadow: inset 0 1px 0 rgb(255 255 255 / 0.9), 0 1px 1.5px rgb(15 23 42 / 0.12);
+  }
+  .aq-check[data-state="checked"],
+  .aq-check[data-state="indeterminate"] {
+    border-color: rgb(10 50 130 / 0.4);
+    color: #fff;
+    background-color: hsl(var(--primary));
+    background-image: linear-gradient(180deg, rgb(255 255 255 / 0.36) 0%, rgb(255 255 255 / 0.08) 50%, rgb(255 255 255 / 0.2) 100%);
+  }
+  .aq-check:focus-visible { outline: 2px solid hsl(var(--ring)); outline-offset: 2px; }
+
+  /* -- Bars ------------------------------------------------------------------- */
+  .aq-track {
+    background-color: rgb(0 0 0 / 0.07);
+    box-shadow: inset 0 1px 2px rgb(0 0 0 / 0.12);
+  }
+  .dark .aq-track { background-color: rgb(255 255 255 / 0.08); box-shadow: inset 0 1px 2px rgb(0 0 0 / 0.5); }
+  .aq-fill {
+    background-color: hsl(var(--primary));
+    background-image: linear-gradient(180deg, rgb(255 255 255 / 0.4) 0%, rgb(255 255 255 / 0.08) 50%, rgb(255 255 255 / 0) 52%, rgb(255 255 255 / 0.18) 100%);
+  }
+
+  /* -- Badges ----------------------------------------------------------------- */
+  .aq-badge-blue {
+    color: #fff;
+    background-color: hsl(var(--primary));
+    background-image: linear-gradient(180deg, rgb(255 255 255 / 0.32), rgb(255 255 255 / 0.04) 50%, rgb(255 255 255 / 0.14));
+    box-shadow: inset 0 1px 0 rgb(255 255 255 / 0.5);
+  }
+  .aq-badge-white {
+    background-color: hsl(var(--card));
+    background-image: linear-gradient(180deg, rgb(255 255 255 / 0.9), rgb(0 0 0 / 0.03));
+    box-shadow: inset 0 1px 0 #fff, 0 1px 2px rgb(15 23 42 / 0.08);
+  }
+  .dark .aq-badge-white { background-image: none; box-shadow: none; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .aq-btn, .aq-card, .aq-field, .aq-tab { transition: none; }
+  .aq-btn:hover, .aq-btn:active { transform: none !important; }
+}
+
+/* -- Messenger (Chats) ------------------------------------------------------
+   Bubble and wallpaper colours for the chats page, on zinc neutrals (the
+   page runs on stock shadcn, see comms/messenger/chats-shadcn.css):
+   outgoing bubbles on a pale blue, incoming on white with a hairline border,
+   a flat zinc-50 wallpaper and the blue read ticks. */
+:root {
+  --chat-out: 214 95% 94%;
+  --chat-out-ink: 240 10% 4%;
+  --chat-in: 0 0% 100%;
+  --chat-wall: 240 5% 97%;
+  --chat-tick: 216 81% 52%;
+  --chat-list: 0 0% 100%;
+}
+.dark {
+  --chat-out: 214 42% 22%;
+  --chat-out-ink: 0 0% 98%;
+  --chat-in: 240 4% 14%;
+  --chat-wall: 240 6% 7%;
+  --chat-tick: 213 94% 64%;
+  --chat-list: 240 6% 9%;
+}
+.chat-wall {
+  background-color: hsl(var(--chat-wall));
+}

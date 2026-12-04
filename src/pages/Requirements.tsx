@@ -764,7 +764,7 @@ export default function Requirements() {
                         whileHover={{ x: 2 }}
                         transition={transition.fast}
                         onClick={() => selectCollege(c)}
-                        className={`w-full text-left rounded-lg border px-3 py-2.5 transition-colors flex items-center gap-2.5 ${
+                        className={`aq-row w-full text-left rounded-xl border px-3 py-2.5 transition-colors flex items-center gap-2.5 ${
                           active
                             ? "border-primary bg-primary/10 shadow-sm"
                             : "border-border hover:border-primary/40 hover:bg-primary/5"
@@ -785,7 +785,7 @@ export default function Requirements() {
               </ScrollArea>
               <button
                 onClick={() => setTab("history")}
-                className={`mt-3 w-full rounded-lg border px-3 py-2.5 flex items-center gap-2.5 transition-all ${
+                className={`aq-row mt-3 w-full rounded-xl border px-3 py-2.5 flex items-center gap-2.5 transition-all ${
                   tab === "history"
                     ? "border-primary bg-primary/10"
                     : "border-border hover:border-primary/40 hover:bg-primary/5"

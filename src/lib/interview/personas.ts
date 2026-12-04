@@ -195,6 +195,22 @@ export const ENDPOINT_SILENCE_MS: Record<InterviewerPersona["temperament"], numb
 };
 
 /**
+ * How long the interviewer lets a question hang with no answer at all before
+ * saying something, in milliseconds.
+ *
+ * Different from {@link ENDPOINT_SILENCE_MS}, which is the pause that ends an
+ * answer already under way. This is the silence after a question nobody has
+ * started on: long enough to think, short enough that a person on the other
+ * end would check the line hasn't dropped.
+ */
+export const NO_ANSWER_MS: Record<InterviewerPersona["temperament"], number> = {
+  brisk: 8000,
+  warm: 11000,
+  exacting: 12000,
+  reserved: 16000,
+};
+
+/**
  * Beat of dead air before the interviewer starts speaking, in milliseconds.
  *
  * A real person does not begin the instant you stop. Without this the whole

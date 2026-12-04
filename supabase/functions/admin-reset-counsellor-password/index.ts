@@ -1,12 +1,18 @@
 // Admin-only: regenerate a temporary password for an existing counsellor.
-// Lets the admin retrieve credentials at any time after creation, without
-// relying on the original welcome email reaching the inbox.
+//
+// The new password is delivered to the counsellor by email, the same way
+// admin-create-counsellor delivers the first one. It is returned in the HTTP
+// response ONLY when that email could not be queued — otherwise a credential
+// that belongs to somebody else would sit in the admin's browser memory, in
+// the network log, and in anything that captured the response, for no reason.
+// The admin does not need to see it in the normal case; the counsellor does.
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2.45.0";
+import { sendAppEmail } from "../_shared/send-app-email.ts";
 
 const corsHeaders = {
   "Access-Control-Allow-Origin": "*",
   "Access-Control-Allow-Headers":
-    "authorization, x-client-info, apikey, content-type",
+    "authorization, x-client-info, apikey, content-type, x-supabase-client-platform, x-supabase-client-platform-version, x-supabase-client-runtime, x-supabase-client-runtime-version",
 };
 
 const json = (body: unknown, status = 200) =>
@@ -44,6 +50,37 @@ function generatePassword(): string {
   return combined.join("");
 }
 
+// Resetting somebody's password is a privileged, irreversible-for-them action.
+// Even an admin should not be able to loop it: a compromised admin session
+// would otherwise be able to rotate every counsellor's credentials as fast as
+// the network allows. Backed by the check_rate_limit() DB function so the cap
+// holds across edge-function isolates rather than per process.
+const RATE_WINDOW_SECONDS = 60 * 60;
+const RATE_MAX = 20;
+
+async function rateLimited(
+  admin: ReturnType<typeof createClient>,
+  adminUserId: string,
+): Promise<boolean> {
+  try {
+    const { data, error } = await admin.rpc("check_rate_limit", {
+      _key: `admin-reset-counsellor-password:${adminUserId}`,
+      _window_seconds: RATE_WINDOW_SECONDS,
+      _max_requests: RATE_MAX,
+    });
+    // Fail open on infra error: an admin locked out of password resets by a
+    // transient DB problem is worse than the throttle briefly not applying.
+    if (error) {
+      console.error("check_rate_limit error:", error);
+      return false;
+    }
+    return data === false;
+  } catch (e) {
+    console.error("check_rate_limit exception:", e);
+    return false;
+  }
+}
+
 Deno.serve(async (req) => {
   if (req.method === "OPTIONS") return new Response(null, { headers: corsHeaders });
 
@@ -66,6 +103,11 @@ Deno.serve(async (req) => {
       return json({ error: "Forbidden — admin role required" }, 403);
     }
 
+    // Who is doing this — needed for the throttle key and the audit trail.
+    const { data: callerData } = await userClient.auth.getUser();
+    const callerId = callerData?.user?.id ?? null;
+    if (!callerId) return json({ error: "Missing auth" }, 401);
+
     let body: { target_user_id?: string };
     try {
       body = await req.json();
@@ -78,6 +120,13 @@ Deno.serve(async (req) => {
     const admin = createClient(SUPABASE_URL, SERVICE_ROLE, {
       auth: { autoRefreshToken: false, persistSession: false },
     });
+
+    if (await rateLimited(admin, callerId)) {
+      return json(
+        { error: "Too many password resets. Try again in an hour." },
+        429,
+      );
+    }
 
     // Confirm the target is actually a teacher/counsellor.
     const { data: roleRow } = await admin
@@ -103,11 +152,55 @@ Deno.serve(async (req) => {
       return json({ error: "Could not reset password" }, 500);
     }
 
+    // Send the new credentials to the counsellor. Reuses the same template
+    // the invite uses, so the email they get on a reset reads like the one
+    // they got on day one.
+    //
+    // Direct fetch rather than supabase-js's functions.invoke: invoke does not
+    // reliably attach the Authorization header from inside an edge function,
+    // which produces UNAUTHORIZED_INVALID_JWT_FORMAT against a verify_jwt
+    // target. Same reason admin-create-counsellor does it this way.
+    const recipient = profile?.email ?? null;
+    let emailWarning: string | null = null;
+
+    if (!recipient) {
+      emailWarning = "No email address on file for this counsellor";
+    } else {
+      try {
+        const emailRes = await sendAppEmail("counsellor-invite", recipient, {
+          // Unique per reset — an idempotency key shared with the original
+          // invite would make the second and every later email a no-op.
+          idempotencyKey: `counsellor-reset-${targetId}-${Date.now()}`,
+          templateData: {
+            email: recipient,
+            password,
+            loginUrl: "https://pathforge.co.in/auth",
+          },
+        });
+        if (!emailRes.sent) {
+          emailWarning = `Email skipped (${emailRes.reason || "unknown"})`;
+        }
+      } catch (e) {
+        emailWarning = "Email delivery failed";
+        console.error(e);
+      }
+    }
+
+    // Not a full audit table — there isn't one — but the reset, who did it and
+    // against whom is now recoverable from the function logs.
+    console.log(
+      `counsellor password reset: admin=${callerId} target=${targetId} emailed=${!emailWarning}`,
+    );
+
     return json({
       success: true,
       user_id: targetId,
-      email: profile?.email ?? null,
-      temporary_password: password,
+      email: recipient,
+      email_sent: !emailWarning,
+      warning: emailWarning,
+      // Only when the email did not go out. In the normal path the admin never
+      // sees the counsellor's password at all.
+      ...(emailWarning ? { temporary_password: password } : {}),
     });
   } catch (e) {
     console.error("admin-reset-counsellor-password error:", e);

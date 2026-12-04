@@ -9,6 +9,7 @@ import {
 import { SettingsSection, SettingsCard, SettingsRow } from "../SettingsShell";
 import { notifyTaskComplete } from "@/lib/notifyTask";
 import { useSettingsForm, type SettingsDraft } from "../SettingsFormContext";
+import { useAuth } from "@/contexts/AuthContext";
 
 /**
  * All notification switches now live here.
@@ -22,6 +23,7 @@ import { useSettingsForm, type SettingsDraft } from "../SettingsFormContext";
  */
 export function NotificationsSection() {
   const { draft, set, isDirty, loading } = useSettingsForm();
+  const { user } = useAuth();
   const [testing, setTesting] = useState(false);
 
   const sendTest = async () => {
@@ -195,6 +197,27 @@ export function NotificationsSection() {
             disabled={loading}
           />
         </SettingsRow>
+      </SettingsCard>
+
+      {/* The verified delivery address. This was a card in Settings ->
+          Connectors, which no longer exists on the web - connectors are
+          exclusive to the desktop app - and it was never a connector
+          anyway: it states where the email above is sent. */}
+      <SettingsCard
+        title="Email delivery"
+        description="Everything above is sent to your verified account address."
+      >
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <p className="flex items-center gap-2 text-[13px] text-foreground">
+            <Mail className="h-4 w-4 text-muted-foreground" />
+            {user?.email ?? "No address on this account."}
+          </p>
+          <Button asChild variant="outline" size="sm">
+            <a href="mailto:pathforge.co@gmail.com?subject=Email%20notifications">
+              Contact support
+            </a>
+          </Button>
+        </div>
       </SettingsCard>
 
       <p className="flex items-center gap-2 px-1 text-[12px] text-muted-foreground">

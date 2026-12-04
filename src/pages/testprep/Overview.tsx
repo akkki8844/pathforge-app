@@ -28,7 +28,7 @@ import { cn } from "@/lib/utils";
 import { EASE_OUT_EXPO } from "@/lib/motion";
 import type { TestBlueprint } from "@/lib/testprep/types";
 
-const CARD = "rounded-2xl border border-border/70 bg-card shadow-[0_1px_2px_rgba(15,23,42,0.04)]";
+const CARD = "aq-card";
 
 /**
  * The SAT command centre.
@@ -93,7 +93,7 @@ export default function TestPrepOverview() {
                 Target {profile.targetScore}
               </span>
             </div>
-            <div className="mt-2 flex flex-col items-center gap-4 sm:flex-row sm:items-center sm:gap-6">
+            <div className="mt-2 flex flex-col items-center gap-4 2xl:flex-row 2xl:items-center 2xl:gap-6">
               <ScoreGauge
                 value={stats.estimatedScore}
                 target={profile.targetScore}
@@ -105,7 +105,7 @@ export default function TestPrepOverview() {
                     <span className="font-display text-[44px] font-bold leading-none tracking-tight tabular-nums text-foreground">
                       {stats.estimatedScore ?? "—"}
                     </span>
-                    <span className="mt-1.5 text-[11px] text-muted-foreground">
+                    <span className="mt-1.5 max-w-[8rem] text-center text-[11px] leading-tight text-muted-foreground">
                       {stats.estimatedScore !== null ? `of ${blueprint.scoreRange[1]}` : "needs 8+ answers per section"}
                     </span>
                   </>
@@ -206,7 +206,7 @@ export default function TestPrepOverview() {
           {next && (
             <Reveal
               delay={0.12}
-              className="relative overflow-hidden rounded-2xl bg-[hsl(var(--bb-blue))] p-5 text-[hsl(var(--bb-blue-foreground))] lg:col-span-7"
+              className="aq-tile relative overflow-hidden rounded-2xl bg-[hsl(var(--bb-blue))] p-5 text-[hsl(var(--bb-blue-foreground))] lg:col-span-7"
             >
               <div aria-hidden className="pointer-events-none absolute -right-10 -top-16 h-56 w-56 rounded-full border-[28px] border-white/10" />
               <div className="relative">
@@ -224,7 +224,7 @@ export default function TestPrepOverview() {
                 </div>
                 <Button
                   onClick={() => navigate(sessionHref(blueprint.id, { kind: "topic", skill: next.skillId, count: next.count }))}
-                  className="mt-5 h-11 rounded-xl bg-[hsl(var(--bb-rule))] px-5 font-bold text-black shadow-[0_3px_0_rgba(0,0,0,0.25)] hover:bg-[hsl(var(--bb-rule)/0.9)]"
+                  className="mt-5 h-11 bg-[hsl(var(--bb-rule))] px-5 font-bold text-black shadow-[0_3px_0_rgba(0,0,0,0.25)] hover:bg-[hsl(var(--bb-rule)/0.9)]"
                 >
                   Start this set
                   <ArrowRight className="ml-1.5 h-4 w-4" />
@@ -513,7 +513,7 @@ function DomainRow({ testId, domain }: { testId: string; domain: DomainStats }) 
                 <Link
                   key={s.skillId}
                   to={sessionHref(testId, { kind: "topic", skill: s.skillId, count: Math.min(10, Math.max(1, s.available)) })}
-                  className="group inline-flex items-center gap-2 rounded-full border border-border/70 bg-background py-1 pl-1 pr-3 text-[12px] transition-colors hover:border-[hsl(var(--bb-blue)/0.5)] hover:bg-[hsl(var(--bb-blue-soft))]"
+                  className="aq-btn aq-gloss aq-white group inline-flex items-center gap-2 rounded-full py-1 pl-1 pr-3 text-[12px]"
                 >
                   <span
                     className="flex h-6 min-w-6 items-center justify-center rounded-full px-1 text-[9.5px] font-bold tabular-nums text-white"
@@ -540,7 +540,7 @@ function GoalEditor({ goal }: { goal: number }) {
       <button
         type="button"
         onClick={() => setOpen((o) => !o)}
-        className="rounded-full border border-border/70 px-2.5 py-1 text-[11px] font-semibold text-muted-foreground transition-colors hover:text-foreground"
+        className="aq-btn aq-gloss aq-raise rounded-full border border-border/70 px-2.5 py-1 text-[11px] font-semibold text-muted-foreground hover:text-foreground"
       >
         Goal {goal}/day
       </button>
@@ -631,7 +631,7 @@ function TargetsDialog({ blueprint }: { blueprint: TestBlueprint }) {
                   type="button"
                   onClick={() => setTarget(String(p))}
                   className={cn(
-                    "rounded-full border px-3 py-1 text-[12px] font-semibold tabular-nums transition-colors",
+                    "aq-btn aq-gloss aq-raise rounded-full border px-3 py-1 text-[12px] font-semibold tabular-nums",
                     Number(target) === p
                       ? "border-[hsl(var(--bb-blue))] bg-[hsl(var(--bb-blue))] text-[hsl(var(--bb-blue-foreground))]"
                       : "border-border hover:bg-muted",

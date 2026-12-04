@@ -1,6 +1,7 @@
 import { useState } from "react";
 import { ChevronDown, ExternalLink } from "lucide-react";
-import { motion, AnimatePresence, useReducedMotion } from "framer-motion";
+import { motion, AnimatePresence } from "framer-motion";
+import { useReducedMotion } from "@/hooks/useReducedMotion";
 import type { AdvisorSource } from "@/lib/advisorStream";
 import { cn } from "@/lib/utils";
 
@@ -41,34 +42,33 @@ export function SourceList({
   const hidden = sources.length - visible.length;
 
   return (
-    <div className={cn("mt-3 rounded-xl border border-border bg-card/60 p-3", className)}>
-      <p className="text-[10px] font-semibold uppercase tracking-[0.14em] text-muted-foreground">
-        {sources.length === 1 ? "Source" : `${sources.length} sources`}
+    <div className={cn("mt-3", className)}>
+      <p className="mb-2 text-[11px] font-semibold uppercase tracking-[0.06em] text-[hsl(var(--adv-ink-3))]">
+        {sources.length === 1 ? "1 source" : `${sources.length} sources`}
       </p>
 
-      <ul className="mt-2 space-y-1.5">
+      <ul className="grid gap-1.5 sm:grid-cols-2">
         {visible.map((source, i) => (
-          <li key={source.url} className="flex items-start gap-2">
-            {/* The index is the citation number the answer refers to, so it has
-                to keep counting across the collapse rather than restarting. */}
-            <span className="mt-0.5 flex h-4 w-4 shrink-0 items-center justify-center rounded-[4px] bg-muted text-[10px] font-semibold tabular-nums text-muted-foreground">
-              {i + 1}
-            </span>
+          <li key={source.url} className="min-w-0">
             <a
               href={source.url}
               target="_blank"
               rel="noopener noreferrer nofollow"
-              className="group min-w-0 flex-1 rounded-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+              className="group flex min-w-0 items-start gap-2.5 rounded-[14px] border border-[hsl(var(--adv-line))] bg-[hsl(var(--adv-card))] px-3 py-2.5 transition-colors hover:border-[hsl(var(--adv-line-strong))] hover:bg-[hsl(var(--adv-hover))] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[hsl(var(--adv-accent))]"
             >
-              <span className="flex items-center gap-1 text-[13px] font-medium leading-snug text-foreground group-hover:underline">
-                <span className="truncate">{source.title}</span>
-                <ExternalLink className="h-3 w-3 shrink-0 text-muted-foreground" aria-hidden="true" />
+              {/* The index is the citation number the answer refers to, so it
+                  keeps counting across the collapse rather than restarting. */}
+              <span className="mt-px flex h-[18px] min-w-[18px] shrink-0 items-center justify-center rounded-md bg-[hsl(var(--adv-active))] px-1 text-[11px] font-medium tabular-nums text-[hsl(var(--adv-ink-2))]">
+                {i + 1}
               </span>
-              {/* The host, not the full URL: a signed or query-heavy link is
-                  three lines of noise, and what a reader checks is who
-                  published it. */}
-              <span className="block truncate text-[11px] text-muted-foreground">
-                {hostOf(source.url)}
+              <span className="min-w-0 flex-1">
+                <span className="flex items-center gap-1 text-[13px] font-medium leading-snug text-[hsl(var(--adv-ink))]">
+                  <span className="truncate">{source.title}</span>
+                  <ExternalLink className="h-3 w-3 shrink-0 text-[hsl(var(--adv-ink-3))] opacity-0 transition-opacity group-hover:opacity-100" aria-hidden="true" />
+                </span>
+                {/* The host, not the full URL: what a reader checks is who
+                    published it. */}
+                <span className="mt-0.5 block truncate text-[12px] text-[hsl(var(--adv-ink-3))]">{hostOf(source.url)}</span>
               </span>
             </a>
           </li>
@@ -79,7 +79,7 @@ export function SourceList({
         <button
           type="button"
           onClick={() => setOpen((v) => !v)}
-          className="mt-2 inline-flex items-center gap-1 rounded-sm text-[11px] font-medium text-muted-foreground transition-colors hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+          className="mt-2 inline-flex items-center gap-1 rounded-md text-[12.5px] font-medium text-[hsl(var(--adv-ink-3))] transition-colors hover:text-[hsl(var(--adv-ink))] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[hsl(var(--adv-accent))]"
         >
           <AnimatePresence initial={false} mode="wait">
             <motion.span
@@ -93,7 +93,7 @@ export function SourceList({
             </motion.span>
           </AnimatePresence>
           <ChevronDown
-            className={cn("h-3 w-3 transition-transform duration-200", open && "rotate-180")}
+            className={cn("h-3.5 w-3.5 transition-transform duration-200", open && "rotate-180")}
             aria-hidden="true"
           />
         </button>

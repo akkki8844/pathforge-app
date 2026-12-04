@@ -27,6 +27,8 @@ import { safeRedirectPath, DEFAULT_REDIRECT } from "@/lib/safeRedirect";
 
 const REDIRECT_KEY = "pathforge_pending_oauth_redirect";
 const PORTAL_KEY = "pathforge_pending_oauth_portal";
+const STARTED_AT_KEY = "pathforge_pending_oauth_started_at";
+const PENDING_OAUTH_TTL_MS = 15 * 60 * 1000;
 
 /**
  * Which sign-in surface started the round trip.
@@ -65,12 +67,23 @@ function drop(key: string): void {
 export function rememberPendingOAuth(redirectTo: string | undefined, portal: OAuthPortal): void {
   write(REDIRECT_KEY, safeRedirectPath(redirectTo));
   write(PORTAL_KEY, portal);
+  write(STARTED_AT_KEY, String(Date.now()));
 }
 
 /** Called if the provider handoff fails and the browser never leaves. */
 export function forgetPendingOAuth(): void {
   drop(REDIRECT_KEY);
   drop(PORTAL_KEY);
+  drop(STARTED_AT_KEY);
+}
+
+function pendingOAuthIsFresh(): boolean {
+  const startedAt = Number(read(STARTED_AT_KEY));
+  if (!Number.isFinite(startedAt) || Date.now() - startedAt > PENDING_OAUTH_TTL_MS) {
+    forgetPendingOAuth();
+    return false;
+  }
+  return true;
 }
 
 /**
@@ -82,12 +95,14 @@ export function forgetPendingOAuth(): void {
  * finished handling the return — see `consumePendingOAuth`.
  */
 export function peekPendingOAuthPortal(): OAuthPortal | null {
+  if (!pendingOAuthIsFresh()) return null;
   const value = read(PORTAL_KEY);
   return value === "counsellor" || value === "student" ? value : null;
 }
 
 /** True when an OAuth round trip is still waiting to be handled. */
 export function hasPendingOAuth(): boolean {
+  if (!pendingOAuthIsFresh()) return false;
   return read(REDIRECT_KEY) !== null || read(PORTAL_KEY) !== null;
 }
 

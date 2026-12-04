@@ -1,15 +1,17 @@
 import { useEffect, useMemo, useRef, useState } from "react";
-import { ImageIcon, Loader2, Paperclip, Send, Smile, X } from "lucide-react";
+import { ImageIcon, Loader2, Mic, Paperclip, Send, Smile, Trash2, X } from "lucide-react";
 import { toast } from "sonner";
 import { cn } from "@/lib/utils";
 import { Button } from "@/components/ui/button";
 import { Textarea } from "@/components/ui/textarea";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
-import { motion, useReducedMotion } from "framer-motion";
+import { motion } from "framer-motion";
+import { useReducedMotion } from "@/hooks/useReducedMotion";
 import { transition } from "@/lib/motion";
 import { EmojiPicker } from "./EmojiPicker";
 import { PersonAvatar } from "./PersonAvatar";
 import { PollComposerButton } from "./PollCard";
+import { PathbotAvatar } from "@/components/comms/pathbot/PathbotAvatar";
 import { fileSize } from "@/lib/comms/format";
 import { displayName, type Person, type PersonMap } from "@/hooks/comms/usePeople";
 import { ATTACHMENT_MAX_BYTES, ATTACHMENT_TYPES, type ChatMessage } from "@/hooks/comms/useMessages";
@@ -47,7 +49,10 @@ export function Composer({
   onTyping,
   isSending,
   disabled,
-  placeholder = "Write a message…",
+  placeholder = "Message",
+  pathbot = false,
+  seed,
+  showHint = true,
 }: {
   /** Ids of everyone in this conversation, for mention autocomplete. */
   members: string[];
@@ -59,6 +64,12 @@ export function Composer({
   isSending: boolean;
   disabled?: boolean;
   placeholder?: string;
+  /** Offer @Pathbot first in the mention list (Pathbot answers in the chat). */
+  pathbot?: boolean;
+  /** Put this text in the box and focus it; a new nonce repeats it. */
+  seed?: { text: string; nonce: number } | null;
+  /** The keyboard hint line under the box. */
+  showHint?: boolean;
 }) {
   const [text, setText] = useState("");
   const [files, setFiles] = useState<File[]>([]);
@@ -68,10 +79,10 @@ export function Composer({
   const textareaRef = useRef<HTMLTextAreaElement>(null);
   const fileInputRef = useRef<HTMLInputElement>(null);
 
-  const candidates = useMemo(() => {
+  const candidates = useMemo<Candidate[]>(() => {
     if (mentionQuery === null) return [];
     const q = mentionQuery.toLowerCase();
-    return members
+    const list: Candidate[] = members
       .map((id) => people[id])
       .filter((p): p is Person => !!p)
       .filter(
@@ -79,7 +90,22 @@ export function Composer({
           q === "" || displayName(p).toLowerCase().includes(q),
       )
       .slice(0, 6);
-  }, [mentionQuery, members, people]);
+    // Pathbot first, the way Meta AI heads WhatsApp's @ list.
+    if (pathbot && "pathbot".startsWith(q.trim())) list.unshift(PATHBOT_CANDIDATE);
+    return list;
+  }, [mentionQuery, members, people, pathbot]);
+
+  // Seeded text (the header's Pathbot button puts "@Pathbot " here).
+  useEffect(() => {
+    if (!seed) return;
+    setText((prev) => (prev.trim() ? `${prev.trimEnd()} ${seed.text}` : seed.text));
+    requestAnimationFrame(() => {
+      const el = textareaRef.current;
+      el?.focus();
+      const end = el?.value.length ?? 0;
+      el?.setSelectionRange(end, end);
+    });
+  }, [seed]);
 
   useEffect(() => setActiveIndex(0), [mentionQuery]);
 
@@ -107,12 +133,13 @@ export function Composer({
     setMentionQuery(match ? match[1] : null);
   };
 
-  const applyMention = (person: Person) => {
+  const applyMention = (person: Candidate) => {
     const el = textareaRef.current;
     const caret = el?.selectionStart ?? text.length;
     const before = text.slice(0, caret);
     const after = text.slice(caret);
-    const replaced = before.replace(/@([\w .'-]{0,40})$/, `@${displayName(person)} `);
+    const label = isPathbot(person) ? "Pathbot" : displayName(person);
+    const replaced = before.replace(/@([\w .'-]{0,40})$/, `@${label} `);
     const next = replaced + after;
     setText(next);
     setMentionQuery(null);
@@ -160,6 +187,76 @@ export function Composer({
 
   const canSend = (text.trim().length > 0 || files.length > 0) && !isSending && !disabled;
 
+  // -- Voice messages --------------------------------------------------------
+  const recorderRef = useRef<MediaRecorder | null>(null);
+  const chunksRef = useRef<Blob[]>([]);
+  const keepRef = useRef(false);
+  const [recording, setRecording] = useState(false);
+  const [recordStart, setRecordStart] = useState(0);
+  const [recordSecs, setRecordSecs] = useState(0);
+  const canRecord =
+    typeof window !== "undefined" &&
+    typeof window.MediaRecorder !== "undefined" &&
+    !!navigator.mediaDevices?.getUserMedia;
+
+  useEffect(() => {
+    if (!recording) return;
+    const t = window.setInterval(() => setRecordSecs(Math.floor((Date.now() - recordStart) / 1000)), 250);
+    return () => window.clearInterval(t);
+  }, [recording, recordStart]);
+
+  // Leaving the chat mid-recording stops the microphone without sending.
+  useEffect(
+    () => () => {
+      keepRef.current = false;
+      const r = recorderRef.current;
+      if (r && r.state !== "inactive") r.stop();
+    },
+    [],
+  );
+
+  const startRecording = async () => {
+    if (!canRecord || disabled) return;
+    try {
+      const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+      const type = ["audio/webm;codecs=opus", "audio/webm", "audio/mp4", "audio/ogg"].find(
+        (t) => MediaRecorder.isTypeSupported?.(t),
+      );
+      const rec = new MediaRecorder(stream, type ? { mimeType: type } : undefined);
+      chunksRef.current = [];
+      keepRef.current = false;
+      rec.ondataavailable = (e) => {
+        if (e.data.size > 0) chunksRef.current.push(e.data);
+      };
+      rec.onstop = () => {
+        stream.getTracks().forEach((t) => t.stop());
+        setRecording(false);
+        if (!keepRef.current) return;
+        const mime = (rec.mimeType || type || "audio/webm").split(";")[0];
+        const blob = new Blob(chunksRef.current, { type: mime });
+        if (blob.size < 800) return;
+        const ext = mime.includes("mp4") ? "m4a" : mime.includes("ogg") ? "ogg" : "webm";
+        const file = new File([blob], `voice-${Date.now()}.${ext}`, { type: mime });
+        onSend({ body: "", mentions: [], files: [file], replyToId: replyTo?.id ?? null });
+        onCancelReply();
+      };
+      recorderRef.current = rec;
+      rec.start();
+      setRecordStart(Date.now());
+      setRecordSecs(0);
+      setRecording(true);
+    } catch {
+      toast.error("Pathforge can't use your microphone. Allow it in your browser to send voice messages.");
+    }
+  };
+
+  const stopRecording = (keep: boolean) => {
+    keepRef.current = keep;
+    const r = recorderRef.current;
+    if (r && r.state !== "inactive") r.stop();
+    else setRecording(false);
+  };
+
   const submit = () => {
     if (!canSend) return;
     onSend({
@@ -175,7 +272,9 @@ export function Composer({
   };
 
   const isTouch =
-    typeof window !== "undefined" && window.matchMedia?.("(pointer: coarse)").matches;
+    typeof window !== "undefined" &&
+    typeof window.matchMedia === "function" &&
+    window.matchMedia("(pointer: coarse)").matches;
 
   const reduced = useReducedMotion();
 
@@ -222,19 +321,19 @@ export function Composer({
         addFiles(e.dataTransfer?.files ?? null);
       }}
       className={cn(
-        "relative shrink-0 border-t border-border/60 bg-card/90 px-3 py-3 backdrop-blur-md transition-colors sm:px-5 sm:py-4",
-        dragging && "bg-accent/[0.08]",
+        "relative shrink-0 border-t border-border bg-background px-3 py-3 transition-colors sm:px-4",
+        dragging && "bg-primary/[0.08]",
       )}
     >
       {dragging && (
-        <div className="pointer-events-none absolute inset-2 z-10 flex items-center justify-center rounded-2xl border-2 border-dashed border-accent bg-card/80 text-sm font-semibold text-accent">
+        <div className="pointer-events-none absolute inset-2 z-10 flex items-center justify-center rounded-lg border-2 border-dashed border-primary bg-background/90 text-sm font-medium text-primary">
           Drop to attach
         </div>
       )}
       {replyTo && (
-        <div className="mx-auto mb-2 flex w-full max-w-[62rem] items-start gap-2 rounded-xl border-l-[3px] border-accent bg-accent/[0.07] px-3 py-2">
+        <div className="mx-auto mb-2 flex w-full max-w-[62rem] items-start gap-2 rounded-md border border-l-[3px] border-border border-l-primary bg-muted/50 px-3 py-2">
           <div className="min-w-0 flex-1">
-            <p className="text-xs font-semibold text-accent">
+            <p className="text-xs font-semibold text-primary">
               Replying to {displayName(people[replyTo.sender_id])}
             </p>
             <p className="mt-0.5 line-clamp-2 text-xs text-muted-foreground">
@@ -279,10 +378,10 @@ export function Composer({
           <ul
             role="listbox"
             aria-label="Mention someone"
-            className="absolute bottom-full left-0 z-20 mb-2 w-64 overflow-hidden rounded-xl border border-border bg-popover shadow-lg"
+            className="absolute bottom-full left-0 z-20 mb-2 w-64 overflow-hidden rounded-md border border-border bg-popover p-1 shadow-md"
           >
             {candidates.map((p, i) => (
-              <li key={p.user_id}>
+              <li key={isPathbot(p) ? "pathbot" : p.user_id}>
                 <button
                   type="button"
                   role="option"
@@ -291,18 +390,29 @@ export function Composer({
                   onClick={() => applyMention(p)}
                   className={cn(
                     "flex w-full items-center gap-2.5 px-3 py-2 text-left text-sm",
-                    i === activeIndex ? "bg-accent/10 text-accent" : "hover:bg-muted/60",
+                    i === activeIndex ? "bg-accent text-accent-foreground" : "hover:bg-accent/60",
                   )}
                 >
-                  <PersonAvatar person={p} size="xs" />
-                  <span className="truncate">{displayName(p)}</span>
+                  {isPathbot(p) ? (
+                    <>
+                      <PathbotAvatar className="size-6" />
+                      <span className="min-w-0 flex-1 truncate">
+                        Pathbot <span className="text-xs text-muted-foreground">AI assistant</span>
+                      </span>
+                    </>
+                  ) : (
+                    <>
+                      <PersonAvatar person={p} size="xs" />
+                      <span className="truncate">{displayName(p)}</span>
+                    </>
+                  )}
                 </button>
               </li>
             ))}
           </ul>
         )}
 
-        <div className="mx-auto flex w-full max-w-[62rem] items-end gap-1 rounded-[1.6rem] border border-border/70 bg-muted/40 px-2 py-2 shadow-sm transition-colors focus-within:border-accent/45 focus-within:bg-card focus-within:shadow-md">
+        <div className="mx-auto flex w-full max-w-[62rem] items-end gap-1 rounded-lg border border-input bg-background p-1.5 shadow-sm transition-[border-color,box-shadow] focus-within:border-ring focus-within:ring-[3px] focus-within:ring-ring/20">
           <input
             ref={fileInputRef}
             type="file"
@@ -322,7 +432,7 @@ export function Composer({
                 size="icon"
                 aria-label="Insert an emoji"
                 disabled={disabled}
-                className="mb-0.5 h-9 w-9 shrink-0 rounded-full text-muted-foreground hover:bg-background hover:text-foreground"
+                className="mb-0.5 h-9 w-9 shrink-0 text-muted-foreground hover:text-foreground"
               >
                 <Smile className="h-[1.15rem] w-[1.15rem]" />
               </Button>
@@ -344,7 +454,7 @@ export function Composer({
             aria-label="Attach a file"
             disabled={disabled || files.length >= 5}
             onClick={() => fileInputRef.current?.click()}
-            className="mb-0.5 h-9 w-9 shrink-0 rounded-full text-muted-foreground hover:bg-background hover:text-foreground"
+            className="mb-0.5 h-9 w-9 shrink-0 text-muted-foreground hover:text-foreground"
           >
             <Paperclip className="h-4 w-4" />
           </Button>
@@ -355,7 +465,7 @@ export function Composer({
             aria-label="Attach an image"
             disabled={disabled || files.length >= 5}
             onClick={() => fileInputRef.current?.click()}
-            className="mb-0.5 h-9 w-9 shrink-0 rounded-full text-muted-foreground hover:bg-background hover:text-foreground"
+            className="mb-0.5 hidden h-9 w-9 shrink-0 sm:inline-flex text-muted-foreground hover:text-foreground"
           >
             <ImageIcon className="h-4 w-4" />
           </Button>
@@ -369,6 +479,7 @@ export function Composer({
 
           <Textarea
             ref={textareaRef}
+            aria-hidden={recording || undefined}
             value={text}
             onChange={(e) => updateText(e.target.value)}
             // A screenshot in the clipboard is an attachment, not text. Only
@@ -422,41 +533,83 @@ export function Composer({
             disabled={disabled}
             placeholder={placeholder}
             aria-label="Message"
-            className="min-h-[40px] resize-none border-0 bg-transparent px-2 py-2.5 text-[0.9375rem] shadow-none placeholder:text-muted-foreground/70 focus-visible:ring-0"
+            className={cn("min-h-[40px] resize-none border-0 bg-transparent px-2 py-2.5 text-[0.9375rem] shadow-none placeholder:text-muted-foreground/70 focus-visible:ring-0", recording && "hidden")}
+            style={{ boxShadow: "none" }}
           />
 
           {/* The send button grows into its colour the moment there is
               something to send, which is the one bit of feedback that tells you
               Enter will do anything. */}
+          {recording ? (
+            <div className="flex min-h-[40px] flex-1 items-center gap-3 px-2" role="status" aria-live="polite">
+              <span className="h-2.5 w-2.5 animate-pulse rounded-full bg-destructive" aria-hidden="true" />
+              <span className="text-sm tabular-nums text-foreground">
+                {Math.floor(recordSecs / 60)}:{String(recordSecs % 60).padStart(2, "0")}
+              </span>
+              <span className="truncate text-xs text-muted-foreground">Recording voice message</span>
+              <button
+                type="button"
+                onClick={() => stopRecording(false)}
+                aria-label="Cancel voice message"
+                className="ml-auto inline-flex h-9 w-9 items-center justify-center rounded-md text-muted-foreground hover:bg-accent hover:text-destructive"
+              >
+                <Trash2 className="h-4 w-4" />
+              </button>
+            </div>
+          ) : null}
+
+          {!recording && !canSend && canRecord && files.length === 0 ? (
+            <motion.button
+              type="button"
+              onClick={() => void startRecording()}
+              disabled={disabled || isSending}
+              aria-label="Record a voice message"
+              whileTap={reduced ? undefined : { scale: 0.9 }}
+              transition={transition.spring}
+              className="inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-md bg-primary text-primary-foreground transition-colors hover:bg-primary/90 disabled:opacity-50"
+            >
+              {isSending ? <Loader2 className="h-[1.15rem] w-[1.15rem] animate-spin" /> : <Mic className="h-4 w-4" />}
+            </motion.button>
+          ) : (
           <motion.button
             type="button"
-            onClick={submit}
-            disabled={!canSend}
-            aria-label="Send message"
+            onClick={recording ? () => stopRecording(true) : submit}
+            disabled={recording ? false : !canSend}
+            aria-label={recording ? "Send voice message" : "Send message"}
             animate={reduced ? undefined : { scale: canSend ? 1 : 0.88 }}
             whileTap={canSend && !reduced ? { scale: 0.9 } : undefined}
             transition={transition.spring}
             className={cn(
-              "mb-0.5 inline-flex h-10 w-10 shrink-0 items-center justify-center rounded-full transition-colors",
-              canSend
-                ? "bg-accent text-accent-foreground shadow-md hover:bg-accent/90"
+              "inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-md transition-colors",
+              canSend || recording
+                ? "bg-primary text-primary-foreground hover:bg-primary/90"
                 : "cursor-not-allowed bg-muted text-muted-foreground",
             )}
           >
             {isSending ? (
               <Loader2 className="h-[1.15rem] w-[1.15rem] animate-spin" />
             ) : (
-              <Send className="h-[1.15rem] w-[1.15rem]" />
+              <Send className="h-4 w-4" />
             )}
           </motion.button>
+          )}
         </div>
       </div>
 
+      {showHint && (
       <p className="mx-auto mt-2 w-full max-w-[62rem] px-3 text-[0.625rem] text-muted-foreground">
         {isTouch
           ? "Use @ to mention someone · swipe a message right to reply"
           : "Enter to send · Shift + Enter for a new line · @ to mention · double-click a message to reply"}
       </p>
+      )}
     </div>
   );
+}
+
+/** The mention list holds people, plus Pathbot where it is offered. */
+const PATHBOT_CANDIDATE = { pathbot: true } as const;
+type Candidate = Person | typeof PATHBOT_CANDIDATE;
+function isPathbot(c: Candidate): c is typeof PATHBOT_CANDIDATE {
+  return (c as { pathbot?: boolean }).pathbot === true;
 }

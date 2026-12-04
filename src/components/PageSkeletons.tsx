@@ -361,6 +361,56 @@ function OutcomesSkeleton() {
   );
 }
 
+/** Outcomes as a record: a cover block, a contents rail, the timeline and the sheet. */
+function ProfileSkeleton() {
+  return (
+    <div className="mx-auto w-full max-w-[1120px] px-4 pb-10 pt-5 sm:px-6 sm:pt-8">
+      <div className="space-y-5 rounded-xl border bg-card p-5 sm:p-8">
+        <div className="flex items-start gap-4 sm:gap-6">
+          <B className="h-16 w-16 shrink-0 rounded-full sm:h-24 sm:w-24" d={0} />
+          <div className="flex-1 space-y-3 pt-1">
+            <B className="h-3 w-20 rounded-full" d={1} />
+            <B className="h-8 w-64 max-w-full rounded-lg" d={1} />
+            <B className="h-4 w-72 max-w-full rounded-full" d={2} />
+          </div>
+        </div>
+        <div className="grid grid-cols-2 gap-4 border-t pt-5 sm:grid-cols-4">
+          {[0, 1, 2, 3].map((i) => (
+            <div key={i} className="space-y-2">
+              <B className="h-3 w-16 rounded-full" d={2 + i * 0.3} />
+              <B className="h-7 w-14 rounded-md" d={2 + i * 0.3} />
+            </div>
+          ))}
+        </div>
+        <div className="flex gap-2">
+          <B className="h-10 w-36 rounded-md" d={3} />
+          <B className="h-10 w-48 rounded-md" d={3} />
+        </div>
+      </div>
+      <div className="mt-8 grid items-start gap-10 lg:grid-cols-[13rem_minmax(0,1fr)]">
+        <div className="hidden space-y-3 lg:block">
+          <B className="h-3 w-20 rounded-full" d={3} />
+          <B className="h-2 w-full rounded-full" d={4} />
+          {[0, 1, 2, 3, 4, 5, 6].map((i) => (
+            <B key={i} className="h-4 w-full rounded-md" d={4 + i * 0.2} />
+          ))}
+        </div>
+        <div className="space-y-6">
+          <div className="space-y-3 rounded-xl border bg-card p-5 sm:p-8">
+            <B className="h-6 w-32 rounded-lg" d={4} />
+            {[0, 1, 2, 3].map((i) => (
+              <B key={i} className="h-3 rounded-full" style={{ width: `${70 - i * 12}%`, marginLeft: `${i * 9}%` }} d={5 + i * 0.3} />
+            ))}
+          </div>
+          <div className="rounded-xl border bg-card p-5 sm:p-8">
+            <Rows n={3} d={6} avatar />
+          </div>
+        </div>
+      </div>
+    </div>
+  );
+}
+
 function SettingsSkeleton() {
   return (
     <div className="section-container space-y-8 py-8 sm:py-10">
@@ -476,7 +526,7 @@ function AuthSkeleton() {
 
 export type PageSkeletonKind =
   | "generic" | "dashboard" | "journey" | "advisor" | "messages" | "calendar"
-  | "list" | "docs" | "editor" | "form" | "outcomes" | "settings" | "testprep"
+  | "list" | "docs" | "editor" | "form" | "outcomes" | "profile" | "settings" | "testprep"
   | "marketing" | "landing" | "auth";
 
 const VARIANTS: Record<PageSkeletonKind, () => JSX.Element> = {
@@ -491,6 +541,7 @@ const VARIANTS: Record<PageSkeletonKind, () => JSX.Element> = {
   editor: EditorSkeleton,
   form: FormSkeleton,
   outcomes: OutcomesSkeleton,
+  profile: ProfileSkeleton,
   settings: SettingsSkeleton,
   testprep: TestPrepSkeleton,
   marketing: MarketingSkeleton,
@@ -515,7 +566,8 @@ function pageSkeletonFor(pathname: string): PageSkeletonKind {
   if (is("/calendar", "/routine", "/weekly-planner")) return "calendar";
   if (is("/docs")) return "docs";
   if (is("/essays", "/resume", "/application", "/application-builder", "/profile-builder", "/linkedin")) return "form";
-  if (is("/outcomes", "/college-readiness", "/admissions-probability")) return "outcomes";
+  if (is("/outcomes")) return "profile";
+  if (is("/college-readiness", "/admissions-probability")) return "outcomes";
   if (is("/profile")) return "settings";
   if (is("/test-prep")) return "testprep";
   if (is("/pricing", "/about", "/contact", "/faq", "/terms", "/privacy", "/refund-policy", "/cookie-policy", "/cookies", "/guides")) return "marketing";

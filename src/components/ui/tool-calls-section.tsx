@@ -1,189 +1,320 @@
-import { useState, type ReactNode } from "react";
-import { ChevronDown, Wrench } from "lucide-react";
-import { cn } from "@/lib/utils";
+"use client";
 
-/**
- * The receipt strip: everything a turn actually did, collapsed to one line.
- *
- * A settled tool call is worth keeping and not worth reading twice, so this
- * shows the count and the icons by default and opens into the trace — each
- * call on a connector line, with its input and output behind a second click.
- *
- * Nothing is inferred. `message` is the caller's own description of what the
- * call did; when there isn't one the tool's name is shown as-is rather than a
- * sentence written to sound like a summary. A call with no input and no output
- * recorded simply does not expand.
- */
+import type { ReactNode } from "react";
+import { useMemo, useState } from "react";
+
+import {
+  HugeiconsIcon,
+  ArrowDown01Icon,
+  ToolsIcon,
+} from "@/components/ui/tool-calls-section-utils/icons";
+import { cn } from "@/lib/utils";
+import {
+  formatToolName,
+  getToolCategoryIcon,
+} from "@/components/ui/tool-calls-section-utils/tool-icons";
+import { CompactMarkdown } from "@/components/ui/tool-calls-section-utils/compact-markdown";
+
+// ============================================================================
+// Types
+// ============================================================================
 
 export interface ToolCallEntry {
-  /** The tool's own name. Shown verbatim when there is no `message`. */
-  toolName: string;
-  /** What the call did, in the caller's words. */
+  /** Name of the tool that was called */
+  tool_name: string;
+  /** Category/integration the tool belongs to (e.g., "gmail", "search", "memory") */
+  tool_category: string;
+  /** Human-readable message describing what the tool did */
   message?: string;
-  /** Group it belongs to, e.g. "navigation". Hidden when absent. */
-  category?: string;
-  /** Icon for the call. Falls back to a wrench. */
-  icon?: ReactNode;
-  /** Arguments the call was made with. */
-  inputs?: Record<string, unknown> | null;
-  /** What came back. */
-  output?: string | null;
-  /** Rendered muted with a line through it — a call that did not run. */
-  refused?: boolean;
+  /** Whether to show the category label (default: true) */
+  show_category?: boolean;
+  /** Unique ID for this tool call */
+  tool_call_id?: string;
+  /** Input parameters passed to the tool */
+  inputs?: Record<string, unknown>;
+  /** Output/result from the tool */
+  output?: string;
+  /** URL to custom icon for integrations */
+  icon_url?: string;
+  /** Friendly name for the integration (e.g., "Linear", "Slack") */
+  integration_name?: string;
+}
+
+export interface IntegrationInfo {
+  iconUrl?: string;
+  name?: string;
 }
 
 export interface ToolCallsSectionProps {
-  calls: readonly ToolCallEntry[];
-  /** How many icons to stack before collapsing to a count. */
-  maxIcons?: number;
+  /** Array of tool call entries to display */
+  toolCalls: ToolCallEntry[];
+  /** Optional map of integration IDs to their info for icon/name lookup */
+  integrations?: Map<string, IntegrationInfo>;
+  /** Maximum number of icons to show in the stacked display (default: 10) */
+  maxIconsToShow?: number;
+  /** Whether to start with the accordion expanded (default: false) */
   defaultExpanded?: boolean;
+  /** Custom class name for the container */
+  className?: string;
+  /** Custom icon size (default: 21) */
+  iconSize?: number;
+  /** Custom icon renderer override */
+  renderIcon?: (call: ToolCallEntry, size: number) => ReactNode;
+  /** Custom content renderer override for inputs/outputs */
+  renderContent?: (content: unknown) => ReactNode;
+}
+
+// ============================================================================
+// Helper Components
+// ============================================================================
+
+interface ChevronIconProps {
+  isExpanded: boolean;
+  size?: number;
   className?: string;
 }
 
-function humanise(name: string): string {
-  return name
-    .replace(/[_-]+/g, " ")
-    .replace(/\b\w/g, (c) => c.toUpperCase());
-}
-
-function Chevron({ open, className }: { open: boolean; className?: string }) {
+function ChevronIcon({
+  isExpanded,
+  size = 18,
+  className = "",
+}: ChevronIconProps) {
   return (
-    <ChevronDown
+    <HugeiconsIcon
+      icon={ArrowDown01Icon}
+      size={size}
       className={cn(
-        "h-3.5 w-3.5 shrink-0 transition-transform duration-200",
-        open && "rotate-180",
+        "transition-transform duration-200",
+        isExpanded && "rotate-180",
         className,
       )}
     />
   );
 }
 
+// ============================================================================
+// Main Component
+// ============================================================================
+
 export function ToolCallsSection({
-  calls,
-  maxIcons = 6,
+  toolCalls,
+  integrations,
+  maxIconsToShow = 10,
   defaultExpanded = false,
   className,
+  iconSize = 21,
+  renderIcon,
+  renderContent,
 }: ToolCallsSectionProps) {
-  const [open, setOpen] = useState(defaultExpanded);
-  const [openCalls, setOpenCalls] = useState<Set<number>>(() => new Set());
+  const [isExpanded, setIsExpanded] = useState(defaultExpanded);
+  const [expandedCalls, setExpandedCalls] = useState<Set<number>>(new Set());
 
-  if (calls.length === 0) return null;
+  // Create a lookup map for custom integrations by id
+  const integrationLookup = useMemo(() => {
+    if (integrations) return integrations;
+    return new Map<string, IntegrationInfo>();
+  }, [integrations]);
 
-  const toggleCall = (i: number) =>
-    setOpenCalls((prev) => {
+  // Helper to get icon_url with fallback to integrations lookup
+  const getIconUrl = (call: ToolCallEntry): string | undefined => {
+    if (call.icon_url) return call.icon_url;
+    const integration = integrationLookup.get(call.tool_category);
+    return integration?.iconUrl;
+  };
+
+  // Helper to get integration_name with fallback to integrations lookup
+  const getIntegrationName = (call: ToolCallEntry): string | undefined => {
+    if (call.integration_name) return call.integration_name;
+    const integration = integrationLookup.get(call.tool_category);
+    return integration?.name;
+  };
+
+  const toggleCallExpansion = (index: number) => {
+    setExpandedCalls((prev) => {
       const next = new Set(prev);
-      if (next.has(i)) next.delete(i);
-      else next.add(i);
+      if (next.has(index)) next.delete(index);
+      else next.add(index);
       return next;
     });
+  };
 
-  const shown = calls.slice(0, maxIcons);
-  const overflow = calls.length - shown.length;
+  if (toolCalls.length === 0) return null;
+
+  // Default icon renderer
+  const defaultRenderIcon = (call: ToolCallEntry, size: number) => {
+    const icon = getToolCategoryIcon(
+      call.tool_category || "general",
+      { width: size, height: size },
+      getIconUrl(call),
+    );
+    return (
+      icon || (
+        <div className="p-1 min-w-8 min-h-8 bg-zinc-200 dark:bg-zinc-800 rounded-lg text-zinc-600 dark:text-zinc-400 backdrop-blur">
+          <HugeiconsIcon icon={ToolsIcon} size={size} />
+        </div>
+      )
+    );
+  };
+
+  const iconRenderer = renderIcon || defaultRenderIcon;
+
+  // Default content renderer
+  const defaultRenderContent = (content: unknown) => (
+    <CompactMarkdown content={content} />
+  );
+
+  const contentRenderer = renderContent || defaultRenderContent;
+
+  // Render stacked rotated icons (deduplicated by category for cleaner display)
+  const renderStackedIcons = () => {
+    const seenCategories = new Set<string>();
+    const uniqueIcons = toolCalls.filter((call) => {
+      const category = call.tool_category || "general";
+      if (seenCategories.has(category)) return false;
+      seenCategories.add(category);
+      return true;
+    });
+    const displayIcons = uniqueIcons.slice(0, maxIconsToShow);
+
+    return (
+      <div className="flex min-h-8 items-center -space-x-2">
+        {displayIcons.map((call, index) => (
+          <div
+            key={`${call.tool_name}-${index}`}
+            className="relative flex min-w-8 items-center justify-center"
+            style={{
+              rotate:
+                displayIcons.length > 1
+                  ? index % 2 === 0
+                    ? "8deg"
+                    : "-8deg"
+                  : "0deg",
+              zIndex: index,
+            }}
+          >
+            {iconRenderer(call, iconSize)}
+          </div>
+        ))}
+        {uniqueIcons.length > maxIconsToShow && (
+          <div className="z-0 flex size-7 min-h-7 min-w-7 items-center justify-center rounded-lg bg-zinc-200 dark:bg-zinc-700/60 text-xs text-zinc-600 dark:text-zinc-500 font-normal">
+            +{uniqueIcons.length - maxIconsToShow}
+          </div>
+        )}
+      </div>
+    );
+  };
 
   return (
-    <div className={cn("w-fit max-w-full", className)}>
+    <div className={cn("w-fit max-w-[35rem]", className)}>
+      {/* Collapsible Header */}
       <button
         type="button"
-        onClick={() => setOpen((v) => !v)}
-        className="flex items-center gap-2 py-1.5 text-muted-foreground transition-colors hover:text-foreground"
-        aria-expanded={open}
+        onClick={() => setIsExpanded(!isExpanded)}
+        className="flex items-center gap-2 hover:text-zinc-900 dark:hover:text-white text-zinc-500 cursor-pointer py-2"
       >
-        <span className="flex min-h-7 items-center -space-x-1.5">
-          {shown.map((call, i) => (
-            <span
-              key={`${call.toolName}-${i}`}
-              className="relative flex h-7 w-7 items-center justify-center rounded-lg border border-border bg-card"
-              style={{
-                rotate: shown.length > 1 ? (i % 2 === 0 ? "7deg" : "-7deg") : "0deg",
-                zIndex: i,
-              }}
-            >
-              {call.icon ?? <Wrench className="h-3.5 w-3.5" />}
-            </span>
-          ))}
-          {overflow > 0 && (
-            <span className="z-0 flex h-7 w-7 items-center justify-center rounded-lg border border-border bg-muted text-[11px] tabular-nums">
-              +{overflow}
-            </span>
-          )}
+        {renderStackedIcons()}
+        <span className="text-xs font-medium transition-all duration-200">
+          Used {toolCalls.length} tool
+          {toolCalls.length > 1 ? "s" : ""}
         </span>
-        <span className="text-xs font-medium">
-          {calls.length === 1 ? "1 action" : `${calls.length} actions`}
-        </span>
-        <Chevron open={open} />
+        <ChevronIcon isExpanded={isExpanded} />
       </button>
 
+      {/* Collapsible Content */}
       <div
         className={cn(
-          "grid transition-all duration-200",
-          open ? "grid-rows-[1fr] opacity-100" : "grid-rows-[0fr] opacity-0",
+          "overflow-hidden transition-all duration-200",
+          isExpanded ? "max-h-[2000px] opacity-100" : "max-h-0 opacity-0",
         )}
       >
-        <div className="overflow-hidden">
-          <div className="pt-1">
-            {calls.map((call, i) => {
-              const hasDetail =
-                (!!call.inputs && Object.keys(call.inputs).length > 0) || !!call.output;
-              const isOpen = openCalls.has(i);
-              return (
-                <div key={`${call.toolName}-row-${i}`} className="flex items-stretch gap-2.5">
-                  <div className="flex flex-col items-center self-stretch">
-                    <span className="flex h-7 w-7 shrink-0 items-center justify-center rounded-lg border border-border bg-card text-muted-foreground">
-                      {call.icon ?? <Wrench className="h-3.5 w-3.5" />}
-                    </span>
-                    {i < calls.length - 1 && <span className="min-h-3 w-px flex-1 bg-border" />}
+        <div className="space-y-0 pt-1">
+          {toolCalls.map((call, index) => {
+            const hasCategoryText =
+              call.show_category !== false &&
+              call.tool_category &&
+              call.tool_category !== "unknown";
+            const hasDetails = call.inputs || call.output;
+            const isCallExpanded = expandedCalls.has(index);
+
+            return (
+              <div
+                key={`${call.tool_name}-step-${index}`}
+                className="flex items-stretch gap-2"
+              >
+                {/* Icon column with connector line */}
+                <div className="flex flex-col items-center self-stretch">
+                  <div className="min-h-8 min-w-8 flex items-center justify-center shrink-0">
+                    {iconRenderer(call, iconSize)}
                   </div>
-
-                  <div className="min-w-0 flex-1 pb-2">
-                    <button
-                      type="button"
-                      onClick={() => hasDetail && toggleCall(i)}
-                      className={cn(
-                        "flex items-center gap-1 pt-1.5 text-left",
-                        hasDetail ? "cursor-pointer" : "cursor-default",
-                      )}
-                      aria-expanded={hasDetail ? isOpen : undefined}
-                    >
-                      <span
-                        className={cn(
-                          "text-xs font-medium text-foreground",
-                          call.refused && "text-muted-foreground line-through",
-                        )}
-                      >
-                        {call.message || humanise(call.toolName)}
-                      </span>
-                      {hasDetail && <Chevron open={isOpen} className="h-3 w-3" />}
-                    </button>
-
-                    {call.category && (
-                      <p className="text-[11px] text-muted-foreground">{humanise(call.category)}</p>
-                    )}
-
-                    {isOpen && hasDetail && (
-                      <div className="mt-2 w-fit max-w-full space-y-2 rounded-xl bg-muted/60 p-3 text-[11px]">
-                        {!!call.inputs && Object.keys(call.inputs).length > 0 && (
-                          <div>
-                            <p className="mb-1 font-medium text-muted-foreground">Input</p>
-                            <pre className="overflow-x-auto whitespace-pre-wrap break-words font-mono text-[11px] leading-relaxed text-foreground">
-                              {JSON.stringify(call.inputs, null, 2)}
-                            </pre>
-                          </div>
-                        )}
-                        {call.output && (
-                          <div>
-                            <p className="mb-1 font-medium text-muted-foreground">Output</p>
-                            <p className="whitespace-pre-wrap break-words leading-relaxed text-foreground">
-                              {call.output}
-                            </p>
-                          </div>
-                        )}
-                      </div>
-                    )}
-                  </div>
+                  {index < toolCalls.length - 1 && (
+                    <div className="w-px flex-1 bg-zinc-300 dark:bg-zinc-700 min-h-4" />
+                  )}
                 </div>
-              );
-            })}
-          </div>
+
+                {/* Content column */}
+                <div className="flex-1 min-w-0">
+                  <button
+                    type="button"
+                    className={cn(
+                      "flex items-center gap-1 group/parent",
+                      hasDetails ? "cursor-pointer" : "",
+                      !hasCategoryText ? "pt-2" : "",
+                    )}
+                    onClick={() => hasDetails && toggleCallExpansion(index)}
+                  >
+                    <p
+                      className={cn(
+                        "text-xs text-zinc-600 dark:text-zinc-400 font-medium",
+                        hasDetails &&
+                          "group-hover/parent:text-zinc-900 dark:group-hover/parent:text-white",
+                      )}
+                    >
+                      {call.message || formatToolName(call.tool_name)}
+                    </p>
+                    {hasDetails && (
+                      <ChevronIcon isExpanded={isCallExpanded} size={14} />
+                    )}
+                  </button>
+
+                  {hasCategoryText && (
+                    <p className="text-[11px] text-zinc-400 dark:text-zinc-500 capitalize">
+                      {getIntegrationName(call) ||
+                        call.tool_category
+                          .replace(/_/g, " ")
+                          .split(" ")
+                          .map(
+                            (word) =>
+                              word.charAt(0).toUpperCase() +
+                              word.slice(1).toLowerCase(),
+                          )
+                          .join(" ")}
+                    </p>
+                  )}
+
+                  {isCallExpanded && hasDetails && (
+                    <div className="mt-2 space-y-2 text-[11px] bg-zinc-100 dark:bg-zinc-800/50 rounded-xl p-3 mb-3 w-fit">
+                      {call.inputs && Object.keys(call.inputs).length > 0 && (
+                        <div className="flex flex-col">
+                          <span className="text-zinc-400 dark:text-zinc-500 font-medium mb-1">
+                            Input
+                          </span>
+                          {contentRenderer(call.inputs)}
+                        </div>
+                      )}
+                      {call.output && (
+                        <div className="flex flex-col">
+                          <span className="text-zinc-400 dark:text-zinc-500 font-medium mb-1">
+                            Output
+                          </span>
+                          {contentRenderer(call.output)}
+                        </div>
+                      )}
+                    </div>
+                  )}
+                </div>
+              </div>
+            );
+          })}
         </div>
       </div>
     </div>

@@ -1,129 +1,135 @@
+import { memo, useState } from "react";
 import { cn } from "@/lib/utils";
 import {
-  AVATAR_PALETTES, resolveAvatar, type AvatarFace, type AvatarId, type AvatarPalette,
+  avatarChoice,
+  colorFor,
+  initialsOf,
+  LETTER_COLORS,
+  type AvatarChoice,
+  type AvatarConfig,
 } from "@/lib/avatars";
-
-/**
- * Renders a Pathforge avatar as inline SVG.
- *
- * The silhouette is a rounded hexagon — a waypoint marker, in keeping with a
- * "forge your path" brand, and deliberately not another rounded-square app
- * icon. The expression is punched out of it with the background colour, which
- * is why every face path is drawn in `cutout` rather than being a separate
- * filled shape — a real hole survives any backdrop.
- */
-
-/**
- * A regular pointy-top hexagon (100×100 viewBox, center 50,50, radius 42) with
- * each corner rounded by cutting 10px along both adjacent edges and joining
- * the cut points with a quadratic curve through the original vertex.
- * Precomputed rather than generated at runtime since the polygon is fixed.
- */
-const HEX_PATH =
-  "M58.66 13 L77.74 24 Q86.4 29 86.4 39 L86.4 61 Q86.4 71 77.74 76 " +
-  "L58.66 87 Q50 92 41.34 87 L22.26 76 Q13.6 71 13.6 61 L13.6 39 " +
-  "Q13.6 29 22.26 24 L41.34 13 Q50 8 58.66 13 Z";
-
-/** Expression geometry. Everything here is a hole in the token. */
-function Face({ face, cutout }: { face: AvatarFace; cutout: string }) {
-  const eye = { fill: cutout };
-  switch (face) {
-    case "focus": // ^ ^ — content, eyes closed in concentration
-      return (
-        <>
-          <path d="M28 56a10 10 0 0 1 18 0" fill="none" stroke={cutout} strokeWidth="6" strokeLinecap="round" />
-          <path d="M56 56a10 10 0 0 1 18 0" fill="none" stroke={cutout} strokeWidth="6" strokeLinecap="round" />
-        </>
-      );
-    case "calm": // — —
-      return (
-        <>
-          <rect x="26" y="52" width="22" height="6" rx="3" {...eye} />
-          <rect x="55" y="52" width="22" height="6" rx="3" {...eye} />
-        </>
-      );
-    case "spark": // ▲ ▲
-      return (
-        <>
-          <path d="M37 46l11 16H26z" {...eye} />
-          <path d="M66 46l11 16H55z" {...eye} />
-        </>
-      );
-    case "grind": // >∧<  — determined
-      return (
-        <>
-          <path d="M24 44l14 10-14 10" fill="none" stroke={cutout} strokeWidth="6" strokeLinecap="round" strokeLinejoin="round" />
-          <path d="M43 62l8-12 8 12" fill="none" stroke={cutout} strokeWidth="6" strokeLinecap="round" strokeLinejoin="round" />
-          <path d="M78 44L64 54l14 10" fill="none" stroke={cutout} strokeWidth="6" strokeLinecap="round" strokeLinejoin="round" />
-        </>
-      );
-    case "wink": // ● <
-      return (
-        <>
-          <circle cx="37" cy="54" r="9" {...eye} />
-          <path d="M74 44L60 54l14 10" fill="none" stroke={cutout} strokeWidth="6" strokeLinecap="round" strokeLinejoin="round" />
-        </>
-      );
-    case "visor": // ■ ■
-      return (
-        <>
-          <rect x="25" y="45" width="21" height="18" rx="3" {...eye} />
-          <rect x="55" y="45" width="21" height="18" rx="3" {...eye} />
-        </>
-      );
-    case "scholar": // ◠ ◠ under a tassel notch
-      return (
-        <>
-          <rect x="44" y="18" width="6" height="13" rx="3" {...eye} />
-          <circle cx="47" cy="34" r="5" {...eye} />
-          <path d="M28 62a10 10 0 0 1 18 0" fill="none" stroke={cutout} strokeWidth="6" strokeLinecap="round" />
-          <path d="M56 62a10 10 0 0 1 18 0" fill="none" stroke={cutout} strokeWidth="6" strokeLinecap="round" />
-        </>
-      );
-    case "beam": // ● ● wide open
-      return (
-        <>
-          <circle cx="36" cy="52" r="10" {...eye} />
-          <circle cx="67" cy="52" r="10" {...eye} />
-          <path d="M40 74a14 14 0 0 0 24 0" fill="none" stroke={cutout} strokeWidth="6" strokeLinecap="round" />
-        </>
-      );
-  }
-}
+import { AvatarImage } from "./AvatarImage";
+import { LiveAvatar } from "./LiveAvatar";
 
 interface Props {
-  /** Explicit avatar, or omit and pass `stored` + `seed` to resolve one. */
-  avatar?: AvatarId;
+  /** Explicit character, or omit and pass `stored` + `seed` to resolve one. */
+  avatar?: AvatarConfig;
   stored?: string | null;
-  /** Stable per-user string (the user id) used to pick a default. */
+  /** Stable per-user string (the user id): picks the default letters colour. */
   seed?: string;
+  /** The person's name, for their initials. */
+  name?: string | null;
   className?: string;
   size?: number;
-  /** Colour punched through the face. Match the surface behind the avatar. */
+  /** No longer used: avatars carry their own background. Kept so old call sites compile. */
   cutout?: string;
-  /** Draw the selected-state ring and glow. */
+  /** Draw the selected-state ring. */
   selected?: boolean;
+  /** Live preview with idle motion and pointer-follow, for characters. One per screen, not lists. */
+  animated?: boolean;
 }
 
-export function PathforgeAvatar({
-  avatar, stored, seed = "", className, size, cutout = "hsl(var(--card))", selected,
-}: Props) {
-  const id: AvatarId = avatar ?? resolveAvatar(stored, seed);
-  const fill = AVATAR_PALETTES[id.palette as AvatarPalette].fill;
-
+/** Initials on a colour, drawn as an svg so the type scales with the circle. */
+export function LetterAvatar({
+  name,
+  color,
+  className,
+  style,
+}: {
+  name: string | null | undefined;
+  color: number;
+  className?: string;
+  style?: React.CSSProperties;
+}) {
+  const text = initialsOf(name);
   return (
     <svg
       viewBox="0 0 100 100"
-      width={size}
-      height={size}
-      xmlns="http://www.w3.org/2000/svg"
-      className={cn("shrink-0", className)}
       aria-hidden
-      focusable="false"
-      style={selected ? { filter: `drop-shadow(0 0 6px ${fill}aa)` } : undefined}
+      className={cn("inline-block shrink-0 select-none rounded-full", className)}
+      style={style}
     >
-      <path d={HEX_PATH} fill={fill} />
-      <Face face={id.face} cutout={cutout} />
+      <circle cx="50" cy="50" r="50" fill={LETTER_COLORS[color]?.hex ?? LETTER_COLORS[0].hex} />
+      <text
+        x="50"
+        y="50"
+        dy="0.35em"
+        textAnchor="middle"
+        fill="#ffffff"
+        fontSize={text.length > 1 ? 38 : 44}
+        fontWeight={600}
+        letterSpacing={text.length > 1 ? "-0.5" : "0"}
+        style={{ fontFamily: "inherit" }}
+      >
+        {text}
+      </text>
     </svg>
   );
 }
+
+/** An uploaded photo; if it fails to load, the letters take its place. */
+function PhotoAvatar({
+  url,
+  name,
+  seed,
+  className,
+  style,
+}: {
+  url: string;
+  name: string | null | undefined;
+  seed: string;
+  className?: string;
+  style?: React.CSSProperties;
+}) {
+  const [broken, setBroken] = useState<string | null>(null);
+  if (broken === url) {
+    return <LetterAvatar name={name} color={colorFor(seed)} className={className} style={style} />;
+  }
+  return (
+    <img
+      src={url}
+      alt=""
+      aria-hidden
+      draggable={false}
+      decoding="async"
+      onError={() => setBroken(url)}
+      className={cn("inline-block shrink-0 select-none rounded-full bg-muted object-cover", className)}
+      style={style}
+    />
+  );
+}
+
+/**
+ * A person's profile picture, everywhere in the app: their initials on a
+ * colour by default, or the photo they uploaded, or the character they
+ * picked (see `src/lib/avatars.ts`).
+ *
+ * Characters are static by default: a bitmap painted off the main thread
+ * (see `src/lib/avatar/raster.ts`). The live version is opt-in for the one
+ * place a person is looking at their own character.
+ */
+export const PathforgeAvatar = memo(function PathforgeAvatar({
+  avatar, stored, seed = "", name, className, size, selected, animated,
+}: Props) {
+  const choice: AvatarChoice = avatar ? { kind: "character", config: avatar } : avatarChoice(stored, seed);
+  const ring = selected && "ring-2 ring-primary ring-offset-2 ring-offset-background";
+  const box = size !== undefined ? { width: size, height: size } : undefined;
+
+  if (choice.kind === "letters") {
+    return <LetterAvatar name={name} color={choice.color} className={cn(ring, className)} style={box} />;
+  }
+  if (choice.kind === "photo") {
+    return <PhotoAvatar url={choice.url} name={name} seed={seed} className={cn(ring, className)} style={box} />;
+  }
+  if (animated) {
+    return <LiveAvatar config={choice.config} className={cn("rounded-full", ring, className)} />;
+  }
+  return (
+    <AvatarImage
+      config={choice.config}
+      cssPx={size}
+      fixed={size !== undefined}
+      className={cn("inline-block shrink-0 select-none rounded-full", ring, className)}
+    />
+  );
+});

@@ -1,5 +1,6 @@
 import { serve } from "https://deno.land/std@0.168.0/http/server.ts";
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
+import { fetchAIGateway } from "../_shared/aiGateway.ts";
 
 const corsHeaders = {
   "Access-Control-Allow-Origin": "*",
@@ -12,9 +13,14 @@ serve(async (req) => {
 
   let supabase: ReturnType<typeof createClient> | null = null;
   let creditConsumed = false;
+  // consume_credits took 2, so give both back — refund_credit returns one each call.
   const refundCredit = async () => {
     if (!creditConsumed || !supabase) return;
-    try { await supabase.rpc("refund_credit"); creditConsumed = false; } catch (_) { /* best-effort */ }
+    creditConsumed = false;
+    try {
+      await supabase.rpc("refund_credit");
+      await supabase.rpc("refund_credit");
+    } catch (_) { /* best-effort */ }
   };
 
   try {
@@ -31,7 +37,7 @@ serve(async (req) => {
     );
     const token = authHeader.replace("Bearer ", "");
     const { data: { user }, error: authError } = await supabase.auth.getUser(token);
-    if (authError || !user) {
+    if (authError || !user || user.is_anonymous === true) {
       return new Response(JSON.stringify({ error: "Unauthorized" }), {
         status: 401, headers: { ...corsHeaders, "Content-Type": "application/json" },
       });
@@ -208,7 +214,7 @@ SKILLS (raw):
 
 Generate the polished resume via the tool call. Omit empty sections.`;
 
-    const response = await fetch("https://ai.gateway.lovable.dev/v1/chat/completions", {
+    const response = await fetchAIGateway({
       method: "POST",
       headers: { Authorization: `Bearer ${LOVABLE_API_KEY}`, "Content-Type": "application/json" },
       body: JSON.stringify({

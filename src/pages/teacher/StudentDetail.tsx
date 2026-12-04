@@ -24,6 +24,7 @@ import { StudentDeepDive } from "@/components/teacher/StudentDeepDive";
 
 
 import { CollegeLogo } from "@/components/CollegeLogo";
+import { gradeLabel, studentName } from "@/lib/teacher/format";
 interface StudentSnapshot {
   email: string | null;
   full_name: string | null;
@@ -142,7 +143,7 @@ export default function StudentDetail() {
     [scores, outcomes, snap],
   );
 
-  const initials = (snap?.full_name || snap?.email || "S").slice(0, 2).toUpperCase();
+  const initials = (snap ? studentName(snap) : "S").slice(0, 2).toUpperCase();
 
   return (
     <TeacherLayout>
@@ -173,14 +174,14 @@ export default function StudentDetail() {
                     Student profile
                   </div>
                   <h1 className="text-[1.875rem] lg:text-[2.25rem] font-semibold tracking-tight text-foreground truncate leading-[1.05]">
-                    {snap.full_name || snap.email || "Student"}
+                    {studentName(snap)}
                   </h1>
                   <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-sm text-muted-foreground">
                     <span className="text-foreground font-medium">
                       {snap.intended_major || "Major TBD"}
                     </span>
                     <span className="h-1 w-1 rounded-full bg-muted-foreground/40" />
-                    <span>Grade {snap.grade ?? "?"}</span>
+                    <span>{gradeLabel(snap.grade)}</span>
                     {snap.curriculum && (
                       <>
                         <span className="h-1 w-1 rounded-full bg-muted-foreground/40" />
@@ -216,7 +217,7 @@ export default function StudentDetail() {
                     if (!snap || !id) return;
                     const { downloadStudentReport } = await import("@/lib/counsellorReport");
                     downloadStudentReport({
-                      studentName: snap.full_name || snap.email || "Student",
+                      studentName: studentName(snap),
                       studentEmail: snap.email,
                       grade: snap.grade,
                       major: snap.intended_major,

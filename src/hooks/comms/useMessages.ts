@@ -66,6 +66,8 @@ export const ATTACHMENT_TYPES = [
   "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
   "application/vnd.ms-powerpoint",
   "application/vnd.openxmlformats-officedocument.presentationml.presentation",
+  // Voice messages recorded in the composer (MediaRecorder output varies by browser).
+  "audio/webm", "audio/ogg", "audio/mp4", "audio/mpeg", "audio/aac", "audio/wav",
 ];
 
 /** How many messages one page holds. */
@@ -163,6 +165,9 @@ export function useMessages(conversationId: string | undefined) {
   const convRef = useRef(conversationId);
   convRef.current = conversationId;
 
+  /** Messages that failed to send, kept until they are retried or dropped. */
+  const [failedRows, setFailedRows] = useState<ChatMessage[]>([]);
+
   const query = useInfiniteQuery<MessagePage, Error, MessageData, typeof key, string | null>({
     queryKey: key,
     enabled: !!conversationId,
@@ -200,8 +205,10 @@ export function useMessages(conversationId: string | undefined) {
     for (let i = pages.length - 1; i >= 0; i--) {
       for (let j = pages[i].items.length - 1; j >= 0; j--) flat.push(pages[i].items[j]);
     }
-    return flat;
-  }, [query.data]);
+    const failed = failedRows.filter((m) => m.conversation_id === conversationId);
+    if (!failed.length) return flat;
+    return [...flat, ...failed].sort((a, b) => (a.created_at < b.created_at ? -1 : a.created_at > b.created_at ? 1 : 0));
+  }, [query.data, failedRows, conversationId]);
 
   /** Everyone whose name this thread needs: senders and mentioned users. */
   const referencedUserIds = useMemo(() => {
@@ -415,6 +422,8 @@ export function useMessages(conversationId: string | undefined) {
       poll?: { question: string; allowMultiple: boolean; options: string[] } | null;
       /** Carried through so onMutate's optimistic row can be reconciled. */
       tempId?: string;
+      /** The id the stored message gets. Kept across retries so one send is one message. */
+      messageId?: string;
       /**
        * Which conversation to write to, when it is not the one this hook is
        * bound to. The dock sends and closes in the same gesture, and closing
@@ -443,103 +452,169 @@ export function useMessages(conversationId: string | undefined) {
         throw new Error("nothing to send");
       }
 
-      const { data: inserted, error } = await commsDb
-        .from("messages")
-        .insert({
-          conversation_id: cid,
-          sender_id: user.id,
-          body: input.body.trim(),
-          reply_to_id: input.replyToId ?? null,
-          mentions: input.mentions ?? [],
-          edited_at: null,
-          deleted_at: null,
-        })
-        // The poll (if any) is inserted below, after this row exists — there
-        // is never one to embed yet, so this doesn't need the fallback logic
-        // `runMessagesQuery` exists for.
-        .select(SELECT_BASE)
-        .single();
-      if (error) throw error;
+      // The message id is chosen here, not by the database, for two reasons.
+      // The files can then be uploaded *before* the row exists (the storage
+      // path is keyed by message id, and its policy only checks the
+      // conversation), so a failed upload leaves nothing half-sent behind. And
+      // a retry reuses the same id, so a send that did reach the database but
+      // whose answer was lost cannot turn into two messages.
+      const messageId = input.messageId ?? crypto.randomUUID();
+      const uploaded: string[] = [];
+      const attachmentRows: Array<{
+        message_id: string;
+        conversation_id: string;
+        storage_path: string;
+        file_name: string;
+        mime_type: string;
+        file_size: number;
+      }> = [];
+      let committed = false;
 
-      const message = inserted as unknown as ChatMessage;
+      /** Undo whatever this attempt left behind, so nobody sees half a message. */
+      const rollback = async () => {
+        if (committed) {
+          const { error: delErr } = await commsDb.from("messages").delete().eq("id", messageId);
+          if (delErr) {
+            await commsDb
+              .from("messages")
+              .update({ deleted_at: new Date().toISOString(), body: "" })
+              .eq("id", messageId);
+          }
+        }
+        if (uploaded.length) {
+          await supabase.storage.from(COMMS_BUCKET).remove(uploaded);
+        }
+      };
 
-      // Attachments are uploaded after the message exists, because the storage
-      // path is keyed by message id and the RLS check on message_attachments
-      // requires the message row to already be there.
-      for (const file of files) {
-        const safe = file.name.replace(/[^\w.-]+/g, "_").slice(-120);
-        const path = `${cid}/${message.id}/${crypto.randomUUID()}-${safe}`;
-        const { error: upErr } = await supabase.storage
-          .from(COMMS_BUCKET)
-          .upload(path, file, { contentType: file.type || "application/octet-stream" });
-        if (upErr) throw upErr;
+      try {
+        for (const file of files) {
+          const safe = file.name.replace(/[^\w.-]+/g, "_").slice(-120);
+          const path = `${cid}/${messageId}/${crypto.randomUUID()}-${safe}`;
+          const { error: upErr } = await supabase.storage
+            .from(COMMS_BUCKET)
+            .upload(path, file, { contentType: file.type || "application/octet-stream" });
+          if (upErr) throw upErr;
+          uploaded.push(path);
+          attachmentRows.push({
+            message_id: messageId,
+            conversation_id: cid,
+            storage_path: path,
+            file_name: file.name,
+            mime_type: file.type || "application/octet-stream",
+            file_size: file.size,
+          });
+        }
 
-        const { error: rowErr } = await commsDb.from("message_attachments").insert({
-          message_id: message.id,
-          conversation_id: cid,
-          storage_path: path,
-          file_name: file.name,
-          mime_type: file.type || "application/octet-stream",
-          file_size: file.size,
-        });
-        if (rowErr) throw rowErr;
-      }
-
-      // A poll is inserted the same way attachments are: after the message,
-      // because its RLS check requires the message row (and its sender_id)
-      // to already exist.
-      if (input.poll && pollOptions.length >= 2) {
-        const { data: poll, error: pollErr } = await commsDb
-          .from("message_polls")
+        const { data: inserted, error } = await commsDb
+          .from("messages")
           .insert({
-            message_id: message.id,
-            question: input.poll.question.trim(),
-            allow_multiple: input.poll.allowMultiple,
-            created_by: user.id,
+            id: messageId,
+            conversation_id: cid,
+            sender_id: user.id,
+            body: input.body.trim(),
+            reply_to_id: replyTarget(input.replyToId),
+            mentions: input.mentions ?? [],
+            edited_at: null,
+            deleted_at: null,
           })
-          .select("id")
+          // The poll (if any) is inserted below, after this row exists — there
+          // is never one to embed yet, so this doesn't need the fallback logic
+          // `runMessagesQuery` exists for.
+          .select(SELECT_BASE)
           .single();
-        if (pollErr) throw pollErr;
 
-        const { error: optErr } = await commsDb.from("message_poll_options").insert(
-          pollOptions.map((label, position) => ({
-            poll_id: (poll as { id: string }).id,
-            label,
-            position,
-          })),
+        if (error) {
+          // 23505: this id is already a row, i.e. an earlier try got through
+          // and only its answer was lost. That message is the sent one.
+          if ((error as { code?: string }).code === "23505") {
+            if (uploaded.length) await supabase.storage.from(COMMS_BUCKET).remove(uploaded);
+            const { data: existing } = await runMessagesQuery((select) =>
+              commsDb.from("messages").select(select).eq("id", messageId).maybeSingle(),
+            );
+            if (existing) return existing as unknown as ChatMessage;
+          }
+          throw error;
+        }
+        committed = true;
+        const message = inserted as unknown as ChatMessage;
+
+        // All of the files in one statement: either every one is attached or
+        // none is.
+        if (attachmentRows.length) {
+          const { error: rowErr } = await commsDb.from("message_attachments").insert(attachmentRows);
+          if (rowErr) throw rowErr;
+        }
+
+        // A poll is inserted the same way: after the message, because its RLS
+        // check requires the message row (and its sender_id) to already exist.
+        if (input.poll && pollOptions.length >= 2) {
+          const { data: poll, error: pollErr } = await commsDb
+            .from("message_polls")
+            .insert({
+              message_id: message.id,
+              question: input.poll.question.trim(),
+              allow_multiple: input.poll.allowMultiple,
+              created_by: user.id,
+            })
+            .select("id")
+            .single();
+          if (pollErr) throw pollErr;
+
+          const { error: optErr } = await commsDb.from("message_poll_options").insert(
+            pollOptions.map((label, position) => ({
+              poll_id: (poll as { id: string }).id,
+              label,
+              position,
+            })),
+          );
+          if (optErr) throw optErr;
+        }
+
+        if (files.length === 0 && !input.poll) return message;
+
+        const { data: withExtras } = await runMessagesQuery((select) =>
+          commsDb.from("messages").select(select).eq("id", message.id).maybeSingle(),
         );
-        if (optErr) throw optErr;
+        return (withExtras as unknown as ChatMessage) ?? message;
+      } catch (e) {
+        await rollback().catch(() => {});
+        throw e;
       }
-
-      if (files.length === 0 && !input.poll) return message;
-
-      const { data: withExtras } = await runMessagesQuery((select) =>
-        commsDb.from("messages").select(select).eq("id", message.id).maybeSingle(),
-      );
-      return (withExtras as unknown as ChatMessage) ?? message;
     },
     onMutate: (input) => {
       const cid = input.conversationId ?? convRef.current;
       if (!user?.id || !cid) return;
       const tempId = input.tempId ?? `temp-${crypto.randomUUID()}`;
-      upsertMessage(
-        emptyExtras({
-          id: tempId,
-          conversation_id: cid,
-          sender_id: user.id,
-          body: input.body.trim(),
-          reply_to_id: input.replyToId ?? null,
-          mentions: input.mentions ?? [],
-          created_at: new Date().toISOString(),
-          edited_at: null,
-          deleted_at: null,
-          pending: true,
-        }),
-      );
+      // A message that is only a file or a poll still needs something to show
+      // while it is on its way, or the bubble would be empty.
+      const shown =
+        input.body.trim() ||
+        (input.poll ? `Poll: ${input.poll.question.trim()}` : "") ||
+        (input.files ?? []).map((f) => f.name).join(", ");
+      const optimistic = emptyExtras({
+        id: tempId,
+        conversation_id: cid,
+        sender_id: user.id,
+        body: shown,
+        reply_to_id: replyTarget(input.replyToId),
+        mentions: input.mentions ?? [],
+        created_at: new Date().toISOString(),
+        edited_at: null,
+        deleted_at: null,
+        pending: true,
+      });
+      upsertMessage(optimistic);
+      sentRows.current.set(tempId, optimistic);
+      // A retry puts the failed message back to "sending".
+      setFailedRows((rows) => rows.filter((r) => r.id !== tempId));
       return { tempId, cid };
     },
     onSuccess: (row, _input, ctx) => {
-      if (ctx?.tempId) removeMessage(ctx.tempId, ctx.cid);
+      if (ctx?.tempId) {
+        removeMessage(ctx.tempId, ctx.cid);
+        outbox.current.delete(ctx.tempId);
+        sentRows.current.delete(ctx.tempId);
+      }
       upsertMessage(row);
       void qc.invalidateQueries({ queryKey: commsKeys.conversations(user?.id) });
 
@@ -559,9 +634,63 @@ export function useMessages(conversationId: string | undefined) {
       }
     },
     onError: (_err, _input, ctx) => {
-      if (ctx?.tempId) removeMessage(ctx.tempId, ctx.cid);
+      if (!ctx?.tempId) return;
+      removeMessage(ctx.tempId, ctx.cid);
+      // Sent through `submit`: keep the message in the thread, marked "Not
+      // sent", with its contents held for "Try again". It lives outside the
+      // query cache because a refetch (a tab coming back to the front) would
+      // otherwise wipe it. Anything not sent through `submit` (the dock closes
+      // its composer as it sends) has nowhere to show a retry, so it is dropped.
+      const row = sentRows.current.get(ctx.tempId);
+      if (outbox.current.has(ctx.tempId) && row) {
+        setFailedRows((rows) => [
+          ...rows.filter((r) => r.id !== ctx.tempId),
+          { ...row, pending: false, failed: true },
+        ]);
+      }
     },
   });
+
+  /** Messages sent from this thread that are not stored yet, by their temp id. */
+  const outbox = useRef(new Map<string, Parameters<typeof send.mutate>[0]>());
+  const sentRows = useRef(new Map<string, ChatMessage>());
+
+  /**
+   * Send from the thread. Same as `send.mutate`, except a failure leaves the
+   * message in the thread (marked "Not sent") with everything needed to send it
+   * again, instead of removing it and the draft with it.
+   */
+  const submit = useCallback(
+    (
+      input: Parameters<typeof send.mutate>[0],
+      options?: Parameters<typeof send.mutate>[1],
+    ) => {
+      const tempId = input.tempId ?? `temp-${crypto.randomUUID()}`;
+      const full = { ...input, tempId, messageId: input.messageId ?? crypto.randomUUID() };
+      outbox.current.set(tempId, full);
+      send.mutate(full, options);
+    },
+    // `send.mutate` is stable.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [],
+  );
+
+  /** Send a failed message again, as the same message. */
+  const retry = useCallback(
+    (tempId: string, options?: Parameters<typeof send.mutate>[1]) => {
+      const input = outbox.current.get(tempId);
+      if (input) send.mutate(input, options);
+    },
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [],
+  );
+
+  /** Give up on a failed message. */
+  const discard = useCallback((tempId: string) => {
+    outbox.current.delete(tempId);
+    sentRows.current.delete(tempId);
+    setFailedRows((rows) => rows.filter((r) => r.id !== tempId));
+  }, []);
 
   const edit = useMutation({
     mutationFn: async (input: { id: string; body: string }) => {
@@ -664,6 +793,9 @@ export function useMessages(conversationId: string | undefined) {
     isLoadingOlder: query.isFetchingNextPage,
     loadOlder: query.fetchNextPage,
     send,
+    submit,
+    retry,
+    discard,
     edit,
     remove,
     toggleReaction,
@@ -869,6 +1001,41 @@ export function useMessageSearch(conversationId: string | undefined, term: strin
 }
 
 /**
+ * Search every conversation at once.
+ *
+ * The same query as `useMessageSearch` without the conversation filter: the
+ * `messages` SELECT policy only returns rows from conversations the caller is
+ * in, so "everywhere" means "everywhere you can read".
+ */
+export function useAllMessagesSearch(term: string) {
+  const { user } = useAuth();
+  const trimmed = term.trim();
+  const enabled = !!user?.id && trimmed.length >= 2;
+
+  const query = useQuery({
+    queryKey: ["comms", "message-search-all", user?.id ?? "anon", trimmed.toLowerCase()],
+    enabled,
+    staleTime: 30_000,
+    queryFn: async (): Promise<Message[]> => {
+      const { data, error } = await commsDb
+        .from("messages")
+        .select("*")
+        .is("deleted_at", null)
+        .ilike("body", `%${trimmed.replace(/[\\%_]/g, (c) => `\\${c}`)}%`)
+        .order("created_at", { ascending: false })
+        .limit(30);
+      if (error) throw error;
+      return data ?? [];
+    },
+  });
+
+  return {
+    results: query.data ?? [],
+    isSearching: enabled && query.isFetching,
+  };
+}
+
+/**
  * An optimistic message exists only in this tab until its INSERT comes back.
  *
  * `onMutate` paints it immediately with a `temp-…` id so the thread feels
@@ -885,7 +1052,15 @@ export function useMessageSearch(conversationId: string | undefined, term: strin
  */
 export const isOptimisticId = (id: string): boolean => id.startsWith("temp-");
 
+/** A reply can only point at a message that is a row; one still being sent has no id to point at yet. */
+const replyTarget = (id: string | null | undefined): string | null => (id && !isOptimisticId(id) ? id : null);
+
 // ── Attachments ──────────────────────────────────────────────────────────
+
+/** How long a signed attachment URL lives, in seconds. */
+const ATTACHMENT_URL_TTL_S = 60 * 60;
+/** A URL is replaced when it has this long left, so one never lapses on screen. */
+const ATTACHMENT_URL_REFRESH_MS = 45 * 60 * 1000;
 
 /**
  * A short-lived signed URL for one attachment.
@@ -894,17 +1069,24 @@ export const isOptimisticId = (id: string): boolean => id.startsWith("temp-");
  * are minted on demand and expire in an hour, which means a link copied out of
  * the page stops working — that is the intended behaviour for a private bucket,
  * not a limitation to work around.
+ *
+ * A thread can stay open for longer than an hour, so a URL that is still on
+ * screen is re-signed after 45 minutes (and when the tab comes back to the
+ * front), well before it lapses; the cache entry outlives the URL's use, never
+ * the other way round.
  */
 export function useAttachmentUrl(path: string | undefined) {
   return useQuery({
     queryKey: ["comms", "attachment-url", path ?? "none"],
     enabled: !!path,
-    staleTime: 50 * 60 * 1000,
-    gcTime: 55 * 60 * 1000,
+    staleTime: ATTACHMENT_URL_REFRESH_MS,
+    gcTime: ATTACHMENT_URL_TTL_S * 1000,
+    refetchInterval: ATTACHMENT_URL_REFRESH_MS,
+    refetchOnWindowFocus: true,
     queryFn: async (): Promise<string | null> => {
       const { data, error } = await supabase.storage
         .from(COMMS_BUCKET)
-        .createSignedUrl(path!, 60 * 60);
+        .createSignedUrl(path!, ATTACHMENT_URL_TTL_S);
       if (error) throw error;
       return data?.signedUrl ?? null;
     },
@@ -978,6 +1160,7 @@ export function useTypingIndicator(conversationId: string | undefined) {
       window.clearInterval(sweep);
       seen.clear();
       setTypingIds([]);
+      setOnlineIds([]);
       channelRef.current = null;
       void supabase.removeChannel(channel);
     };

@@ -1,4 +1,5 @@
-import { motion, useMotionValue, useMotionTemplate, useSpring, useReducedMotion } from "framer-motion";
+import { motion, useMotionValue, useMotionTemplate, useSpring } from "framer-motion";
+import { useReducedMotion } from "@/hooks/useReducedMotion";
 import { useRef, ReactNode } from "react";
 import { useFinePointer } from "@/hooks/useFinePointer";
 

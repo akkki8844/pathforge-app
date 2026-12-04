@@ -108,7 +108,8 @@ export default function Privacy() {
             content of what they submit through the recommender portal.
           </li>
           <li>
-            <strong>Connected-account data:</strong> if you connect Google Calendar or GitHub, the
+            <strong>Connected-account data:</strong> if you connect Google Calendar or GitHub in
+            the Pathforge desktop app, the
             access tokens and the specific data those integrations need (calendar events we create
             for you; public repository metadata you choose to import).
           </li>

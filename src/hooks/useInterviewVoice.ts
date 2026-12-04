@@ -1,18 +1,18 @@
 /**
- * The interviewer's voice, and the signal that drives their face.
+ * The interviewer's voice, and the signal that lights their tile.
  *
  * Two jobs that have to stay in one hook because they share an audio graph:
  *
  *  1. Turn a line of text into speech through ElevenLabs (via the
  *     `interview-speak` edge function, which holds the API key), and play it.
- *  2. Expose the live amplitude of that playback, which is what the portrait
- *     crossfades on. Mouth movement driven by the actual waveform tracks the
- *     words; mouth movement driven by a timer does not, and the eye catches the
+ *  2. Expose the live amplitude of that playback, which drives the speaking
+ *     ring round their picture. A ring driven by the actual waveform pulses on
+ *     the words; one driven by a timer does not, and the eye catches the
  *     difference immediately even when it can't name it.
  *
  * `level` is a ref, not state. It updates at audio rate and a component that
  * re-rendered on every change would re-render sixty times a second for the
- * whole interview. The portrait reads the ref inside its own rAF loop instead.
+ * whole interview. The tile reads the ref inside its own rAF loop instead.
  */
 import { useCallback, useEffect, useRef, useState } from "react";
 import { supabase } from "@/integrations/supabase/client";
@@ -44,22 +44,6 @@ export interface InterviewVoice {
   unlock: () => Promise<void>;
   /** True once `unlock` has run successfully. */
   ready: boolean;
-  /**
-   * A live audio track carrying whatever the interviewer is saying.
-   *
-   * Exists so the speech can be handed to a streaming-avatar service for
-   * lip-sync. Returns null before {@link unlock} has built the graph, and on
-   * the browser-synthesiser fallback path, which produces no audio node to tap.
-   */
-  getSpeechTrack: () => MediaStreamTrack | null;
-  /**
-   * Whether the speech is played through this device's speakers.
-   *
-   * Turned off when a streaming avatar is rendering, because that service plays
-   * the same audio alongside its video — leaving both on is an echo, and a
-   * doubled voice a few tens of milliseconds apart is worse than either alone.
-   */
-  setLocalOutput: (enabled: boolean) => void;
 }
 
 export function useInterviewVoice(enabled = true): InterviewVoice {
@@ -76,8 +60,6 @@ export function useInterviewVoice(enabled = true): InterviewVoice {
   const abortRef = useRef<AbortController | null>(null);
   const resolveRef = useRef<(() => void) | null>(null);
   const objectUrlRef = useRef<string | null>(null);
-  const tapRef = useRef<MediaStreamAudioDestinationNode | null>(null);
-  const localOutputRef = useRef(true);
   /** Guards against a late-arriving fetch for a line we've already moved past. */
   const generationRef = useRef(0);
 
@@ -135,32 +117,6 @@ export function useInterviewVoice(enabled = true): InterviewVoice {
       // Still mark ready — the browser synthesiser path needs no AudioContext,
       // so a failed unlock must not leave the room mute and stuck.
       setReady(true);
-    }
-  }, []);
-
-  const getSpeechTrack = useCallback((): MediaStreamTrack | null => {
-    const ctx = ctxRef.current;
-    const analyser = analyserRef.current;
-    if (!ctx || !analyser) return null;
-    if (!tapRef.current) {
-      tapRef.current = ctx.createMediaStreamDestination();
-      analyser.connect(tapRef.current);
-    }
-    return tapRef.current.stream.getAudioTracks()[0] ?? null;
-  }, []);
-
-  const setLocalOutput = useCallback((enabled: boolean) => {
-    const ctx = ctxRef.current;
-    const analyser = analyserRef.current;
-    if (!ctx || !analyser || localOutputRef.current === enabled) return;
-    localOutputRef.current = enabled;
-    try {
-      // Disconnect the one edge, not the node: a bare `analyser.disconnect()`
-      // would also drop the tap feeding the avatar.
-      if (enabled) analyser.connect(ctx.destination);
-      else analyser.disconnect(ctx.destination);
-    } catch (e) {
-      console.warn("interview voice: could not toggle local output", e);
     }
   }, []);
 
@@ -345,5 +301,5 @@ export function useInterviewVoice(enabled = true): InterviewVoice {
     };
   }, []);
 
-  return { speak, stop, levelRef, speaking, mode, unlock, ready, getSpeechTrack, setLocalOutput };
+  return { speak, stop, levelRef, speaking, mode, unlock, ready };
 }

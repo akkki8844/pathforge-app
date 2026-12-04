@@ -535,12 +535,22 @@ export function useRoutineCalendars() {
   // covers accounts that already had events when it ran. Rather than every
   // event-creation path having to check "does a calendar exist first," this
   // hook guarantees one exists the moment anything reads the list.
+  //
+  // Only after a successful read: an empty list from a failed fetch is not
+  // "no calendars", and creating one then would hand an existing user a
+  // duplicate default on every flaky load. A failed create is logged and
+  // retried on the next visit rather than left as an unhandled rejection.
   useEffect(() => {
-    if (loading || rows.length > 0 || ensuredDefault.current) return;
+    if (loading || error || rows.length > 0 || ensuredDefault.current) return;
     ensuredDefault.current = true;
-    void writes.create.mutateAsync({ name: "My calendar", color: "blue", is_default: true });
+    writes.create
+      .mutateAsync({ name: "My calendar", color: "blue", is_default: true })
+      .catch((err) => {
+        ensuredDefault.current = false;
+        console.warn("Could not create the default calendar:", err);
+      });
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [loading, rows.length]);
+  }, [loading, error, rows.length]);
 
   return {
     calendars: rows,

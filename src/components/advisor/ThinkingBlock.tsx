@@ -1,36 +1,32 @@
-import { useLayoutEffect, useMemo, useRef, useState } from "react";
-import { motion, useReducedMotion } from "framer-motion";
-import { ChevronRight, Loader2, Check } from "lucide-react";
+import { useId, useLayoutEffect, useMemo, useRef, useState } from "react";
+import { AnimatePresence, motion } from "framer-motion";
+import { useReducedMotion } from "@/hooks/useReducedMotion";
+import { ChevronRight } from "lucide-react";
 import { cn } from "@/lib/utils";
-import { StreamingText } from "@/components/ui/streaming-text";
-import { ChatReasoning } from "@/components/ui/chat-reasoning";
+import { TypingDot } from "@/components/landing/motionKit";
 
 /**
- * The advisor's reasoning, shown the way Claude shows it: a collapsible block
- * that sits above the answer, streams live while the model thinks, and settles
- * into a one-line summary once the answer starts.
+ * The advisor's thinking, above its answer.
  *
- * Inside, the trace is drawn as steps on a rail rather than as one paragraph —
- * a turn that thinks, reconsiders, then concludes reads as three moves instead
- * of a wall. The steps are the model's own paragraph breaks; nothing is
- * summarised, relabelled or invented on the way through.
+ * While the model works it is the landing page's thinking bubble - three
+ * blue dots, a word or whatever the server says it is doing, and the seconds
+ * once they matter - over a short window of the reasoning scrolling past,
+ * faded at the top so it never reads as a wall. The window is a fixed height,
+ * so the page does not grow under the reader while the answer is still to
+ * come.
  *
- * The glowing keyword is deliberately kept from the previous implementation —
- * it is the part of this screen with the most personality. It only ever glows
- * while `streaming` is true, and reduced-motion users get the colour without
- * the pulse.
+ * Once the answer starts, it folds to one line, "Thought for 12s", which opens
+ * into the whole trace on a thin rail. The trace's paragraphs are the model's
+ * own; nothing is summarised or relabelled on the way through.
  */
 
 const THINKING_KEYWORDS = [
-  "Tinkering",
-  "Discombobulating",
-  "Calibrating",
-  "Triangulating",
-  "Untangling",
-  "Synthesizing",
-  "Cross-checking",
-  "Pressure-testing",
-  "Refining",
+  "Thinking",
+  "Considering",
+  "Weighing it up",
+  "Working it through",
+  "Pulling it together",
+  "Checking the details",
 ] as const;
 
 /** Round-robin from a random start: no repeats back-to-back, no first-item bias. */
@@ -42,43 +38,26 @@ export function nextThinkingKeyword(): string {
 }
 
 export interface ThinkingBlockProps {
-  /** Raw reasoning text streamed so far. */
+  /** Reasoning streamed so far. */
   reasoning: string;
   /** True while the model is still working on this turn. */
   streaming: boolean;
   /** Seconds elapsed for this turn. */
   seconds: number;
-  /** The held keyword for this turn. */
+  /** The word held for this turn. */
   keyword: string;
-  /** Effort label ("Balanced", "Deep") shown next to the timer. */
-  effortLabel: string;
-  /** Server-sent status line, e.g. "Building your file…". */
+  /** Server status line, e.g. "Searching the web". */
   status?: string | null;
-  /** Answer text received so far — used to decide the auto-collapse moment. */
+  /** Whether any of the answer has arrived. */
   hasAnswer: boolean;
 }
 
-export function ThinkingBlock({
-  reasoning,
-  streaming,
-  seconds,
-  keyword,
-  effortLabel,
-  status,
-  hasAnswer,
-}: ThinkingBlockProps) {
-  const prefersReducedMotion = useReducedMotion();
+export function ThinkingBlock({ reasoning, streaming, seconds, keyword, status, hasAnswer }: ThinkingBlockProps) {
+  const reduce = useReducedMotion();
+  const panelId = useId();
   const hasReasoning = reasoning.trim().length > 0;
+  const [open, setOpen] = useState(false);
 
-  // Open while thinking, closed once the answer starts — but a manual toggle
-  // wins from then on, so expanding to read the reasoning doesn't snap shut
-  // the moment the first token of the answer lands.
-  const [manual, setManual] = useState<boolean | null>(null);
-  const auto = streaming && !hasAnswer;
-  const open = manual ?? auto;
-
-  // The model's own paragraph breaks are the steps. Splitting anywhere else
-  // would be this component inventing structure the model did not produce.
   const steps = useMemo(
     () =>
       reasoning
@@ -88,81 +67,86 @@ export function ThinkingBlock({
     [reasoning],
   );
 
-  const scrollRef = useRef<HTMLDivElement>(null);
+  // The live window follows the newest line.
+  const liveRef = useRef<HTMLDivElement>(null);
+  const live = streaming && !hasAnswer;
   useLayoutEffect(() => {
-    if (!open || !streaming) return;
-    const el = scrollRef.current;
+    if (!live) return;
+    const el = liveRef.current;
     if (el) el.scrollTop = el.scrollHeight;
-  }, [reasoning, open, streaming]);
+  }, [reasoning, live]);
 
-  const summary = streaming
-    ? status || (hasReasoning ? "Thinking through it" : "Working on it")
-    : hasReasoning
-      ? `Thought for ${seconds}s`
-      : `Answered in ${seconds}s`;
-
-  const trigger = (
-    <span className="flex flex-1 items-baseline gap-2">
-      {/* Real turn status, not a decorative spinner: it mirrors `streaming` /
-          `hasAnswer` exactly, the same booleans the summary line below reads. */}
-      {streaming ? (
-        <Loader2 className="h-3.5 w-3.5 shrink-0 translate-y-[2px] animate-spin text-accent" />
-      ) : hasReasoning ? (
-        <Check className="h-3.5 w-3.5 shrink-0 translate-y-[2px] text-accent" />
-      ) : (
-        <ChevronRight className="h-3.5 w-3.5 shrink-0 translate-y-[2px] text-muted-foreground opacity-0" />
-      )}
-      {streaming ? (
-        <>
-          {/* Glowing accent keyword, Claude-CLI style. Tuned twice: softer on
-              the cream light background, brighter on dark navy. */}
-          <motion.span
-            className={cn(
-              "text-sm font-medium text-accent",
-              "[text-shadow:0_0_10px_hsl(var(--accent)_/_0.40),0_0_24px_hsl(var(--accent)_/_0.18)]",
-              "dark:[text-shadow:0_0_10px_hsl(var(--accent)_/_0.60),0_0_26px_hsl(var(--accent)_/_0.32)]",
-            )}
-            animate={prefersReducedMotion ? undefined : { opacity: [1, 0.6, 1] }}
-            transition={
-              prefersReducedMotion
-                ? undefined
-                : { duration: 2.6, repeat: Infinity, ease: "easeInOut" }
-            }
-          >
-            {keyword}
-          </motion.span>
-          <span className="text-xs text-muted-foreground">
-            ({seconds}s ·{" "}
-            <StreamingText text={status || `thinking with ${effortLabel}`} active />)
+  if (live) {
+    // The landing page's "thinking" bubble: three blue dots and a word. What
+    // the server says it is doing ("Searching the web") replaces the word, and
+    // the seconds sit beside it once the wait is long enough to notice.
+    return (
+      <div aria-live="polite">
+        <div className="adv-b adv-b-ai inline-flex items-center gap-2.5 !py-2.5">
+          <span aria-hidden className="flex items-center gap-[3px]">
+            {[0, 1, 2].map((d) => (
+              <TypingDot key={d} index={d} className="h-[7px] w-[7px] rounded-full bg-[hsl(var(--adv-accent))]" />
+            ))}
           </span>
-        </>
-      ) : (
-        <span className="text-xs font-medium text-muted-foreground">{summary}</span>
-      )}
-    </span>
-  );
+          <span className="text-[14px] text-[hsl(var(--adv-ink-3))]">{status || keyword}</span>
+          {seconds >= 3 && (
+            <span className="text-[13px] tabular-nums text-[hsl(var(--adv-ink-3))]">{seconds}s</span>
+          )}
+        </div>
+        {hasReasoning && (
+          <div
+            ref={liveRef}
+            className="mt-2.5 ml-[6px] max-h-[7.5rem] overflow-hidden border-l border-[hsl(var(--adv-line-strong))] pl-[14px] [mask-image:linear-gradient(to_bottom,transparent,#000_45%)]"
+          >
+            <p className="whitespace-pre-wrap pb-0.5 text-[13.5px] leading-[1.65] text-[hsl(var(--adv-ink-3))]">
+              {reasoning}
+            </p>
+          </div>
+        )}
+      </div>
+    );
+  }
+
+  // Nothing to open and nothing in flight: the answer speaks for itself.
+  if (!hasReasoning) return null;
 
   return (
-    <div className="mb-2 rounded-xl border border-border/70 bg-card/60">
-      <div ref={scrollRef} className="max-h-72 overflow-y-auto">
-        <ChatReasoning
-          parts={steps}
-          renderPart={(step) => (
-            <p className="whitespace-pre-wrap py-1 text-[12.5px] leading-relaxed text-muted-foreground">
-              {step}
-            </p>
-          )}
-          summary={trigger}
-          open={open}
-          onOpenChange={(next) => setManual(next)}
-          disabled={!hasReasoning && !streaming}
-          emptyText={
-            streaming
-              ? "No reasoning yet for this turn."
-              : "No reasoning trace for this turn — this model answers directly."
-          }
+    <div className="mb-1.5">
+      <button
+        type="button"
+        onClick={() => setOpen((v) => !v)}
+        aria-expanded={open}
+        aria-controls={panelId}
+        className="group -ml-1.5 inline-flex h-7 items-center gap-1.5 rounded-md px-1.5 text-[13.5px] text-[hsl(var(--adv-ink-3))] transition-colors hover:text-[hsl(var(--adv-ink))] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[hsl(var(--adv-accent))]"
+      >
+        <span>{`Thought for ${Math.max(1, seconds)}s`}</span>
+        <ChevronRight
+          size={15}
+          strokeWidth={1.75}
+          className={cn("transition-transform duration-200", open && "rotate-90")}
         />
-      </div>
+      </button>
+      <AnimatePresence initial={false}>
+        {open && (
+          <motion.div
+            id={panelId}
+            key="trace"
+            initial={reduce ? { opacity: 0 } : { height: 0, opacity: 0 }}
+            animate={reduce ? { opacity: 1 } : { height: "auto", opacity: 1 }}
+            exit={reduce ? { opacity: 0 } : { height: 0, opacity: 0 }}
+            transition={{ duration: 0.22, ease: [0.22, 1, 0.36, 1] }}
+            className="overflow-hidden"
+          >
+            <div className="mt-1.5 ml-[6px] space-y-2.5 border-l border-[hsl(var(--adv-line-strong))] pb-1 pl-[18px]">
+              {steps.map((step, i) => (
+                <p key={i} className="whitespace-pre-wrap text-[13.5px] leading-[1.65] text-[hsl(var(--adv-ink-3))]">
+                  {step}
+                </p>
+              ))}
+            </div>
+          </motion.div>
+        )}
+      </AnimatePresence>
     </div>
   );
 }

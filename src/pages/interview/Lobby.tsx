@@ -87,7 +87,7 @@ function SchoolCard({
       transition={transition.fast}
       aria-pressed={selected}
       className={cn(
-        "group relative flex w-full items-start gap-3 rounded-2xl border p-3.5 text-left transition-colors duration-fast",
+        "aq-row group relative flex w-full items-start gap-3 rounded-2xl border p-3.5 text-left transition-colors duration-fast",
         "focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent focus-visible:ring-offset-2",
         selected
           ? "border-accent bg-accent/[0.06] shadow-md"
@@ -166,14 +166,14 @@ function InterviewerCard({
       transition={transition.fast}
       aria-pressed={selected}
       className={cn(
-        "group relative overflow-hidden rounded-2xl border text-left transition-colors duration-fast",
+        "aq-row group relative overflow-hidden rounded-2xl border text-left transition-colors duration-fast",
         "focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent focus-visible:ring-offset-2",
         selected ? "border-accent shadow-lg" : "border-border hover:border-accent/40",
       )}
     >
-      <span className="relative block aspect-[4/5] w-full overflow-hidden bg-gradient-to-br from-muted to-secondary">
+      <span className="relative block aspect-[4/5] w-full overflow-hidden bg-secondary">
         {imageFailed ? (
-          <span className="flex h-full w-full items-center justify-center bg-gradient-to-br from-accent to-highlight font-display text-3xl font-bold text-white">
+          <span className="flex h-full w-full items-center justify-center bg-accent font-display text-3xl font-bold text-white">
             {initials}
           </span>
         ) : (
@@ -416,21 +416,7 @@ export default function InterviewLobby() {
       />
 
       {/* ── Hero ─────────────────────────────────────────────────────────── */}
-      <div className="relative overflow-hidden border-b border-border bg-gradient-to-br from-highlight via-accent to-[hsl(262_60%_52%)]">
-        <div
-          aria-hidden
-          className="absolute inset-0 opacity-[0.18]"
-          style={{
-            backgroundImage:
-              "linear-gradient(hsl(0 0% 100% / 0.6) 1px, transparent 1px), linear-gradient(90deg, hsl(0 0% 100% / 0.6) 1px, transparent 1px)",
-            backgroundSize: "56px 56px",
-            maskImage: "radial-gradient(ellipse at 30% 0%, black, transparent 72%)",
-          }}
-        />
-        <div
-          aria-hidden
-          className="absolute -right-24 -top-24 h-80 w-80 rounded-full bg-white/15 blur-3xl"
-        />
+      <div className="relative overflow-hidden border-b border-border bg-accent">
         <div className="section-container relative py-12 sm:py-16">
           <motion.div
             initial="hidden"
@@ -637,7 +623,7 @@ export default function InterviewLobby() {
                             <div className="h-2 overflow-hidden rounded-full bg-muted">
                               <div
                                 ref={meterRef}
-                                className="h-full origin-left rounded-full bg-gradient-to-r from-accent to-highlight"
+                                className="h-full origin-left rounded-full bg-accent"
                                 style={{ transform: "scaleX(0.02)" }}
                               />
                             </div>
@@ -723,7 +709,7 @@ export default function InterviewLobby() {
             >
               <div
                 className="h-1.5 w-full"
-                style={{ background: school ? `linear-gradient(90deg, ${school.color}, ${school.colorSecondary ?? school.color})` : "hsl(var(--muted))" }}
+                style={{ background: school ? school.color : "hsl(var(--muted))" }}
               />
 
               <div className="p-5">
@@ -857,9 +843,16 @@ export default function InterviewLobby() {
                   )}
                 </Tooltip>
 
+                {!canJoin && (
+                  <p className="mt-2 text-center text-xs font-medium text-foreground" role="status">
+                    {school ? "Next: choose who is across the table (step 2)." : "Start by choosing a school."}
+                  </p>
+                )}
+
                 <p className="mt-3 text-center text-[11px] leading-relaxed text-muted-foreground">
-                  Uses one credit. Your camera and voice stay in the browser — only the
-                  transcript is saved, so you can be graded on it.
+                  Uses one credit. Nothing is recorded. Your interviewer sees one small,
+                  unsaved still from your camera with each reply, the way they would on a
+                  call; only the transcript is kept, so you can be graded on it.
                 </p>
               </div>
             </motion.div>

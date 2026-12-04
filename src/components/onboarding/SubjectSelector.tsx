@@ -91,30 +91,22 @@ export function SubjectSelector({ curriculum, value, onChange, max = 12, min = 2
 
   return (
     <div className="space-y-3">
+      {/* The question label and the "required" error live in the parent
+          survey step; this row only carries the programme's own rule and a
+          neutral count, so nothing is said twice. */}
       <div className="flex items-start justify-between gap-3">
-        <div className="min-w-0">
-          <span className="font-display text-[11px] font-bold uppercase tracking-[0.16em] text-muted-foreground">
-            {config.shortLabel} subjects
-          </span>
-          {config.selectionHint && (
-            <p className="mt-1 text-[11px] text-muted-foreground">{config.selectionHint}</p>
-          )}
-        </div>
+        <p className="min-w-0 text-xs text-muted-foreground">
+          {config.selectionHint ?? `Choose at least ${min}, up to ${max}.`}
+        </p>
         <span
           className={cn(
             "shrink-0 text-xs tabular-nums",
-            value.length < min ? "text-destructive font-medium" : "text-muted-foreground",
+            value.length >= min ? "font-medium text-foreground" : "text-muted-foreground",
           )}
         >
-          {value.length}/{max}
+          {value.length}/{max} picked
         </span>
       </div>
-
-      <p className={cn("text-[11px]", value.length < min ? "text-destructive" : "text-muted-foreground")}>
-        {value.length < min
-          ? `Select at least ${min} subjects to continue (${min - value.length} more needed).`
-          : `You're set — pick more any time, up to ${max}.`}
-      </p>
 
       {value.length > 0 && (
         <div className="flex flex-wrap gap-1.5">

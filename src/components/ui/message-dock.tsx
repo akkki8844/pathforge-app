@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState, type ReactNode } from "react";
-import { AnimatePresence, motion, useReducedMotion } from "framer-motion";
+import { AnimatePresence, motion } from "framer-motion";
+import { useReducedMotion } from "@/hooks/useReducedMotion";
 import { Menu, Send } from "lucide-react";
 import { cn } from "@/lib/utils";
 
@@ -100,7 +101,7 @@ export function MessageDock({
   onToggle,
   brand,
   onBrandClick,
-  brandLabel = "Open messages",
+  brandLabel = "Home",
   onMenuClick,
   menuLabel = "All conversations",
   isDark = false,
@@ -244,10 +245,10 @@ export function MessageDock({
       transition={enableAnimations ? { type: "spring", stiffness: 300, damping: 30 } : { duration: 0 }}
     >
       <motion.div
-        className="rounded-full border border-border px-3 py-2 shadow-2xl backdrop-blur"
+        className="aq-capsule px-3 py-2"
         animate={{
           width: isExpanded ? expandedWidth : collapsedWidth || "auto",
-          background: wash ?? "hsl(var(--card))",
+          background: wash ?? "var(--aq-glass-bg)",
         }}
         transition={
           enableAnimations

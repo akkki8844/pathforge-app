@@ -30,6 +30,7 @@ export default {
         "320": "320ms",
         "600": "600ms",
         "800": "800ms",
+        "900": "900ms",
         "1400": "1400ms",
       },
       transitionTimingFunction: {
@@ -43,10 +44,13 @@ export default {
         glide: "cubic-bezier(0.19, 1, 0.22, 1)",
       },
       fontFamily: {
-        sans: ["Plus Jakarta Sans", "Work Sans", "system-ui", "sans-serif"],
+        // The landing's face everywhere: the system UI font (SF on Apple
+        // devices, Segoe UI on Windows), so the app and the home screen read
+        // as one product.
+        sans: ["-apple-system", "BlinkMacSystemFont", "SF Pro Text", "SF Pro Display", "system-ui", "Segoe UI", "Roboto", "Helvetica Neue", "Arial", "sans-serif"],
         // Display / headings: Sora — a clean, open geometric sans that reads
         // well and takes real weights (500/600/700). Work Sans is fallback.
-        display: ["Sora", "Work Sans", "Plus Jakarta Sans", "system-ui", "sans-serif"],
+        display: ["-apple-system", "BlinkMacSystemFont", "SF Pro Display", "system-ui", "Segoe UI", "Roboto", "Helvetica Neue", "Arial", "sans-serif"],
         // Fraunces — the landing page's headline face. It is self-hosted,
         // preloaded and @font-face'd in index.html, so it is already on every
         // page for free. This used to name Instrument Serif, which is not

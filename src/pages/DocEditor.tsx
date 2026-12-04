@@ -1107,7 +1107,7 @@ function TableTool({
       aria-label={label}
       onMouseDown={(event) => event.preventDefault()}
       onClick={onClick}
-      className="inline-flex h-7 w-7 items-center justify-center rounded-md text-foreground/75 transition-colors hover:bg-accent hover:text-accent-foreground"
+      className="aq-btn inline-flex h-7 w-7 items-center justify-center rounded-full text-foreground/75 transition-colors hover:bg-accent hover:text-accent-foreground"
     >
       <Icon className="h-3.5 w-3.5" />
     </button>

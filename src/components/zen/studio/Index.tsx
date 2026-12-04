@@ -3,6 +3,7 @@ import { List } from "lucide-react";
 import { mmss, useFocusTimer } from "./focus";
 import { usePlan } from "./plan";
 import { useSound } from "./audio";
+import { useRest } from "./rest";
 import { daysUntil, useLive } from "./live";
 import { STATIONS, ZONES, type HotspotId, type StationId } from "./stage";
 
@@ -19,10 +20,13 @@ import { STATIONS, ZONES, type HotspotId, type StationId } from "./stage";
  * becomes a strip along the bottom.
  */
 
+const SOUND_WORD = { off: "Off", rain: "Rain", brown: "Brown", fire: "Fire", waves: "Waves", wind: "Wind" } as const;
+
 function useMeta(): Record<StationId, string> {
   const t = useFocusTimer();
   const items = usePlan();
   const s = useSound();
+  const r = useRest();
   const { ready, d, deadlines, classesToday, hasTimetable, week, news, shelf, comms } = useLive();
   const filled = items.filter((i) => i.text.trim());
   const next = deadlines[0];
@@ -49,7 +53,12 @@ function useMeta(): Record<StationId, string> {
     books: "",
     trophy: ready && d ? `${d.portfolio.total}` : "",
     reader: fresh ? `${fresh} new` : news.length ? `${news.length}` : "",
-    cassette: s.kind === "off" ? "Off" : s.kind === "rain" ? "Rain" : "Brown",
+    cassette: SOUND_WORD[s.kind],
+    progress: ready && d ? `${d.currentStreak}d streak` : "",
+    kitchen: r.state === "running" ? mmss(r.remaining) : r.state === "done" ? "Over" : `${r.minutes} min`,
+    mirror: "",
+    globe: ready && d && d.colleges.length ? `${d.colleges.length} pinned` : "",
+    telescope: "",
     window: "",
     door: "",
   };

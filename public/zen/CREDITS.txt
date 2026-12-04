@@ -24,3 +24,6 @@ baked in as a LINES primitive named pf_edges for the blueprint view.
 
 Mono type: Geist Mono (SIL Open Font License 1.1), self-hosted at
 /fonts/geist-mono-latin-wght-normal.woff2.
+
+Coastlines and US state borders (map.json): Natural Earth, public domain
+(https://www.naturalearthdata.com), 1:110m scale, simplified.

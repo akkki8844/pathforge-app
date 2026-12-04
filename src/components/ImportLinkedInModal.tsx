@@ -92,7 +92,7 @@ export function ImportLinkedInModal({ open, onOpenChange, onImported }: ImportLi
       //
       // The old code bailed out of the whole flow on any extraction problem:
       // it skipped notifyLinkedInImported(), skipped onImported(), and left
-      // the dialog open — so the Connectors card still read "Not connected"
+      // the dialog open — so the card that opened it still read "no import"
       // and the button looked broken, even though the row was in the database
       // the whole time. And because supabase-js resolves (rather than throws)
       // on a non-2xx, `extractRes` was null and the message shown was always

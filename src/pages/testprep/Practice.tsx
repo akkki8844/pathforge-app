@@ -20,7 +20,7 @@ import { Ring } from "@/components/testprep/viz";
 import { masteryColor, themeScope } from "@/lib/testprep/ui";
 import type { Difficulty, SubjectId, TestBlueprint } from "@/lib/testprep/types";
 
-const CARD = "rounded-2xl border border-border/70 bg-card shadow-[0_1px_2px_rgba(15,23,42,0.04)]";
+const CARD = "aq-card";
 
 /**
  * Where practice starts.
@@ -241,7 +241,7 @@ function DomainCard({ testId, domain }: { testId: string; domain: DomainStats })
             key={s.skillId}
             to={sessionHref(testId, { kind: "topic", skill: s.skillId, count: Math.min(10, Math.max(1, s.available)) })}
             title={`Practise ${s.name}`}
-            className="inline-flex max-w-full items-center gap-1.5 rounded-full border border-border/70 py-0.5 pl-0.5 pr-2 text-[11px] transition-colors hover:border-[hsl(var(--bb-blue)/0.5)] hover:bg-[hsl(var(--bb-blue-soft))]"
+            className="aq-btn aq-gloss aq-white inline-flex max-w-full items-center gap-1.5 rounded-full py-0.5 pl-0.5 pr-2 text-[11px]"
           >
             <span className="h-4 w-4 shrink-0 rounded-full" style={{ background: masteryColor(s.mastery) }} />
             <span className="truncate">{s.name}</span>
@@ -250,7 +250,7 @@ function DomainCard({ testId, domain }: { testId: string; domain: DomainStats })
       </div>
       <Link
         to={sessionHref(testId, { kind: "topic", domain: domain.domainId, count: 10 })}
-        className="mt-4 inline-flex items-center justify-center gap-1.5 rounded-xl bg-[hsl(var(--bb-blue-soft))] px-3 py-2 text-[13px] font-semibold text-[hsl(var(--bb-blue))] transition-colors hover:bg-[hsl(var(--bb-blue))] hover:text-[hsl(var(--bb-blue-foreground))]"
+        className="aq-btn aq-gloss aq-raise mt-4 inline-flex items-center justify-center gap-1.5 rounded-full bg-[hsl(var(--bb-blue-soft))] px-3 py-2 text-[13px] font-semibold text-[hsl(var(--bb-blue))] hover:bg-[hsl(var(--bb-blue))] hover:text-[hsl(var(--bb-blue-foreground))]"
       >
         Start 10 questions
         <ArrowRight className="h-3.5 w-3.5" />
@@ -451,7 +451,7 @@ function CustomBuilder({ blueprint }: { blueprint: TestBlueprint }) {
                   : `${matching} questions match. Ones you haven't seen come first.`}
             </p>
           </div>
-          <Button onClick={start} disabled={matching === 0} className="h-11 w-full rounded-xl font-bold">
+          <Button onClick={start} disabled={matching === 0} className="h-11 w-full font-bold">
             Start set
             <ArrowRight className="ml-1.5 h-4 w-4" />
           </Button>

@@ -208,7 +208,7 @@ export default function LinkedInGrow() {
                 <button
                   key={item.id}
                   onClick={() => setTab(item.id)}
-                  className="flex items-center justify-between p-3 rounded-lg border border-border hover:border-accent/40 hover:bg-accent/5 transition-colors text-left"
+                  className="aq-row flex items-center justify-between p-3 rounded-xl border border-border hover:border-accent/40 hover:bg-accent/5 transition-colors text-left"
                 >
                   <span className="text-sm font-medium text-foreground">{item.label}</span>
                   <span className="flex items-center gap-2 text-xs text-muted-foreground">

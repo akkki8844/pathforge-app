@@ -68,7 +68,7 @@ export const BB_TIMER = "rounded-full bg-[hsl(var(--bb-navy-foreground)/0.12)] p
 
 /** A toolbar icon-button (calculator, exit, mark for review). */
 export const BB_TOOLBAR_BUTTON =
-  "inline-flex items-center gap-1.5 rounded-md px-2 py-1 text-xs text-[hsl(var(--bb-navy-foreground)/0.82)] transition-colors hover:bg-[hsl(var(--bb-navy-foreground)/0.12)] hover:text-[hsl(var(--bb-navy-foreground))]";
+  "aq-btn inline-flex items-center gap-1.5 rounded-full px-2.5 py-1 text-xs text-[hsl(var(--bb-navy-foreground)/0.82)] transition-colors hover:bg-[hsl(var(--bb-navy-foreground)/0.12)] hover:text-[hsl(var(--bb-navy-foreground))]";
 
 /** Same button, pressed/active state. */
 export const BB_TOOLBAR_BUTTON_ACTIVE = "bg-[hsl(var(--bb-navy-foreground)/0.16)] text-[hsl(var(--bb-navy-foreground))]";
@@ -78,7 +78,7 @@ export const BB_TOPBAR = "border-b border-border bg-card";
 
 /** A light-topbar icon-button (Hide, Highlight, More). */
 export const BB_TOPBAR_BUTTON =
-  "inline-flex flex-col items-center gap-0.5 rounded-md px-2.5 py-1 text-[11px] font-medium text-muted-foreground transition-colors hover:bg-muted hover:text-foreground";
+  "inline-flex flex-col items-center gap-0.5 rounded-xl px-2.5 py-1 text-[11px] font-medium text-muted-foreground transition-colors hover:bg-muted hover:text-foreground";
 
 /** Same button, pressed/active state. */
 export const BB_TOPBAR_BUTTON_ACTIVE = "bg-[hsl(var(--bb-blue-soft))] text-[hsl(var(--bb-blue))]";
@@ -96,7 +96,7 @@ export const BB_BANNER =
 
 /** One cell of the question-navigator grid: unvisited/unanswered. */
 export const BB_NAV_CIRCLE =
-  "relative flex h-8 w-8 items-center justify-center rounded-full border text-[11px] font-semibold tabular-nums transition-colors border-border/70 text-muted-foreground hover:border-[hsl(var(--bb-blue)/0.5)]";
+  "aq-btn aq-gloss aq-white relative flex h-8 w-8 items-center justify-center rounded-full text-[11px] font-semibold tabular-nums border-border/70 text-muted-foreground hover:border-[hsl(var(--bb-blue)/0.5)]";
 
 /** The current question's cell. */
 export const BB_NAV_CIRCLE_CURRENT =
@@ -120,11 +120,11 @@ export const BB_SCORE_CARD_SUBBAR =
 
 /** The primary pill CTA at the foot of a score card — full score breakdown. */
 export const BB_SCORE_CARD_CTA =
-  "inline-flex w-full items-center justify-center rounded-full bg-warning px-4 py-2.5 text-sm font-bold text-warning-foreground transition-colors hover:bg-warning/90";
+  "aq-btn aq-gloss aq-raise inline-flex w-full items-center justify-center rounded-full bg-warning px-4 py-2.5 text-sm font-bold text-warning-foreground hover:bg-warning/90";
 
 /** The secondary pill on a score card — an in-app action, outlined. */
 export const BB_SCORE_CARD_SECONDARY =
-  "inline-flex w-full items-center justify-center gap-1.5 rounded-full border border-border px-4 py-2.5 text-sm font-semibold text-foreground transition-colors hover:bg-muted";
+  "aq-btn aq-gloss aq-white inline-flex w-full items-center justify-center gap-1.5 rounded-full px-4 py-2.5 text-sm font-semibold";
 
 /** Mastery to a ring colour: blue when solid, navy-ish midway, amber when weak. */
 export function masteryColor(m: number | null): string {

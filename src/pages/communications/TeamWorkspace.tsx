@@ -450,7 +450,7 @@ function OverviewTab({
           <button
             type="button"
             onClick={() => onOpenTab("objectives")}
-            className="mt-5 flex w-full items-center gap-2.5 rounded-xl border border-accent/40 bg-accent/5 px-3 py-2.5 text-left transition-colors hover:bg-accent/10"
+            className="aq-row mt-5 flex w-full items-center gap-2.5 rounded-xl border border-accent/40 bg-accent/5 px-3 py-2.5 text-left transition-colors hover:bg-accent/10"
           >
             <Target className="h-4 w-4 shrink-0 text-accent" />
             <span className="text-xs text-foreground">

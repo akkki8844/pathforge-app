@@ -248,7 +248,7 @@ export function ColorPicker({
           title={label}
           aria-label={label}
           onMouseDown={(event) => event.preventDefault()}
-          className="inline-flex h-8 items-center gap-0.5 rounded-md px-1.5 text-foreground/75 transition-colors hover:bg-accent hover:text-accent-foreground"
+          className="aq-btn inline-flex h-8 items-center gap-0.5 rounded-full px-1.5 text-foreground/75 transition-colors hover:bg-accent hover:text-accent-foreground"
         >
           <span className="flex flex-col items-center gap-0.5">
             <Icon className="h-4 w-4" />
@@ -341,7 +341,7 @@ export function TablePicker({
           title="Insert table"
           aria-label="Insert table"
           onMouseDown={(event) => event.preventDefault()}
-          className="inline-flex h-8 items-center gap-0.5 rounded-md px-1.5 text-foreground/75 transition-colors hover:bg-accent hover:text-accent-foreground"
+          className="aq-btn inline-flex h-8 items-center gap-0.5 rounded-full px-1.5 text-foreground/75 transition-colors hover:bg-accent hover:text-accent-foreground"
         >
           <Icon className="h-4 w-4" />
           <ChevronDown className="h-3 w-3 opacity-60" />
@@ -430,7 +430,7 @@ export function LinkPopover({
           aria-label="Link"
           onMouseDown={(event) => event.preventDefault()}
           className={cn(
-            "inline-flex h-8 w-8 items-center justify-center rounded-md text-foreground/75 transition-colors hover:bg-accent hover:text-accent-foreground",
+            "aq-btn inline-flex h-8 w-8 items-center justify-center rounded-full text-foreground/75 transition-colors hover:bg-accent hover:text-accent-foreground",
             href && "bg-primary/15 text-primary",
           )}
         >
@@ -512,7 +512,7 @@ export function ImagePopover({
           title="Insert picture"
           aria-label="Insert picture"
           onMouseDown={(event) => event.preventDefault()}
-          className="inline-flex h-8 items-center gap-0.5 rounded-md px-1.5 text-foreground/75 transition-colors hover:bg-accent hover:text-accent-foreground"
+          className="aq-btn inline-flex h-8 items-center gap-0.5 rounded-full px-1.5 text-foreground/75 transition-colors hover:bg-accent hover:text-accent-foreground"
         >
           <Icon className="h-4 w-4" />
           <ChevronDown className="h-3 w-3 opacity-60" />
@@ -603,7 +603,7 @@ export function MenuButton({
           title={label}
           aria-label={label}
           onMouseDown={(event) => event.preventDefault()}
-          className="inline-flex h-8 items-center gap-0.5 rounded-md px-1.5 text-foreground/75 transition-colors hover:bg-accent hover:text-accent-foreground"
+          className="aq-btn inline-flex h-8 items-center gap-0.5 rounded-full px-1.5 text-foreground/75 transition-colors hover:bg-accent hover:text-accent-foreground"
         >
           <Icon className="h-4 w-4" />
           <ChevronDown className="h-3 w-3 opacity-60" />
@@ -686,7 +686,7 @@ export function SymbolPicker({
           title="Symbol"
           aria-label="Symbol"
           onMouseDown={(event) => event.preventDefault()}
-          className="inline-flex h-8 items-center gap-0.5 rounded-md px-1.5 text-foreground/75 transition-colors hover:bg-accent hover:text-accent-foreground"
+          className="aq-btn inline-flex h-8 items-center gap-0.5 rounded-full px-1.5 text-foreground/75 transition-colors hover:bg-accent hover:text-accent-foreground"
         >
           <Icon className="h-4 w-4" />
           <ChevronDown className="h-3 w-3 opacity-60" />
@@ -716,7 +716,7 @@ export function SymbolPicker({
                     onInsert(glyph);
                     setOpen(false);
                   }}
-                  className="inline-flex h-7 w-7 items-center justify-center rounded-md border border-border/50 text-[13px] transition-colors hover:bg-accent hover:text-accent-foreground"
+                  className="aq-btn aq-gloss aq-white inline-flex h-7 w-7 items-center justify-center rounded-full text-[13px] hover:text-accent-foreground"
                 >
                   {glyph === " " ? "␣" : glyph}
                 </button>

@@ -1,6 +1,6 @@
 import { serve } from "https://deno.land/std@0.168.0/http/server.ts";
 import { createClient } from 'npm:@supabase/supabase-js@2';
-import { getPaddleClient, type PaddleEnv } from '../_shared/paddle.ts';
+import { createPortalSession, isPaddleEnv, type PaddleEnv } from '../_shared/paddle.ts';
 
 const responseHeaders = {
   headers: {
@@ -24,8 +24,12 @@ serve(async (req) => {
     const { data: { user } } = await supabase.auth.getUser();
     if (!user) return new Response(JSON.stringify({ error: 'Unauthorized' }), { status: 401, ...responseHeaders });
 
-    const { environment } = await req.json();
-    const env = (environment || 'sandbox') as PaddleEnv;
+    const { environment } = await req.json().catch(() => ({ environment: undefined }));
+    const candidate = environment ?? 'sandbox';
+    if (!isPaddleEnv(candidate)) {
+      return new Response(JSON.stringify({ error: 'Invalid environment' }), { status: 400, ...responseHeaders });
+    }
+    const env: PaddleEnv = candidate;
 
     const { data: sub } = await supabase
       .from('subscriptions')
@@ -34,12 +38,16 @@ serve(async (req) => {
       .eq('environment', env)
       .maybeSingle();
 
-    if (!sub) return new Response(JSON.stringify({ error: 'No subscription' }), { status: 404, ...responseHeaders });
+    if (!sub?.paddle_customer_id) {
+      return new Response(JSON.stringify({ error: 'No subscription' }), { status: 404, ...responseHeaders });
+    }
 
-    const paddle = getPaddleClient(env);
-    const portalSession = await paddle.customerPortalSessions.create(sub.paddle_customer_id, [sub.paddle_subscription_id]);
+    const portalUrl = await createPortalSession(env, sub.paddle_customer_id, [sub.paddle_subscription_id]);
+    if (!portalUrl) {
+      return new Response(JSON.stringify({ error: 'Paddle did not return a portal URL' }), { status: 502, ...responseHeaders });
+    }
 
-    return new Response(JSON.stringify({ url: portalSession.urls.general.overview }), responseHeaders);
+    return new Response(JSON.stringify({ url: portalUrl }), responseHeaders);
   } catch (e) {
     console.error('portal error:', e);
     return new Response(JSON.stringify({ error: "Internal server error" }), { status: 500, ...responseHeaders });

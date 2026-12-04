@@ -2,8 +2,8 @@ import { useState, useMemo, useRef, useEffect } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { motion, AnimatePresence } from 'framer-motion';
 import {
-  ArrowLeft, ArrowRight, Check, Loader2, GraduationCap, School, Clock, Compass,
-  Heart, X, Search, LogOut, BookOpen, Plus,
+  AlertCircle, ArrowLeft, ArrowRight, Check, Loader2, GraduationCap, Clock, Compass,
+  Heart, X, Search, LogOut, BookOpen, Plus, UserRound, Globe2,
 } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { useDraftPersistence } from '@/hooks/useDraftPersistence';
@@ -21,7 +21,7 @@ import { universityNamesFor, useWorldUniversities } from '@/lib/worldUniversitie
 import { searchSchools, type School as SchoolType } from '@/lib/schools';
 import {
   GPA_SYSTEMS, defaultGpaSystem, type GpaSystem,
-  CURRICULA, CURRICULUM_ORDER, curriculaForGrade,
+  CURRICULA, CURRICULUM_ORDER, curriculaForGrade, getCurriculumConfig,
 } from '@/lib/curriculumSubjects';
 import { COUNTRIES_TOP_FIRST, COUNTRY_NAMES_TOP_FIRST, canonicalCountry } from '@/lib/countries';
 import { searchWorldSchools, useWorldSchools } from '@/lib/worldSchools';
@@ -34,15 +34,17 @@ import {
 import pathforgeLogo from '@/assets/pathforge-logo.webp';
 import { AuroraBackdrop } from '@/components/visual/AuroraBackdrop';
 import { InviteFriendsPanel } from '@/components/onboarding/InviteFriendsPanel';
-import { FlowButton } from '@/components/ui/flow-button';
 import { SubjectSelector, type SelectedSubject } from '@/components/onboarding/SubjectSelector';
 import { fadeUp, staggerParent, staggerStep, transition } from '@/lib/motion';
 
 import { CollegeLogo } from "@/components/CollegeLogo";
 const grades = ['9th Grade', '10th Grade', '11th Grade', '12th Grade'];
-// Curated top 30 destinations — full ISO list lives in profile settings.
 // Every country, the thirty most common first.
 const countries = COUNTRY_NAMES_TOP_FIRST;
+/** Before the student searches, only the common destinations are shown, not all 250. */
+const POPULAR_STUDY_COUNTRIES = 12;
+/** Likewise for universities: a short suggested list, then search for the rest. */
+const SUGGESTED_UNIVERSITIES = 12;
 const weeklyHoursOptions = ['Less than 5 hours', '5-10 hours', '10-15 hours', '15-20 hours', '20+ hours'];
 const workTypes = [
   { id: 'long-term', label: 'Long-term projects', description: 'Research, startups, multi-month initiatives' },
@@ -80,66 +82,250 @@ const fears = [
   { id: 'uncertainty', label: 'Uncertainty about the process' },
 ];
 
+/**
+ * Seven short steps rather than six uneven ones. The old first step asked
+ * seven required questions, two of them long scrolling lists, which is what
+ * made the survey feel cluttered; each step now holds one topic.
+ */
 const STEPS = [
-  { icon: School, title: 'Profile foundation', description: 'School, country, targets and grades' },
-  { icon: GraduationCap, title: 'Academic context', description: 'Your grade and curriculum programme' },
-  { icon: BookOpen, title: 'Subjects', description: 'What you actually study' },
-  { icon: Clock, title: 'Work style', description: 'Time, format and constraints' },
-  { icon: Compass, title: 'Direction', description: 'Major and how sure you are' },
-  { icon: Heart, title: 'Mindset', description: 'What drives you, what worries you' },
+  { icon: UserRound, title: 'About you', description: 'Your name, school and year' },
+  { icon: GraduationCap, title: 'Academics', description: 'Your programme and grades so far' },
+  { icon: BookOpen, title: 'Subjects', description: 'What you study this year' },
+  { icon: Globe2, title: "Where you'll apply", description: 'Countries and universities you are aiming for' },
+  { icon: Clock, title: 'Work style', description: 'Your time and how you like to work' },
+  { icon: Compass, title: 'Direction', description: 'The major you are leaning towards' },
+  { icon: Heart, title: 'Mindset', description: 'What drives you and what worries you' },
 ] as const;
 
 const TOTAL_STEPS = STEPS.length;
 
-/** Shared chip styling — one source of truth for every toggle in the survey. */
-const chip = (selected: boolean, disabled = false) =>
-  `text-xs px-3 py-1.5 rounded-full border transition-colors ${
-    selected
-      ? 'border-accent bg-accent/15 text-foreground font-medium'
-      : disabled
-        ? 'border-border bg-muted/40 text-muted-foreground cursor-not-allowed'
-        : 'border-border bg-card text-muted-foreground hover:border-accent/60 hover:text-foreground'
-  }`;
-
-/** Shared styling for the larger option cards (work types, reasons, fears). */
-const optionCard = (selected: boolean) =>
-  `p-4 rounded-xl border text-left transition-colors ${
-    selected
-      ? 'border-accent bg-accent/10 text-foreground'
-      : 'border-border bg-card text-muted-foreground hover:border-accent/50'
-  }`;
+/**
+ * Bumped whenever the steps are reordered. A saved draft from the six-step
+ * survey stored a step index that now points somewhere else, so it is mapped
+ * across: foundation, academic context and subjects keep their place, work
+ * style, direction and mindset each move down one.
+ */
+const DRAFT_VERSION = 2;
+const V1_STEP_TO_V2 = [0, 1, 2, 4, 5, 6];
 
 interface FormData {
-  // Step 0 — Profile foundation (required)
+  // Step 0 - About you
   fullName: string;
   highSchoolName: string;
   country: string;             // Country of Residence
-  studyDestinations: string[]; // Countries student wants to study in (1-3)
+  grade: string;
   applicationYear: string;
-  targetUniversities: string[];
+  // Step 1 - Academics
+  curriculum: string;          // a CurriculumKey, e.g. "IB-MYP"
   gpaSystem: GpaSystem;
   gpaValue: string;
-  // Step 1 — Academic context
-  grade: string;
-  curriculum: string;          // a CurriculumKey, e.g. "IB-MYP"
-  // Step 2 — Subjects
+  // Step 2 - Subjects
   subjects: SelectedSubject[];
-  // Step 3 — Work style
+  // Step 3 - Where you'll apply
+  studyDestinations: string[]; // Countries student wants to study in (1-3)
+  targetUniversities: string[];
+  // Step 4 - Work style
   weeklyHoursAvailable: string;
   preferredWorkTypes: string[];
   biggestConstraint: string;
-  // Step 4 — Direction
+  // Step 5 - Direction
   intendedMajor: string;
   majorConfidence: number;
   openToAdjacentMajors: boolean;
   majorReason: string;
-  // Step 5 — Mindset
+  // Step 6 - Mindset
   primaryMotivation: string;
   biggestFear: string;
 }
 
+const gpaSystemOf = (d: FormData) => GPA_SYSTEMS.find((s) => s.value === d.gpaSystem) ?? GPA_SYSTEMS[0];
+
+function gpaError(d: FormData): string | null {
+  const s = gpaSystemOf(d);
+  if (!d.gpaValue) return 'Enter your current score.';
+  const v = parseFloat(d.gpaValue);
+  return !isNaN(v) && v >= s.min && v <= s.max ? null : `Enter a score between ${s.min} and ${s.max}.`;
+}
+
+/**
+ * Every required question, in the order it appears on screen.
+ *
+ * This list is the single gate: the red asterisks, the "x of y answered"
+ * count, the inline errors and the Continue button all read from it, so they
+ * can never disagree about what is still missing. `check` returns the message
+ * to show under the question, or null once it is answered.
+ */
+interface Requirement {
+  id: string;
+  step: number;
+  check: (d: FormData) => string | null;
+}
+
+const REQUIREMENTS: Requirement[] = [
+  { id: 'fullName', step: 0, check: (d) => (d.fullName.trim().length >= 2 ? null : 'Enter your full name.') },
+  { id: 'highSchoolName', step: 0, check: (d) => (d.highSchoolName.trim().length >= 2 ? null : 'Enter your high school.') },
+  { id: 'country', step: 0, check: (d) => (d.country ? null : 'Pick the country you live in.') },
+  { id: 'grade', step: 0, check: (d) => (d.grade ? null : 'Pick your current grade.') },
+  { id: 'applicationYear', step: 0, check: (d) => (d.applicationYear ? null : 'Pick the year you will apply.') },
+  { id: 'curriculum', step: 1, check: (d) => (d.curriculum ? null : 'Pick your programme.') },
+  { id: 'gpa', step: 1, check: gpaError },
+  {
+    id: 'subjects', step: 2,
+    check: (d) => (d.subjects.length >= 2 ? null : `Pick at least 2 subjects (${2 - d.subjects.length} more).`),
+  },
+  { id: 'studyDestinations', step: 3, check: (d) => (d.studyDestinations.length > 0 ? null : 'Pick at least one country.') },
+  { id: 'targetUniversities', step: 3, check: (d) => (d.targetUniversities.length > 0 ? null : 'Pick at least one university.') },
+  { id: 'weeklyHoursAvailable', step: 4, check: (d) => (d.weeklyHoursAvailable ? null : 'Pick how much time you have.') },
+  { id: 'preferredWorkTypes', step: 4, check: (d) => (d.preferredWorkTypes.length > 0 ? null : 'Pick at least one.') },
+  { id: 'biggestConstraint', step: 4, check: (d) => (d.biggestConstraint ? null : 'Pick one.') },
+  { id: 'intendedMajor', step: 5, check: (d) => (d.intendedMajor ? null : 'Pick a major.') },
+  { id: 'majorReason', step: 5, check: (d) => (d.majorReason ? null : 'Pick one.') },
+  { id: 'primaryMotivation', step: 6, check: (d) => (d.primaryMotivation ? null : 'Pick one.') },
+  { id: 'biggestFear', step: 6, check: (d) => (d.biggestFear ? null : 'Pick one.') },
+];
+
+type Missing = { id: string; message: string };
+
+const missingIn = (step: number, d: FormData): Missing[] =>
+  REQUIREMENTS.filter((r) => r.step === step)
+    .map((r) => ({ id: r.id, message: r.check(d) }))
+    .filter((r): r is Missing => r.message !== null);
+
+const requiredCountIn = (step: number) => REQUIREMENTS.filter((r) => r.step === step).length;
+
+/** The first step with an unanswered required question, or -1 once every one is answered. */
+const firstIncompleteStep = (d: FormData) => STEPS.findIndex((_, i) => missingIn(i, d).length > 0);
+
+/**
+ * The autumn a student in this grade sends applications: this year for a
+ * senior once the school year has started (August on), a year later for each
+ * grade below. Only a hint beside the options; the student still picks.
+ */
+function likelyApplicationYear(grade: string, now = new Date()): string | null {
+  const g = parseInt(grade, 10);
+  if (!g) return null;
+  const schoolYearStart = now.getMonth() >= 7 ? now.getFullYear() : now.getFullYear() - 1;
+  return String(schoolYearStart + (12 - g));
+}
+
+/** Red asterisk on a required question; screen readers hear "required" instead. */
+function RequiredMark() {
+  return (
+    <>
+      {/* The word joiner keeps the asterisk on the line of the word before it. */}
+      <span aria-hidden className="ml-1 text-red-600 dark:text-red-400">&#8288;*</span>
+      <span className="sr-only"> (required)</span>
+    </>
+  );
+}
+
+/**
+ * One question: label, a one-line hint, the control, and the error once the
+ * student has tried to move on without answering it. Questions are stacked
+ * with dividers between them so every step reads as the same simple list.
+ */
+function Question({
+  id, label, hint, required = false, error, aside, htmlFor, children,
+}: {
+  id: string;
+  label: React.ReactNode;
+  hint?: React.ReactNode;
+  required?: boolean;
+  error?: string | null;
+  aside?: React.ReactNode;
+  htmlFor?: string;
+  children: React.ReactNode;
+}) {
+  const labelId = `q-${id}-label`;
+  return (
+    <section
+      id={`q-${id}`}
+      aria-labelledby={labelId}
+      data-invalid={error ? '' : undefined}
+      className="scroll-mt-24 py-7 first:pt-0 last:pb-0"
+    >
+      <div className="mb-3 flex items-start justify-between gap-4">
+        <div className="min-w-0">
+          <Label id={labelId} htmlFor={htmlFor} className="font-display text-[15px] font-semibold leading-snug text-foreground">
+            {label}
+            {required ? (
+              <RequiredMark />
+            ) : (
+              <span className="ml-2 text-xs font-normal text-muted-foreground">Optional</span>
+            )}
+          </Label>
+          {hint && <p className="mt-1 text-xs leading-relaxed text-muted-foreground">{hint}</p>}
+        </div>
+        {aside && <div className="shrink-0 pt-0.5 text-xs tabular-nums text-muted-foreground">{aside}</div>}
+      </div>
+      {children}
+      <AnimatePresence initial={false}>
+        {error && (
+          <motion.p
+            key="error"
+            role="alert"
+            initial={{ opacity: 0, y: -4 }}
+            animate={{ opacity: 1, y: 0 }}
+            exit={{ opacity: 0 }}
+            transition={transition.fast}
+            className="mt-2.5 flex items-center gap-1.5 text-xs font-medium text-red-600 dark:text-red-400"
+          >
+            <AlertCircle className="h-3.5 w-3.5 shrink-0" />
+            {error}
+          </motion.p>
+        )}
+      </AnimatePresence>
+    </section>
+  );
+}
+
+/** The one option button every choice in the survey uses. */
+function Choice({
+  selected, onSelect, label, description, tag, disabled = false, invalid = false,
+}: {
+  selected: boolean;
+  onSelect: () => void;
+  label: React.ReactNode;
+  description?: React.ReactNode;
+  tag?: string;
+  disabled?: boolean;
+  invalid?: boolean;
+}) {
+  return (
+    <button
+      type="button"
+      onClick={onSelect}
+      disabled={disabled}
+      aria-pressed={selected}
+      className={`aq-row flex w-full items-start gap-3 rounded-xl border px-4 py-3 text-left transition-colors ${
+        selected
+          ? 'border-accent bg-accent/10 text-foreground'
+          : disabled
+            ? 'cursor-not-allowed border-border bg-muted/40 text-muted-foreground'
+            : invalid
+              ? 'border-red-300 bg-card text-foreground/80 hover:border-accent/50 dark:border-red-500/40'
+              : 'border-border bg-card text-foreground/80 hover:border-accent/50 hover:text-foreground'
+      }`}
+    >
+      <span className="min-w-0 flex-1">
+        <span className="block text-sm font-medium leading-snug">{label}</span>
+        {tag && (
+          <span className="mt-1 block font-display text-[10px] font-bold uppercase tracking-wider text-accent">{tag}</span>
+        )}
+        {description && <span className="mt-1 block text-xs leading-snug text-muted-foreground">{description}</span>}
+      </span>
+      {selected && <Check className="mt-0.5 h-4 w-4 shrink-0 text-accent" />}
+    </button>
+  );
+}
+
+const invalidInput = 'border-red-400 focus-visible:ring-red-400 dark:border-red-500/60';
+
 export function OnboardingSurvey() {
   const [step, setStep] = useState(0);
+  // Errors stay hidden until the student tries to move on, then stay up (and
+  // clear one by one as each question is answered) until they leave the step.
+  const [showErrors, setShowErrors] = useState(false);
   const scrollContainerRef = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
@@ -164,10 +350,15 @@ export function OnboardingSurvey() {
     }
   };
 
+  const goToStep = (i: number) => {
+    setShowErrors(false);
+    setStep(Math.max(0, Math.min(TOTAL_STEPS - 1, i)));
+  };
+
   // Wire the browser Back button: previous step OR confirm exit on step 0.
   useStepBackNavigation({
     step,
-    onBack: () => setStep((s) => Math.max(0, s - 1)),
+    onBack: () => goToStep(step - 1),
     onExitRequest: requestExit,
   });
 
@@ -178,14 +369,16 @@ export function OnboardingSurvey() {
     fullName: '',
     highSchoolName: '',
     country: '',
-    studyDestinations: [],
-    applicationYear: String(currentYear + 1),
-    targetUniversities: [],
+    grade: '',
+    // Left empty on purpose: a default year would count as answered, and for
+    // anyone below 11th grade it would be the wrong one.
+    applicationYear: '',
+    curriculum: '',
     gpaSystem: 'gpa-4',
     gpaValue: '',
-    grade: '',
-    curriculum: '',
     subjects: [],
+    studyDestinations: [],
+    targetUniversities: [],
     weeklyHoursAvailable: '',
     preferredWorkTypes: [],
     biggestConstraint: '',
@@ -200,14 +393,20 @@ export function OnboardingSurvey() {
   // Persist in-progress onboarding (step + answers) so reloads/sign-outs don't wipe progress.
   const { clear: clearOnboardingDraft } = useDraftPersistence(
     'onboarding-survey',
-    { step, formData },
+    { v: DRAFT_VERSION, step, formData },
     (saved) => {
-      if (saved?.formData) setFormData((prev) => ({ ...prev, ...saved.formData }));
-      if (typeof saved?.step === 'number') setStep(Math.max(0, Math.min(TOTAL_STEPS - 1, saved.step)));
+      const restored: FormData = saved?.formData ? { ...formData, ...saved.formData } : formData;
+      setFormData(restored);
+      if (typeof saved?.step !== 'number') return;
+      const savedStep = saved.v === DRAFT_VERSION ? saved.step : (V1_STEP_TO_V2[saved.step] ?? 0);
+      // Never resume past a step that still has an unanswered required
+      // question, whatever the draft says.
+      const gap = firstIncompleteStep(restored);
+      setStep(Math.max(0, Math.min(TOTAL_STEPS - 1, gap === -1 ? savedStep : Math.min(savedStep, gap))));
     },
   );
 
-  const gpaConfig = GPA_SYSTEMS.find((s) => s.value === formData.gpaSystem)!;
+  const gpaConfig = gpaSystemOf(formData);
   const collegeSources = formData.studyDestinations.length > 0 ? formData.studyDestinations : (formData.country ? [formData.country] : []);
   // Curated schools first, then every other university in those countries.
   const worldUniversities = useWorldUniversities(collegeSources.length > 0);
@@ -249,16 +448,21 @@ export function OnboardingSurvey() {
     return [...curated, ...more].slice(0, 8);
   }, [schoolQuery, worldSchools]);
 
-  // College selection grid: search filter
+  // University search: a short suggested list until the student types.
   const [collegeQuery, setCollegeQuery] = useState('');
-  const filteredColleges = useMemo(() => {
+  const visibleColleges = useMemo(() => {
     const q = collegeQuery.trim();
-    if (!q) return collegeOptions;
-    return collegeOptions.filter((c) => collegeMatchesQuery(c, q));
+    if (!q) return collegeOptions.slice(0, SUGGESTED_UNIVERSITIES);
+    return collegeOptions.filter((c) => collegeMatchesQuery(c, q)).slice(0, 40);
   }, [collegeOptions, collegeQuery]);
 
-  // Country-of-Study chip search (full ISO list is too long for raw chip rendering)
+  // Country-of-study search: the popular dozen until the student types.
   const [studyCountryQuery, setStudyCountryQuery] = useState('');
+  const visibleStudyCountries = useMemo(() => {
+    const q = studyCountryQuery.trim().toLowerCase();
+    if (!q) return countries.slice(0, POPULAR_STUDY_COUNTRIES);
+    return countries.filter((c) => c.toLowerCase().includes(q)).slice(0, 30);
+  }, [studyCountryQuery]);
 
   const updateField = <K extends keyof FormData>(field: K, value: FormData[K]) => {
     setFormData((prev) => ({ ...prev, [field]: value }));
@@ -266,7 +470,9 @@ export function OnboardingSurvey() {
 
   /**
    * Programmes are ordered so the ones that fit the student's year come first.
-   * A 10th grader should not have to scroll past the DP to find MYP.
+   * A 10th grader should not have to scroll past the DP to find MYP. There is
+   * no "Likely" tag on them: most programmes span 11th grade, so it landed on
+   * eight of twelve cards and said nothing.
    */
   const orderedCurricula = useMemo(() => {
     const recommended = new Set(curriculaForGrade(formData.grade));
@@ -276,19 +482,22 @@ export function OnboardingSurvey() {
     });
   }, [formData.grade]);
 
-  const recommendedCurricula = useMemo(
-    () => new Set(curriculaForGrade(formData.grade)),
-    [formData.grade],
-  );
-
   /**
-   * Subjects belong to a programme, so switching programme has to drop them —
+   * Subjects belong to a programme, so switching programme has to drop them -
    * carrying "Mathematics: Analysis & Approaches (AA) HL" into an IGCSE
-   * selection would persist a subject that board does not offer.
+   * selection would persist a subject that board does not offer. The grading
+   * scale follows the programme too, until the student has typed a score.
    */
   const selectCurriculum = (key: string) => {
     setFormData((prev) =>
-      prev.curriculum === key ? prev : { ...prev, curriculum: key, subjects: [] },
+      prev.curriculum === key
+        ? prev
+        : {
+            ...prev,
+            curriculum: key,
+            subjects: [],
+            gpaSystem: prev.gpaValue ? prev.gpaSystem : defaultGpaSystem(key),
+          },
     );
   };
 
@@ -314,79 +523,49 @@ export function OnboardingSurvey() {
     });
   };
 
-  const validGpa = useMemo(() => {
-    if (!formData.gpaValue) return false;
-    const v = parseFloat(formData.gpaValue);
-    if (isNaN(v)) return false;
-    return v >= gpaConfig.min && v <= gpaConfig.max;
-  }, [formData.gpaValue, gpaConfig]);
+  const missing = missingIn(step, formData);
+  const requiredHere = requiredCountIn(step);
+  const answeredHere = requiredHere - missing.length;
+  const isLastStep = step === TOTAL_STEPS - 1;
+  /** The message under a question, but only after a blocked attempt to move on. */
+  const errorFor = (id: string) => (showErrors ? missing.find((m) => m.id === id)?.message ?? null : null);
+  // An out-of-range score is wrong the moment it is typed, so it shows at once.
+  const gpaShownError = formData.gpaValue ? gpaError(formData) : errorFor('gpa');
 
-  /**
-   * What this step is still waiting on, labelled the way the fields are.
-   *
-   * The steps are taller than the viewport, so a required field is often below
-   * the fold — on Direction, "Primary reason for this major" sits under the
-   * confidence slider. A Continue button that is simply dead gives the student
-   * nothing to act on and no reason to scroll. Naming the gaps is also why this
-   * doubles as the gate: deriving `canProceed` from the same list keeps the
-   * button and the explanation from ever disagreeing.
-   */
-  const missingForStep = (): string[] => {
-    switch (step) {
-      case 0:
-        return [
-          formData.fullName.trim().length >= 2 ? null : 'Full name',
-          formData.highSchoolName.trim().length >= 2 ? null : 'High school name',
-          formData.country ? null : 'Country of residence',
-          formData.studyDestinations.length > 0 ? null : 'Country of study',
-          formData.applicationYear ? null : 'Application year',
-          formData.targetUniversities.length > 0 ? null : 'Target universities',
-          validGpa ? null : 'Grading system & score',
-        ].filter(Boolean) as string[];
-      case 1:
-        return [
-          formData.grade ? null : 'Current grade',
-          formData.curriculum ? null : 'Curriculum programme',
-        ].filter(Boolean) as string[];
-      case 2:
-        return formData.subjects.length >= 2 ? [] : ['At least 2 subjects'];
-      case 3:
-        return [
-          formData.weeklyHoursAvailable ? null : 'Weekly time available',
-          formData.preferredWorkTypes.length > 0 ? null : 'Preferred work types',
-          formData.biggestConstraint ? null : 'Biggest current constraint',
-        ].filter(Boolean) as string[];
-      case 4:
-        return [
-          formData.intendedMajor ? null : 'Intended major',
-          formData.majorReason ? null : 'Primary reason for this major',
-        ].filter(Boolean) as string[];
-      case 5:
-        return [
-          formData.primaryMotivation ? null : 'Primary motivation',
-          formData.biggestFear ? null : 'Biggest fear about applications',
-        ].filter(Boolean) as string[];
-      default:
-        return ['Unknown step'];
-    }
+  /** Bring the first unanswered question into view and put focus on it. */
+  const revealMissing = (first: Missing) => {
+    setShowErrors(true);
+    requestAnimationFrame(() => {
+      const el = document.getElementById(`q-${first.id}`);
+      if (!el) return;
+      el.scrollIntoView({ behavior: 'smooth', block: 'center' });
+      el.querySelector<HTMLElement>('input, button:not([disabled]), [role="combobox"]')?.focus({ preventScroll: true });
+    });
   };
 
-  const missing = missingForStep();
-  const canProceed = () => missing.length === 0;
-
   const handleNext = () => {
-    if (step === 1 && formData.curriculum) {
-      // Auto-suggest GPA system on first curriculum pick if user didn't change it
-      const suggested = defaultGpaSystem(formData.curriculum);
-      if (!formData.gpaValue) {
-        setFormData((p) => ({ ...p, gpaSystem: suggested }));
-      }
+    if (missing.length > 0) {
+      revealMissing(missing[0]);
+      return;
     }
-    setStep((s) => s + 1);
+    goToStep(step + 1);
   };
 
   const handleSubmit = async () => {
     if (!user) return;
+    // The last step's own gate, then every earlier one: a restored or edited
+    // draft must not be able to finish with a gap anywhere.
+    if (missing.length > 0) {
+      revealMissing(missing[0]);
+      return;
+    }
+    const gap = firstIncompleteStep(formData);
+    if (gap !== -1) {
+      setStep(gap);
+      setShowErrors(true);
+      toast({ title: 'A few answers are missing', description: `Finish "${STEPS[gap].title}" first.` });
+      return;
+    }
     setLoading(true);
     try {
       // Resolve / create a school row for this student so the school exists
@@ -460,7 +639,7 @@ export function OnboardingSurvey() {
       toast({ title: 'Profile Complete!', description: 'Your personalized recommendations are ready.' });
       clearOnboardingDraft();
       await refreshOnboardingData();
-      // Read once by WelcomeTourDialog on /recommendations, then cleared —
+      // Read once by WelcomeTourDialog on /recommendations, then cleared -
       // this is what makes the welcome tour "once, right after onboarding"
       // rather than something a later revisit could re-trigger.
       try {
@@ -469,9 +648,9 @@ export function OnboardingSurvey() {
         // sessionStorage would be gone the moment the student closes the tab
         // between finishing onboarding and reaching a nav-bar page, and the
         // point of this flag is that ONLY an account that just signed up is
-        // offered the tour — everyone already using the product is left alone.
+        // offered the tour - everyone already using the product is left alone.
         localStorage.setItem('pf_product_tour_pending', '1');
-      } catch { /* private browsing / storage disabled — tour just won't show */ }
+      } catch { /* private browsing / storage disabled - tour just won't show */ }
       navigate('/recommendations');
     } catch (error) {
       console.error('Error saving onboarding data:', error);
@@ -482,24 +661,23 @@ export function OnboardingSurvey() {
   };
 
   const ActiveIcon = STEPS[step].icon;
+  const likelyYear = likelyApplicationYear(formData.grade);
+  const subjectsConfig = getCurriculumConfig(formData.curriculum);
 
   return (
     <div className="fixed inset-0 z-50 flex bg-background">
       <AuroraBackdrop />
 
-      {/* ── Left rail: identity, progress, escape hatch ───────────────── */}
-      <aside className="relative z-10 hidden w-[320px] shrink-0 flex-col border-r border-border/60 bg-card/40 backdrop-blur-sm px-8 py-10 lg:flex xl:w-[360px]">
+      {/* Left rail: identity, progress, escape hatch */}
+      <aside className="relative z-10 hidden w-[300px] shrink-0 flex-col border-r border-border/60 bg-card/40 px-8 py-10 backdrop-blur-sm lg:flex xl:w-[340px]">
         <img src={pathforgeLogo} alt="Pathforge" className="h-8 w-auto self-start object-contain" />
 
         <div className="mt-10">
-          <p className="font-display text-[11px] font-bold uppercase tracking-[0.2em] text-accent">
-            Step {step + 1} of {TOTAL_STEPS}
-          </p>
-          <h1 className="mt-2 font-serif text-3xl leading-tight text-foreground">
-            Build your complete profile
+          <h1 className="font-serif text-3xl leading-tight text-foreground">
+            Build your profile
           </h1>
           <p className="mt-3 text-sm leading-relaxed text-muted-foreground">
-            We collect everything once. No follow-up surveys later.
+            About five minutes. We ask once, so there are no follow-up surveys later.
           </p>
         </div>
 
@@ -521,10 +699,10 @@ export function OnboardingSurvey() {
                   )}
                   <button
                     type="button"
-                    onClick={() => done && setStep(i)}
+                    onClick={() => done && goToStep(i)}
                     disabled={!done}
                     aria-current={active ? 'step' : undefined}
-                    className={`group flex w-full items-start gap-3 rounded-lg py-2 pr-2 text-left transition-colors ${
+                    className={`group flex w-full items-center gap-3 rounded-lg py-1.5 pr-2 text-left transition-colors ${
                       done ? 'cursor-pointer hover:bg-muted/50' : 'cursor-default'
                     }`}
                   >
@@ -539,17 +717,12 @@ export function OnboardingSurvey() {
                     >
                       {done ? <Check className="h-4 w-4" /> : <Icon className="h-4 w-4" />}
                     </span>
-                    <span className="min-w-0 pt-1">
-                      <span
-                        className={`block font-display text-sm font-semibold leading-none transition-colors ${
-                          active ? 'text-foreground' : done ? 'text-foreground/80' : 'text-muted-foreground'
-                        }`}
-                      >
-                        {s.title}
-                      </span>
-                      <span className="mt-1 block text-xs leading-snug text-muted-foreground">
-                        {s.description}
-                      </span>
+                    <span
+                      className={`font-display text-sm font-semibold transition-colors ${
+                        active ? 'text-foreground' : done ? 'text-foreground/80' : 'text-muted-foreground'
+                      }`}
+                    >
+                      {s.title}
                     </span>
                   </button>
                 </li>
@@ -568,9 +741,9 @@ export function OnboardingSurvey() {
         </button>
       </aside>
 
-      {/* ── Right pane: the actual form ───────────────────────────────── */}
+      {/* Right pane: the actual form */}
       <main className="relative z-10 flex min-w-0 flex-1 flex-col">
-        {/* Mobile header — the rail is hidden below lg, so progress lives here */}
+        {/* Mobile header - the rail is hidden below lg, so progress lives here */}
         <header className="flex items-center justify-between gap-4 border-b border-border/60 px-5 py-4 lg:hidden">
           <img src={pathforgeLogo} alt="Pathforge" className="h-7 w-auto object-contain" />
           <div className="flex flex-1 items-center gap-1.5">
@@ -594,69 +767,69 @@ export function OnboardingSurvey() {
         </header>
 
         <div ref={scrollContainerRef} className="flex-1 overflow-y-auto">
-          <div className="mx-auto w-full max-w-3xl px-5 py-8 sm:px-8 sm:py-12">
+          <div className="mx-auto w-full max-w-2xl px-5 py-8 sm:px-8 sm:py-12">
             <AnimatePresence mode="wait">
               <motion.div
                 key={step}
                 variants={staggerParent}
-                custom={staggerStep(4)}
+                custom={staggerStep(2)}
                 initial="hidden"
                 animate="visible"
                 exit={{ opacity: 0, y: -8, transition: transition.fast }}
               >
-                <motion.header variants={fadeUp} className="mb-8">
-                  <p className="font-display text-[11px] font-bold uppercase tracking-[0.2em] text-accent lg:hidden">
+                <motion.header variants={fadeUp} className="mb-8 border-b border-border/60 pb-6">
+                  <p className="font-display text-[11px] font-bold uppercase tracking-[0.2em] text-accent">
                     Step {step + 1} of {TOTAL_STEPS}
                   </p>
                   <h2 className="mt-1.5 flex items-center gap-2.5 font-display text-2xl font-semibold text-foreground sm:text-3xl">
                     <ActiveIcon className="h-6 w-6 text-accent" />
                     {STEPS[step].title}
                   </h2>
-                  <p className="mt-2 text-sm text-muted-foreground">{STEPS[step].description}</p>
+                  <div className="mt-2 flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1">
+                    <p className="text-sm text-muted-foreground">{STEPS[step].description}</p>
+                    <p className="text-xs text-muted-foreground">
+                      <span aria-hidden className="text-red-600 dark:text-red-400">*</span> Required
+                    </p>
+                  </div>
                 </motion.header>
 
-                <motion.div variants={fadeUp} className="space-y-7">
-                  {/* STEP 0 — Profile Foundation */}
+                <motion.div variants={fadeUp} className="divide-y divide-border/60">
+                  {/* STEP 0 - About you */}
                   {step === 0 && (
                     <>
-                      <div className="grid gap-5 sm:grid-cols-2">
-                        <div className="space-y-2">
-                          <Label>Full name *</Label>
-                          <Input
-                            placeholder="e.g. Aarav Sharma"
-                            value={formData.fullName}
-                            onChange={(e) => updateField('fullName', e.target.value)}
-                            maxLength={100}
-                            autoComplete="name"
-                          />
-                          <p className="text-[11px] text-muted-foreground">
-                            How counsellors and your AI advisor will address you.
-                          </p>
-                        </div>
-                        <div className="space-y-2">
-                          <Label>Application year *</Label>
-                          <Select value={formData.applicationYear} onValueChange={(v) => updateField('applicationYear', v)}>
-                            <SelectTrigger>
-                              <SelectValue placeholder="Select year" />
-                            </SelectTrigger>
-                            <SelectContent>
-                              {applicationYears.map((y) => (
-                                <SelectItem key={y} value={y}>{y}</SelectItem>
-                              ))}
-                            </SelectContent>
-                          </Select>
-                          <p className="text-[11px] text-muted-foreground">
-                            The year you'll submit applications.
-                          </p>
-                        </div>
-                      </div>
+                      <Question
+                        id="fullName"
+                        htmlFor="onb-full-name"
+                        label="Full name"
+                        hint="How counsellors and your AI advisor will address you."
+                        required
+                        error={errorFor('fullName')}
+                      >
+                        <Input
+                          id="onb-full-name"
+                          placeholder="e.g. Aarav Sharma"
+                          value={formData.fullName}
+                          onChange={(e) => updateField('fullName', e.target.value)}
+                          maxLength={100}
+                          autoComplete="name"
+                          aria-invalid={errorFor('fullName') ? true : undefined}
+                          className={`max-w-md ${errorFor('fullName') ? invalidInput : ''}`}
+                        />
+                      </Question>
 
-                      <div className="space-y-2">
-                        <Label>High school name *</Label>
-                        <div className="relative">
+                      <Question
+                        id="highSchoolName"
+                        htmlFor="onb-school"
+                        label="High school"
+                        hint="Search for your school, or type it in if it isn't listed."
+                        required
+                        error={errorFor('highSchoolName')}
+                      >
+                        <div className="relative max-w-md">
                           <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
                           <Input
-                            placeholder="Type to search your school…"
+                            id="onb-school"
+                            placeholder={schoolIsOther ? 'Type your school name' : 'Type to search your school...'}
                             value={schoolIsOther ? formData.highSchoolName : (schoolQuery || formData.highSchoolName)}
                             onChange={(e) => {
                               const v = e.target.value;
@@ -671,7 +844,8 @@ export function OnboardingSurvey() {
                             onFocus={() => !schoolIsOther && setSchoolPickerOpen(true)}
                             onBlur={() => setTimeout(() => setSchoolPickerOpen(false), 150)}
                             maxLength={120}
-                            className="pl-10"
+                            aria-invalid={errorFor('highSchoolName') ? true : undefined}
+                            className={`pl-10 ${errorFor('highSchoolName') ? invalidInput : ''}`}
                           />
                           {schoolPickerOpen && !schoolIsOther && schoolQuery.trim().length >= 2 && (
                             <div className="absolute z-20 mt-1 max-h-64 w-full overflow-y-auto rounded-md border border-border bg-popover shadow-lg">
@@ -706,7 +880,7 @@ export function OnboardingSurvey() {
                                 }}
                                 className="w-full border-t border-border px-3 py-2 text-left text-sm font-medium text-accent hover:bg-accent/10"
                               >
-                                + School not listed — type it manually (Other)
+                                + My school isn't listed, type it in
                               </button>
                             </div>
                           )}
@@ -715,16 +889,21 @@ export function OnboardingSurvey() {
                           <button
                             type="button"
                             onClick={() => { setSchoolIsOther(false); updateField('highSchoolName', ''); setSchoolQuery(''); }}
-                            className="text-xs text-muted-foreground underline hover:text-foreground"
+                            className="mt-2 text-xs text-muted-foreground underline hover:text-foreground"
                           >
-                            ← Search from list instead
+                            Search the list instead
                           </button>
                         )}
-                      </div>
+                      </Question>
 
-                      <div className="space-y-2">
-                        <Label>Country of residence *</Label>
-                        <div className="max-w-sm">
+                      <Question
+                        id="country"
+                        label="Country of residence"
+                        hint="Where you live now."
+                        required
+                        error={errorFor('country')}
+                      >
+                        <div className={`max-w-md rounded-md ${errorFor('country') ? 'ring-1 ring-red-400' : ''}`}>
                           <CountryCombobox
                             value={formData.country}
                             onChange={(v) => updateField('country', v)}
@@ -732,154 +911,82 @@ export function OnboardingSurvey() {
                             options={COUNTRIES_TOP_FIRST}
                           />
                         </div>
-                      </div>
+                      </Question>
 
-                      {/* Country of Study — multi-select up to 3 */}
-                      <div className="space-y-2">
-                        <div className="flex items-center justify-between">
-                          <Label>Country of study * <span className="font-normal text-muted-foreground">(pick 1–3)</span></Label>
-                          <span className="text-xs text-muted-foreground">{formData.studyDestinations.length}/3 selected</span>
+                      <Question id="grade" label="Current grade" required error={errorFor('grade')}>
+                        <div className="grid grid-cols-2 gap-2 sm:grid-cols-4">
+                          {grades.map((g) => (
+                            <Choice
+                              key={g}
+                              label={g}
+                              selected={formData.grade === g}
+                              onSelect={() => updateField('grade', g)}
+                              invalid={!!errorFor('grade')}
+                            />
+                          ))}
                         </div>
-                        <p className="text-[11px] text-muted-foreground">Where you want to apply for university. This drives your university list and recommendations.</p>
-                        {formData.studyDestinations.length > 0 && (
-                          <div className="mb-2 flex flex-wrap gap-1.5">
-                            {formData.studyDestinations.map((c) => (
-                              <Badge key={c} variant="secondary" className="gap-1">
-                                {c}
-                                <button type="button" onClick={() => toggleStudyDestination(c)} className="hover:text-destructive" aria-label={`Remove ${c}`}>
-                                  <X className="h-3 w-3" />
-                                </button>
-                              </Badge>
-                            ))}
-                          </div>
-                        )}
-                        <div className="relative mb-2">
-                          <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
-                          <Input
-                            placeholder="Search countries…"
-                            value={studyCountryQuery}
-                            onChange={(e) => setStudyCountryQuery(e.target.value)}
-                            className="pl-10"
-                          />
-                        </div>
-                        <div className="max-h-44 overflow-y-auto rounded-lg border border-border bg-background/50 p-2">
-                          <div className="flex flex-wrap gap-1.5">
-                            {countries
-                              .filter((c) => c.toLowerCase().includes(studyCountryQuery.trim().toLowerCase()))
-                              .slice(0, 60)
-                              .map((c) => {
-                                const selected = formData.studyDestinations.includes(c);
-                                const disabled = !selected && formData.studyDestinations.length >= 3;
-                                return (
-                                  <button
-                                    key={c}
-                                    type="button"
-                                    disabled={disabled}
-                                    onClick={() => toggleStudyDestination(c)}
-                                    aria-pressed={selected}
-                                    className={chip(selected, disabled)}
-                                  >
-                                    {selected && <Check className="mr-1 inline h-3 w-3" />}
-                                    {c}
-                                  </button>
-                                );
-                              })}
-                          </div>
-                        </div>
-                      </div>
+                      </Question>
 
-                      {/* Target universities — visible selectable grid */}
-                      <div className="space-y-2">
-                        <div className="flex items-center justify-between">
-                          <Label>Target universities * <span className="font-normal text-muted-foreground">(pick 1–5)</span></Label>
-                          <span className="text-xs text-muted-foreground">{formData.targetUniversities.length}/5 selected</span>
+                      <Question
+                        id="applicationYear"
+                        label="Application year"
+                        hint="The year you'll send your university applications."
+                        required
+                        error={errorFor('applicationYear')}
+                      >
+                        <div className="grid grid-cols-3 gap-2 sm:grid-cols-5">
+                          {applicationYears.map((y) => (
+                            <Choice
+                              key={y}
+                              label={y}
+                              tag={y === likelyYear && formData.applicationYear !== y ? 'Likely' : undefined}
+                              selected={formData.applicationYear === y}
+                              onSelect={() => updateField('applicationYear', y)}
+                              invalid={!!errorFor('applicationYear')}
+                            />
+                          ))}
                         </div>
-                        {formData.studyDestinations.length === 0 ? (
-                          <p className="rounded-lg border border-dashed border-border p-4 text-xs text-muted-foreground">
-                            Pick at least one country of study above to see relevant universities.
-                          </p>
-                        ) : (
-                          <>
-                            {formData.targetUniversities.length > 0 && (
-                              <div className="mb-2 flex flex-wrap gap-1.5">
-                                {formData.targetUniversities.map((u) => (
-                                  <Badge key={u} variant="secondary" className="gap-1.5">
-                                    <CollegeLogo name={u} size={14} className="rounded-[3px]" />
-                                    {u}
-                                    <button type="button" onClick={() => toggleUniversity(u)} className="hover:text-destructive" aria-label={`Remove ${u}`}>
-                                      <X className="h-3 w-3" />
-                                    </button>
-                                  </Badge>
-                                ))}
-                              </div>
-                            )}
-                            <div className="relative">
-                              <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
-                              <Input
-                                placeholder="Search universities…"
-                                value={collegeQuery}
-                                onChange={(e) => setCollegeQuery(e.target.value)}
-                                className="mb-2 pl-10"
+                      </Question>
+                    </>
+                  )}
+
+                  {/* STEP 1 - Academics */}
+                  {step === 1 && (
+                    <>
+                      <Question
+                        id="curriculum"
+                        label="Curriculum programme"
+                        hint="Pick the exact programme, not just the board. It decides which subjects we offer you next."
+                        required
+                        error={errorFor('curriculum')}
+                      >
+                        <div className="grid gap-2 sm:grid-cols-2">
+                          {orderedCurricula.map((key) => {
+                            const c = CURRICULA[key];
+                            const selected = formData.curriculum === key;
+                            return (
+                              <Choice
+                                key={key}
+                                label={c.shortLabel}
+                                description={c.blurb}
+                                selected={selected}
+                                onSelect={() => selectCurriculum(key)}
+                                invalid={!!errorFor('curriculum')}
                               />
-                            </div>
-                            <div className="max-h-72 overflow-y-auto rounded-lg border border-border bg-background/50 p-2">
-                              <div className="grid grid-cols-1 gap-1.5 sm:grid-cols-2">
-                                {filteredColleges.length === 0 && (
-                                  collegeQuery.trim().length >= 2 ? (
-                                    <button
-                                      type="button"
-                                      onClick={() => { toggleUniversity(collegeQuery.trim()); setCollegeQuery(''); }}
-                                      className="col-span-full flex items-center gap-2 rounded-md p-2 text-left text-xs text-accent hover:bg-muted sm:text-sm"
-                                    >
-                                      <Plus className="h-3.5 w-3.5" /> Add "{collegeQuery.trim()}"
-                                    </button>
-                                  ) : (
-                                    <p className="col-span-full p-2 text-xs text-muted-foreground">No universities match your search.</p>
-                                  )
-                                )}
-                                {/* Thousands of options in some countries; render the first
-                                    hundred and let search reach the rest. */}
-                                {filteredColleges.slice(0, 120).map((c) => {
-                                  const selected = formData.targetUniversities.includes(c);
-                                  const disabled = !selected && formData.targetUniversities.length >= 5;
-                                  return (
-                                    <button
-                                      key={c}
-                                      type="button"
-                                      disabled={disabled}
-                                      onClick={() => toggleUniversity(c)}
-                                      aria-pressed={selected}
-                                      className={`rounded-md border px-3 py-2 text-left text-xs transition-colors sm:text-sm ${
-                                        selected
-                                          ? 'border-accent bg-accent/15 font-medium text-foreground'
-                                          : disabled
-                                            ? 'cursor-not-allowed border-border bg-muted/40 text-muted-foreground'
-                                            : 'border-border bg-card text-muted-foreground hover:border-accent/60 hover:text-foreground'
-                                      }`}
-                                    >
-                                      <div className="flex items-center gap-2">
-                                        <CollegeLogo name={c} size={16} className="rounded-[3px]" />
-                                        <span className="min-w-0 flex-1 truncate">{c}</span>
-                                        {selected && <Check className="h-3.5 w-3.5 shrink-0 text-accent" />}
-                                      </div>
-                                    </button>
-                                  );
-                                })}
-                                {filteredColleges.length > 120 && (
-                                  <p className="col-span-full px-2 pt-1 text-[11px] text-muted-foreground">
-                                    Showing 120 of {filteredColleges.length.toLocaleString()}. Search to find the rest.
-                                  </p>
-                                )}
-                              </div>
-                            </div>
-                          </>
-                        )}
-                      </div>
+                            );
+                          })}
+                        </div>
+                      </Question>
 
-                      {/* GPA / Percentage */}
-                      <div className="space-y-2">
-                        <Label>Grading system & score *</Label>
-                        <div className="grid max-w-lg gap-2 sm:grid-cols-[1fr_180px]">
+                      <Question
+                        id="gpa"
+                        htmlFor="onb-gpa"
+                        label="Your grades so far"
+                        hint="Pick the scale your school uses, then your current average."
+                        required
+                        error={gpaShownError}
+                      >
+                        <div className="grid max-w-lg gap-2 sm:grid-cols-[1fr_160px]">
                           <Select
                             value={formData.gpaSystem}
                             onValueChange={(v) => {
@@ -887,7 +994,7 @@ export function OnboardingSurvey() {
                               updateField('gpaValue', '');
                             }}
                           >
-                            <SelectTrigger>
+                            <SelectTrigger aria-label="Grading scale">
                               <SelectValue />
                             </SelectTrigger>
                             <SelectContent>
@@ -900,15 +1007,17 @@ export function OnboardingSurvey() {
                           </Select>
                           <div className="relative">
                             <Input
+                              id="onb-gpa"
                               type="number"
                               inputMode="decimal"
                               min={gpaConfig.min}
                               max={gpaConfig.max}
                               step={gpaConfig.step}
-                              placeholder={`${gpaConfig.min}–${gpaConfig.max}`}
+                              placeholder={`${gpaConfig.min} to ${gpaConfig.max}`}
                               value={formData.gpaValue}
                               onChange={(e) => updateField('gpaValue', e.target.value)}
-                              className={gpaConfig.suffix ? 'pr-8' : ''}
+                              aria-invalid={gpaShownError ? true : undefined}
+                              className={`${gpaConfig.suffix ? 'pr-8' : ''} ${gpaShownError ? invalidInput : ''}`}
                             />
                             {gpaConfig.suffix && (
                               <span className="pointer-events-none absolute right-3 top-1/2 -translate-y-1/2 text-sm text-muted-foreground">
@@ -917,168 +1026,270 @@ export function OnboardingSurvey() {
                             )}
                           </div>
                         </div>
-                        {formData.gpaValue && !validGpa && (
-                          <p className="text-xs text-destructive">
-                            Value must be between {gpaConfig.min} and {gpaConfig.max}.
-                          </p>
-                        )}
-                      </div>
+                      </Question>
                     </>
                   )}
 
-                  {/* STEP 1 — Academic Context */}
-                  {step === 1 && (
-                    <>
-                      <div className="space-y-2">
-                        <Label>Current grade *</Label>
-                        <div className="grid grid-cols-2 gap-2 sm:grid-cols-4">
-                          {grades.map((g) => (
-                            <button
-                              key={g}
-                              type="button"
-                              onClick={() => updateField('grade', g)}
-                              aria-pressed={formData.grade === g}
-                              className={`rounded-xl border px-3 py-3 text-sm font-medium transition-colors ${
-                                formData.grade === g
-                                  ? 'border-accent bg-accent/10 text-foreground'
-                                  : 'border-border bg-card text-muted-foreground hover:border-accent/50'
-                              }`}
-                            >
-                              {g}
-                            </button>
-                          ))}
-                        </div>
-                      </div>
-
-                      <div className="space-y-3">
-                        <div>
-                          <Label>Curriculum programme *</Label>
-                          <p className="mt-1 text-[11px] text-muted-foreground">
-                            Pick the exact programme, not just the board — MYP and the Diploma are graded
-                            and structured differently, and this decides which subjects we offer you next.
-                          </p>
-                        </div>
-                        <div className="grid gap-2 sm:grid-cols-2">
-                          {orderedCurricula.map((key) => {
-                            const c = CURRICULA[key];
-                            const selected = formData.curriculum === key;
-                            const recommended = recommendedCurricula.has(key);
-                            return (
-                              <button
-                                key={key}
-                                type="button"
-                                onClick={() => selectCurriculum(key)}
-                                aria-pressed={selected}
-                                className={`rounded-xl border p-4 text-left transition-colors ${
-                                  selected
-                                    ? 'border-accent bg-accent/10'
-                                    : 'border-border bg-card hover:border-accent/50'
-                                }`}
-                              >
-                                <div className="flex items-start justify-between gap-2">
-                                  <span className={`font-display text-sm font-semibold ${selected ? 'text-foreground' : 'text-foreground/90'}`}>
-                                    {c.shortLabel}
-                                  </span>
-                                  {selected ? (
-                                    <Check className="h-4 w-4 shrink-0 text-accent" />
-                                  ) : recommended && formData.grade ? (
-                                    <span className="shrink-0 rounded-full border border-accent/40 px-1.5 py-0.5 font-display text-[9px] font-bold uppercase tracking-wider text-accent">
-                                      Likely
-                                    </span>
-                                  ) : null}
-                                </div>
-                                <p className="mt-1.5 text-xs leading-snug text-muted-foreground">{c.blurb}</p>
-                              </button>
-                            );
-                          })}
-                        </div>
-                      </div>
-                    </>
-                  )}
-
-                  {/* STEP 2 — Subjects */}
+                  {/* STEP 2 - Subjects */}
                   {step === 2 && (
-                    formData.curriculum ? (
-                      <SubjectSelector
-                        curriculum={formData.curriculum}
-                        value={formData.subjects}
-                        onChange={(next) => updateField('subjects', next)}
-                      />
-                    ) : (
-                      <p className="rounded-lg border border-dashed border-border p-4 text-sm text-muted-foreground">
-                        Go back and choose your curriculum programme first — subjects depend on it.
-                      </p>
-                    )
+                    <Question
+                      id="subjects"
+                      label={`Your ${subjectsConfig.shortLabel} subjects`}
+                      hint="Pick at least 2. Where your programme has levels, set each one."
+                      required
+                      error={errorFor('subjects')}
+                    >
+                      {formData.curriculum ? (
+                        <SubjectSelector
+                          curriculum={formData.curriculum}
+                          value={formData.subjects}
+                          onChange={(next) => updateField('subjects', next)}
+                        />
+                      ) : (
+                        <p className="rounded-lg border border-dashed border-border p-4 text-sm text-muted-foreground">
+                          Go back and choose your curriculum programme first. Subjects depend on it.
+                        </p>
+                      )}
+                    </Question>
                   )}
 
-                  {/* STEP 3 — Work Style */}
+                  {/* STEP 3 - Where you'll apply */}
                   {step === 3 && (
                     <>
-                      <div className="space-y-2">
-                        <Label>Weekly time available for college prep *</Label>
-                        <div className="grid gap-2 sm:grid-cols-3 lg:grid-cols-5">
-                          {weeklyHoursOptions.map((h) => (
-                            <button
-                              key={h}
-                              type="button"
-                              onClick={() => updateField('weeklyHoursAvailable', h)}
-                              aria-pressed={formData.weeklyHoursAvailable === h}
-                              className={`rounded-xl border px-3 py-3 text-xs font-medium transition-colors ${
-                                formData.weeklyHoursAvailable === h
-                                  ? 'border-accent bg-accent/10 text-foreground'
-                                  : 'border-border bg-card text-muted-foreground hover:border-accent/50'
-                              }`}
-                            >
-                              {h}
-                            </button>
-                          ))}
+                      <Question
+                        id="studyDestinations"
+                        label="Countries you'll apply to"
+                        hint="Pick 1 to 3. This drives your university list and recommendations."
+                        aside={`${formData.studyDestinations.length}/3`}
+                        required
+                        error={errorFor('studyDestinations')}
+                      >
+                        {formData.studyDestinations.length > 0 && (
+                          <div className="mb-3 flex flex-wrap gap-1.5">
+                            {formData.studyDestinations.map((c) => (
+                              <Badge key={c} variant="secondary" className="gap-1">
+                                {c}
+                                <button type="button" onClick={() => toggleStudyDestination(c)} className="hover:text-destructive" aria-label={`Remove ${c}`}>
+                                  <X className="h-3 w-3" />
+                                </button>
+                              </Badge>
+                            ))}
+                          </div>
+                        )}
+                        <div className="relative max-w-md">
+                          <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
+                          <Input
+                            placeholder="Search any country..."
+                            value={studyCountryQuery}
+                            onChange={(e) => setStudyCountryQuery(e.target.value)}
+                            aria-label="Search countries"
+                            className="pl-10"
+                          />
                         </div>
-                      </div>
-                      <div className="space-y-3">
-                        <Label>Preferred work types * <span className="font-normal text-muted-foreground">(select all that apply)</span></Label>
-                        <div className="grid gap-2 sm:grid-cols-2">
-                          {workTypes.map((type) => (
-                            <button
-                              key={type.id}
-                              type="button"
-                              onClick={() => toggleWorkType(type.id)}
-                              aria-pressed={formData.preferredWorkTypes.includes(type.id)}
-                              className={optionCard(formData.preferredWorkTypes.includes(type.id))}
-                            >
-                              <div className="text-sm font-medium">{type.label}</div>
-                              <div className="mt-0.5 text-xs opacity-80">{type.description}</div>
-                            </button>
-                          ))}
-                        </div>
-                      </div>
-                      <div className="space-y-3">
-                        <Label>Biggest current constraint *</Label>
-                        <div className="grid gap-2 sm:grid-cols-2">
-                          {constraints.map((c) => (
-                            <button
-                              key={c.id}
-                              type="button"
-                              onClick={() => updateField('biggestConstraint', c.id)}
-                              aria-pressed={formData.biggestConstraint === c.id}
-                              className={optionCard(formData.biggestConstraint === c.id)}
-                            >
-                              <div className="text-sm font-medium">{c.label}</div>
-                              <div className="mt-0.5 text-xs opacity-80">{c.description}</div>
-                            </button>
-                          ))}
-                        </div>
-                      </div>
+                        <p className="mb-2 mt-3 font-display text-[10px] font-bold uppercase tracking-[0.16em] text-muted-foreground">
+                          {studyCountryQuery.trim() ? 'Matches' : 'Popular'}
+                        </p>
+                        {visibleStudyCountries.length === 0 ? (
+                          <p className="text-xs text-muted-foreground">No country matches that search.</p>
+                        ) : (
+                          <div className="flex flex-wrap gap-1.5">
+                            {visibleStudyCountries.map((c) => {
+                              const selected = formData.studyDestinations.includes(c);
+                              const disabled = !selected && formData.studyDestinations.length >= 3;
+                              return (
+                                <button
+                                  key={c}
+                                  type="button"
+                                  disabled={disabled}
+                                  onClick={() => toggleStudyDestination(c)}
+                                  aria-pressed={selected}
+                                  className={`aq-btn aq-gloss aq-raise rounded-full border px-3 py-1.5 text-xs ${
+                                    selected
+                                      ? 'border-accent bg-accent/15 font-medium text-foreground'
+                                      : disabled
+                                        ? 'cursor-not-allowed border-border bg-muted/40 text-muted-foreground'
+                                        : 'border-border bg-card text-foreground/80 hover:border-accent/60 hover:text-foreground'
+                                  }`}
+                                >
+                                  {selected && <Check className="mr-1 inline h-3 w-3" />}
+                                  {c}
+                                </button>
+                              );
+                            })}
+                          </div>
+                        )}
+                      </Question>
+
+                      <Question
+                        id="targetUniversities"
+                        label="Target universities"
+                        hint="Pick 1 to 5. You can change these any time."
+                        aside={`${formData.targetUniversities.length}/5`}
+                        required
+                        error={errorFor('targetUniversities')}
+                      >
+                        {formData.studyDestinations.length === 0 ? (
+                          <p className="rounded-lg border border-dashed border-border p-4 text-xs text-muted-foreground">
+                            Pick a country above first to see its universities.
+                          </p>
+                        ) : (
+                          <>
+                            {formData.targetUniversities.length > 0 && (
+                              <div className="mb-3 flex flex-wrap gap-1.5">
+                                {formData.targetUniversities.map((u) => (
+                                  <Badge key={u} variant="secondary" className="gap-1.5">
+                                    <CollegeLogo name={u} size={14} className="rounded-[3px]" />
+                                    {u}
+                                    <button type="button" onClick={() => toggleUniversity(u)} className="hover:text-destructive" aria-label={`Remove ${u}`}>
+                                      <X className="h-3 w-3" />
+                                    </button>
+                                  </Badge>
+                                ))}
+                              </div>
+                            )}
+                            <div className="relative max-w-md">
+                              <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
+                              <Input
+                                placeholder="Search universities..."
+                                value={collegeQuery}
+                                onChange={(e) => setCollegeQuery(e.target.value)}
+                                aria-label="Search universities"
+                                className="pl-10"
+                              />
+                            </div>
+                            <p className="mb-2 mt-3 font-display text-[10px] font-bold uppercase tracking-[0.16em] text-muted-foreground">
+                              {collegeQuery.trim() ? 'Matches' : `Suggested in ${formData.studyDestinations.join(', ')}`}
+                            </p>
+                            {visibleColleges.length === 0 ? (
+                              collegeQuery.trim().length >= 2 ? (
+                                <button
+                                  type="button"
+                                  onClick={() => { toggleUniversity(collegeQuery.trim()); setCollegeQuery(''); }}
+                                  className="flex items-center gap-2 rounded-md p-2 text-left text-sm text-accent hover:bg-muted"
+                                >
+                                  <Plus className="h-3.5 w-3.5" /> Add "{collegeQuery.trim()}"
+                                </button>
+                              ) : (
+                                <p className="text-xs text-muted-foreground">No universities match that search.</p>
+                              )
+                            ) : (
+                              <div className="grid max-h-80 grid-cols-1 gap-1.5 overflow-y-auto sm:grid-cols-2">
+                                {visibleColleges.map((c) => {
+                                  const selected = formData.targetUniversities.includes(c);
+                                  const disabled = !selected && formData.targetUniversities.length >= 5;
+                                  return (
+                                    <button
+                                      key={c}
+                                      type="button"
+                                      disabled={disabled}
+                                      onClick={() => toggleUniversity(c)}
+                                      aria-pressed={selected}
+                                      className={`aq-row rounded-xl border px-3 py-2 text-left text-sm transition-colors ${
+                                        selected
+                                          ? 'border-accent bg-accent/10 font-medium text-foreground'
+                                          : disabled
+                                            ? 'cursor-not-allowed border-border bg-muted/40 text-muted-foreground'
+                                            : 'border-border bg-card text-foreground/80 hover:border-accent/60 hover:text-foreground'
+                                      }`}
+                                    >
+                                      <span className="flex items-center gap-2">
+                                        <CollegeLogo name={c} size={16} className="rounded-[3px]" />
+                                        <span className="min-w-0 flex-1 truncate">{c}</span>
+                                        {selected && <Check className="h-3.5 w-3.5 shrink-0 text-accent" />}
+                                      </span>
+                                    </button>
+                                  );
+                                })}
+                              </div>
+                            )}
+                          </>
+                        )}
+                      </Question>
                     </>
                   )}
 
-                  {/* STEP 4 — Direction */}
+                  {/* STEP 4 - Work style */}
                   {step === 4 && (
                     <>
-                      <div className="space-y-2">
-                        <Label>Intended major *</Label>
+                      <Question
+                        id="weeklyHoursAvailable"
+                        label="Weekly time for college prep"
+                        hint="Outside of schoolwork, in a normal week."
+                        required
+                        error={errorFor('weeklyHoursAvailable')}
+                      >
+                        <div className="grid grid-cols-2 gap-2 sm:grid-cols-3">
+                          {weeklyHoursOptions.map((h) => (
+                            <Choice
+                              key={h}
+                              label={h}
+                              selected={formData.weeklyHoursAvailable === h}
+                              onSelect={() => updateField('weeklyHoursAvailable', h)}
+                              invalid={!!errorFor('weeklyHoursAvailable')}
+                            />
+                          ))}
+                        </div>
+                      </Question>
+                      <Question
+                        id="preferredWorkTypes"
+                        label="Preferred work types"
+                        hint="Select all that apply."
+                        required
+                        error={errorFor('preferredWorkTypes')}
+                      >
+                        <div className="grid gap-2 sm:grid-cols-2">
+                          {workTypes.map((type) => (
+                            <Choice
+                              key={type.id}
+                              label={type.label}
+                              description={type.description}
+                              selected={formData.preferredWorkTypes.includes(type.id)}
+                              onSelect={() => toggleWorkType(type.id)}
+                              invalid={!!errorFor('preferredWorkTypes')}
+                            />
+                          ))}
+                        </div>
+                      </Question>
+                      <Question
+                        id="biggestConstraint"
+                        label="Biggest thing holding you back"
+                        required
+                        error={errorFor('biggestConstraint')}
+                      >
+                        <div className="grid gap-2 sm:grid-cols-2">
+                          {constraints.map((c) => (
+                            <Choice
+                              key={c.id}
+                              label={c.label}
+                              description={c.description}
+                              selected={formData.biggestConstraint === c.id}
+                              onSelect={() => updateField('biggestConstraint', c.id)}
+                              invalid={!!errorFor('biggestConstraint')}
+                            />
+                          ))}
+                        </div>
+                      </Question>
+                    </>
+                  )}
+
+                  {/* STEP 5 - Direction */}
+                  {step === 5 && (
+                    <>
+                      <Question
+                        id="intendedMajor"
+                        htmlFor="onb-major"
+                        label="Intended major"
+                        hint="Your best guess is fine. You can change it later."
+                        required
+                        error={errorFor('intendedMajor')}
+                      >
                         <div className="max-w-md">
                           <Select value={formData.intendedMajor} onValueChange={(v) => updateField('intendedMajor', v)}>
-                            <SelectTrigger>
+                            <SelectTrigger
+                              id="onb-major"
+                              aria-invalid={errorFor('intendedMajor') ? true : undefined}
+                              className={errorFor('intendedMajor') ? invalidInput : ''}
+                            >
                               <SelectValue placeholder="Select major" />
                             </SelectTrigger>
                             <SelectContent>
@@ -1090,108 +1301,104 @@ export function OnboardingSurvey() {
                             </SelectContent>
                           </Select>
                         </div>
-                      </div>
-                      <div className="space-y-3 rounded-xl border border-border bg-card/50 p-5">
-                        <div className="flex items-center justify-between">
-                          <Label>Confidence in your major choice</Label>
-                          <span className="font-serif text-2xl leading-none text-accent">{formData.majorConfidence}%</span>
-                        </div>
-                        <Slider
-                          value={[formData.majorConfidence]}
-                          onValueChange={([v]) => updateField('majorConfidence', v)}
-                          max={100}
-                          step={5}
-                          className="py-2"
-                        />
-                        <div className="flex justify-between text-xs text-muted-foreground">
-                          <span>Still exploring</span>
-                          <span>Very confident</span>
-                        </div>
-                      </div>
-                      <div className="space-y-2">
-                        <Label>Open to exploring adjacent majors?</Label>
-                        <div className="flex max-w-md gap-3">
-                          <button
-                            type="button"
-                            onClick={() => updateField('openToAdjacentMajors', true)}
-                            aria-pressed={formData.openToAdjacentMajors}
-                            className={`flex-1 rounded-xl border p-3 text-sm font-medium transition-colors ${
-                              formData.openToAdjacentMajors
-                                ? 'border-accent bg-accent/10 text-foreground'
-                                : 'border-border bg-card text-muted-foreground hover:border-accent/50'
-                            }`}
-                          >
-                            Yes, I'm open
-                          </button>
-                          <button
-                            type="button"
-                            onClick={() => updateField('openToAdjacentMajors', false)}
-                            aria-pressed={!formData.openToAdjacentMajors}
-                            className={`flex-1 rounded-xl border p-3 text-sm font-medium transition-colors ${
-                              !formData.openToAdjacentMajors
-                                ? 'border-accent bg-accent/10 text-foreground'
-                                : 'border-border bg-card text-muted-foreground hover:border-accent/50'
-                            }`}
-                          >
-                            No, I'm set
-                          </button>
-                        </div>
-                      </div>
-                      <div className="space-y-3">
-                        <Label>Primary reason for this major *</Label>
+                      </Question>
+                      <Question
+                        id="majorReason"
+                        label="Main reason for this major"
+                        required
+                        error={errorFor('majorReason')}
+                      >
                         <div className="grid gap-2 sm:grid-cols-2">
                           {majorReasons.map((r) => (
-                            <button
+                            <Choice
                               key={r.id}
-                              type="button"
-                              onClick={() => updateField('majorReason', r.id)}
-                              aria-pressed={formData.majorReason === r.id}
-                              className={`${optionCard(formData.majorReason === r.id)} text-sm`}
-                            >
-                              {r.label}
-                            </button>
+                              label={r.label}
+                              selected={formData.majorReason === r.id}
+                              onSelect={() => updateField('majorReason', r.id)}
+                              invalid={!!errorFor('majorReason')}
+                            />
                           ))}
                         </div>
-                      </div>
+                      </Question>
+                      <Question
+                        id="majorConfidence"
+                        label="How sure are you about it?"
+                        aside={<span className="font-serif text-xl leading-none text-accent">{formData.majorConfidence}%</span>}
+                      >
+                        <div className="max-w-md">
+                          <Slider
+                            value={[formData.majorConfidence]}
+                            onValueChange={([v]) => updateField('majorConfidence', v)}
+                            max={100}
+                            step={5}
+                            aria-label="Confidence in your major"
+                            className="py-2"
+                          />
+                          <div className="mt-1 flex justify-between text-xs text-muted-foreground">
+                            <span>Still exploring</span>
+                            <span>Very confident</span>
+                          </div>
+                        </div>
+                      </Question>
+                      <Question id="openToAdjacentMajors" label="Open to related majors?">
+                        <div className="grid max-w-md grid-cols-2 gap-2">
+                          <Choice
+                            label="Yes, I'm open"
+                            selected={formData.openToAdjacentMajors}
+                            onSelect={() => updateField('openToAdjacentMajors', true)}
+                          />
+                          <Choice
+                            label="No, I'm set"
+                            selected={!formData.openToAdjacentMajors}
+                            onSelect={() => updateField('openToAdjacentMajors', false)}
+                          />
+                        </div>
+                      </Question>
                     </>
                   )}
 
-                  {/* STEP 5 — Mindset */}
-                  {step === 5 && (
+                  {/* STEP 6 - Mindset */}
+                  {step === 6 && (
                     <>
-                      <div className="space-y-3">
-                        <Label>Primary motivation for top colleges *</Label>
+                      <Question
+                        id="primaryMotivation"
+                        label="Main reason you want a top university"
+                        required
+                        error={errorFor('primaryMotivation')}
+                      >
                         <div className="grid gap-2 sm:grid-cols-2">
                           {motivations.map((m) => (
-                            <button
+                            <Choice
                               key={m.id}
-                              type="button"
-                              onClick={() => updateField('primaryMotivation', m.id)}
-                              aria-pressed={formData.primaryMotivation === m.id}
-                              className={`${optionCard(formData.primaryMotivation === m.id)} text-sm`}
-                            >
-                              {m.label}
-                            </button>
+                              label={m.label}
+                              selected={formData.primaryMotivation === m.id}
+                              onSelect={() => updateField('primaryMotivation', m.id)}
+                              invalid={!!errorFor('primaryMotivation')}
+                            />
                           ))}
                         </div>
-                      </div>
-                      <div className="space-y-3">
-                        <Label>Biggest fear about applications *</Label>
+                      </Question>
+                      <Question
+                        id="biggestFear"
+                        label="Biggest worry about applying"
+                        required
+                        error={errorFor('biggestFear')}
+                      >
                         <div className="grid gap-2 sm:grid-cols-2">
                           {fears.map((f) => (
-                            <button
+                            <Choice
                               key={f.id}
-                              type="button"
-                              onClick={() => updateField('biggestFear', f.id)}
-                              aria-pressed={formData.biggestFear === f.id}
-                              className={`${optionCard(formData.biggestFear === f.id)} text-sm`}
-                            >
-                              {f.label}
-                            </button>
+                              label={f.label}
+                              selected={formData.biggestFear === f.id}
+                              onSelect={() => updateField('biggestFear', f.id)}
+                              invalid={!!errorFor('biggestFear')}
+                            />
                           ))}
                         </div>
+                      </Question>
+                      <div className="pt-7">
+                        <InviteFriendsPanel />
                       </div>
-                      <InviteFriendsPanel />
                     </>
                   )}
                 </motion.div>
@@ -1200,47 +1407,63 @@ export function OnboardingSurvey() {
           </div>
         </div>
 
-        {/* Sticky action bar — never scrolls out of reach on a long step */}
-        <footer className="border-t border-border/60 bg-background/80 px-5 py-4 backdrop-blur-sm sm:px-8">
-          <div className="mx-auto flex w-full max-w-3xl items-center justify-between gap-3">
+        {/* Sticky action bar - never scrolls out of reach on a long step */}
+        <footer className="border-t border-border/60 bg-background/80 py-4 backdrop-blur-sm">
+          {/* Same width and padding as the form column, so the buttons line up with it. */}
+          <div className="mx-auto flex w-full max-w-2xl items-center gap-3 px-5 sm:px-8">
             <Button
               variant="outline"
-              onClick={() => setStep(step - 1)}
-              disabled={step === 0}
+              onClick={() => goToStep(step - 1)}
+              disabled={step === 0 || loading}
               className="gap-2"
             >
               <ArrowLeft className="h-4 w-4" />
               Back
             </Button>
 
-            {missing.length > 0 && (
-              <p
-                className="min-w-0 flex-1 text-right text-xs leading-snug text-muted-foreground sm:text-left"
-                aria-live="polite"
-              >
-                <span className="font-medium text-foreground">Still needed:</span>{' '}
-                {missing.join(', ')}
-              </p>
-            )}
+            <p className="min-w-0 flex-1 text-center text-xs text-muted-foreground" aria-live="polite">
+              {missing.length === 0 ? (
+                <span className="inline-flex items-center gap-1 font-medium text-foreground">
+                  <Check className="h-3.5 w-3.5 text-accent" />
+                  <span className="hidden sm:inline">All required questions answered</span>
+                  <span className="sm:hidden">All answered</span>
+                </span>
+              ) : (
+                <>
+                  <span className="tabular-nums">{answeredHere}/{requiredHere}</span>
+                  <span className="hidden sm:inline"> required answered</span>
+                  <span className="sm:hidden"> answered</span>
+                </>
+              )}
+            </p>
 
-            {step < TOTAL_STEPS - 1 ? (
-              <Button onClick={handleNext} disabled={!canProceed()} className="gap-2 btn-accent">
-                Continue
-                <ArrowRight className="h-4 w-4" />
-              </Button>
-            ) : loading ? (
-              <Button disabled className="gap-2 btn-accent">
-                <Loader2 className="h-4 w-4 animate-spin" />
-                Saving…
-              </Button>
-            ) : (
-              <FlowButton
-                text="See my recommendations"
-                onClick={handleSubmit}
-                disabled={!canProceed()}
-                className="disabled:pointer-events-none disabled:opacity-50"
-              />
-            )}
+            {/* Never `disabled`: a dead button tells the student nothing. It is
+                dimmed until the step is complete, and pressing it early points
+                at the first unanswered question instead of moving on. */}
+            <Button
+              onClick={isLastStep ? handleSubmit : handleNext}
+              disabled={loading}
+              aria-disabled={missing.length > 0 || undefined}
+              className={`gap-2 btn-accent ${missing.length > 0 ? 'opacity-60' : ''}`}
+            >
+              {loading ? (
+                <>
+                  <Loader2 className="h-4 w-4 animate-spin" />
+                  Saving...
+                </>
+              ) : isLastStep ? (
+                <>
+                  <span className="sm:hidden">Finish</span>
+                  <span className="hidden sm:inline">See my recommendations</span>
+                  <ArrowRight className="h-4 w-4" />
+                </>
+              ) : (
+                <>
+                  Continue
+                  <ArrowRight className="h-4 w-4" />
+                </>
+              )}
+            </Button>
           </div>
         </footer>
       </main>
@@ -1259,7 +1482,7 @@ export function OnboardingSurvey() {
           <AlertDialogFooter>
             <AlertDialogCancel>Continue setup</AlertDialogCancel>
             <AlertDialogAction onClick={confirmExit}>
-              Exit & sign out
+              Exit &amp; sign out
             </AlertDialogAction>
           </AlertDialogFooter>
         </AlertDialogContent>

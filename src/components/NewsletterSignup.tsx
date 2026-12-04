@@ -103,7 +103,7 @@ export function NewsletterSignup() {
             <Button
               type="submit"
               disabled={!valid || loading}
-              className="btn-accent h-12 gap-2 rounded-xl text-base font-semibold"
+              className="btn-accent h-12 gap-2 text-base font-semibold"
             >
               <Send className="h-4 w-4" aria-hidden="true" />
               {loading ? "Signing up…" : "Subscribe"}

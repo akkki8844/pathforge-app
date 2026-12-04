@@ -111,27 +111,16 @@ export interface InterviewerPersona {
   /** Where they appear to be sitting. Drives the generated backdrop. */
   setting: "cafe" | "home-office" | "campus-office" | "conference-room" | "library";
   /**
-   * Portrait frames, public paths under `/interviewers/`.
+   * Portrait stills in the `interviewer-portraits` bucket.
    *
-   * Three stills rather than a video: `rest` (mouth closed, listening),
-   * `talk-a` and `talk-b` (mid-sentence, different mouth shapes). The room
-   * crossfades between them on the live amplitude of the speech audio, which
-   * reads as a slightly-compressed video call — which is what a real alumni
-   * interview over Zoom looks like anyway.
+   * `rest` is their profile picture: the lobby card and the call tile both
+   * show it. `talkA` and `talkB` are the mouth-open frames from when the room
+   * animated a talking head; the portrait generator still writes them, but
+   * nothing in the call reads them any more.
    */
   frames: { rest: string; talkA: string; talkB: string };
   /** A one-line self-description the model uses to stay in character. */
   brief: string;
-  /**
-   * Simli face id, if this persona has a live streaming face.
-   *
-   * Optional and unset by default: face ids are account-specific and chosen in
-   * Simli's dashboard, so inventing one here would fail at the worst possible
-   * moment rather than falling back cleanly. With none set, the room uses the
-   * project-wide `SIMLI_DEFAULT_FACE_ID`, and with neither it uses the still
-   * frames below.
-   */
-  simliFaceId?: string;
 }
 
 /* ──────────────────────────────────────────────────────────────── session ── */

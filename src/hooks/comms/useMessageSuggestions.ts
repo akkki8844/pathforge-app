@@ -12,8 +12,13 @@ import { useMemo } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { commsDb } from "@/integrations/supabase/communications";
 import type { Objective } from "@/lib/comms/types";
+import { isOptimisticId } from "./useMessages";
 
-export function useMessageSuggestions(conversationId: string | undefined, messageIds: string[]) {
+export function useMessageSuggestions(conversationId: string | undefined, allMessageIds: string[]) {
+  // A message that is still being sent has a `temp-...` id, which is not a uuid.
+  // Putting it in the `in (...)` list below makes Postgres reject the whole query
+  // with 22P02, and nothing has been detected for it yet anyway.
+  const messageIds = useMemo(() => allMessageIds.filter((id) => !isOptimisticId(id)), [allMessageIds]);
   // Sorted and joined so the key is stable across re-renders of the same page
   // of messages, and changes only when the page itself does.
   const idKey = useMemo(() => [...messageIds].sort().join(","), [messageIds]);

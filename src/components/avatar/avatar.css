@@ -1,0 +1,256 @@
+/*
+ * The live avatar: a stack of planes; see LiveAvatar for why.
+ *
+ * Only the live preview uses any of this. Every avatar in a list, a chat row
+ * or the navbar is a static image.
+ *
+ * Everything here animates `transform`, `translate`, `rotate` or `opacity`.
+ * The head turn uses the individual `translate` and `rotate` properties so it
+ * composes with the keyframed `transform` on the same element instead of
+ * fighting it.
+ *
+ * Pivots come in as CSS variables (--o-neck and friends), set by LiveAvatar
+ * from the current framing, because a point in the drawing sits at a
+ * different percentage of the plane when the editor zooms in.
+ */
+
+.pfa-live .pfa-cam,
+.pfa-live .pfa-plane,
+.pfa-live .pfa-slot {
+  position: absolute;
+  inset: 0;
+}
+
+.pfa-live .pfa-cam {
+  transform-origin: 0 0;
+}
+
+/* Layers draw outside their box so a plane that moves or turns never shows a
+   cut edge; the round stage clips everything in the end. */
+.pfa-live svg.pfa-layer {
+  position: absolute;
+  inset: 0;
+  display: block;
+  width: 100%;
+  height: 100%;
+  overflow: visible;
+}
+
+.pfa-live svg.pfa-defs {
+  position: absolute;
+  width: 0;
+  height: 0;
+  overflow: hidden;
+}
+
+/* Every plane is its own compositor layer, so the head turn (an inline
+   translate per plane, set by LiveAvatar) moves them without repainting. */
+.pfa-live .pfa-slot {
+  will-change: transform;
+}
+
+.pfa-live .pfa-bob {
+  transform-origin: var(--o-neck, 50% 80.2%);
+  animation: pfa-bob-plane 6.2s ease-in-out infinite;
+  will-change: transform;
+}
+
+.pfa-live .pfa-breath {
+  transform-origin: var(--o-shoulders, 50% 112.2%);
+  animation: pfa-breathe 3.7s ease-in-out infinite;
+  will-change: transform;
+}
+
+.pfa-live .pfa-lids,
+.pfa-live .pfa-palm {
+  opacity: 0;
+}
+
+/*
+ * The full figure. Planes painted flat (the backdrop, body, legs and arms on
+ * a big stage) give up their own compositor layer; see LiveAvatar.
+ */
+.pfa-live .pfa-flat {
+  will-change: auto;
+}
+
+.pfa-live .pfa-figure {
+  transform-origin: var(--o-shoulders, 50% 100%);
+}
+
+.pfa-full .pfa-figure,
+.pfa-live .pfa-ground {
+  transform-origin: var(--o-ground, 50% 97%);
+}
+
+/* Arms turn at the shoulder, forearms at the elbow. */
+.pfa-live .pfa-arm-l {
+  transform-origin: var(--o-shL, 20% 34%);
+}
+.pfa-live .pfa-arm-r {
+  transform-origin: var(--o-shR, 80% 34%);
+}
+.pfa-live .pfa-arm-l .pfa-fore {
+  transform-origin: var(--o-elL, 22% 48%);
+}
+.pfa-live .pfa-arm-r .pfa-fore {
+  transform-origin: var(--o-elR, 78% 48%);
+}
+
+/* A standing figure shifts its weight now and then: a slow lean about the
+   feet. On `rotate`, so the hop and the settle, which move `transform`, add
+   to it. */
+.pfa-full .pfa-figure {
+  animation: pfa-weight 8.4s ease-in-out infinite;
+}
+
+/* Breathing lifts the chest from the waist; the arms swing out a touch with it. */
+.pfa-full .pfa-breath {
+  transform-origin: var(--o-waist, 50% 55%);
+  animation-name: pfa-breathe-full;
+}
+.pfa-full .pfa-arm-l {
+  animation: pfa-arm-out-l 3.7s ease-in-out infinite;
+}
+.pfa-full .pfa-arm-r {
+  animation: pfa-arm-out-r 3.7s ease-in-out infinite;
+}
+
+.pfa-live .pfa-tail {
+  transform-origin: var(--o-tail, 62.8% 16.3%);
+  animation: pfa-sway 3.4s ease-in-out infinite;
+}
+
+.pfa-live .pfa-hat-tassel {
+  transform-origin: var(--o-tassel, 77.3% 18.6%);
+  animation: pfa-sway 2.9s ease-in-out infinite;
+}
+
+.pfa-live .pfa-hat-float {
+  animation: pfa-float-plane 2.6s ease-in-out infinite;
+}
+
+.pfa-live .pfa-fx-rays {
+  transform-origin: var(--o-rays, 50% 57%);
+  animation: pfa-spin 48s linear infinite;
+}
+
+.pfa-live .pfa-fx-drift {
+  animation: pfa-drift-plane 7s ease-in-out infinite;
+}
+
+.pfa-live .pfa-fx-twinkle {
+  animation: pfa-twinkle 2.4s ease-in-out infinite;
+}
+
+/* The waving hand pivots at the wrist. */
+.pfa-live .pfa-hand {
+  transform-origin: var(--o-wrist, 88.4% 86%);
+  transform: translateY(64%);
+}
+
+.pfa-live .pfa-expr {
+  transform-origin: var(--o-face, 50% 50%);
+}
+
+/* See the warm-up in LiveAvatar: drawn once, all but invisible. */
+.pfa-live .pfa-warm {
+  opacity: 0.01;
+  pointer-events: none;
+}
+
+/* Off screen or tab hidden: hold still. */
+.pfa-paused .pfa-plane,
+.pfa-paused .pfa-slot {
+  animation-play-state: paused !important;
+}
+
+/*
+ * Editor tiles and swatches arrive in a quick cascade when a category opens:
+ * a few milliseconds apart, capped so the whole grid lands inside a quarter
+ * second.
+ */
+/* Filled backwards only: a fill that outlives the animation kept every tile
+   on a compositor layer of its own, and the GPU drew a dozen extra passes
+   each frame for a grid that was standing still. */
+.pfa-tile {
+  animation: pfa-tile-in 300ms cubic-bezier(0.2, 0, 0, 1) backwards;
+  animation-delay: calc(var(--i, 0) * 12ms);
+}
+
+@keyframes pfa-tile-in {
+  from {
+    opacity: 0;
+    transform: translateY(8px) scale(0.96);
+  }
+}
+
+@keyframes pfa-bob-plane {
+  0%, 100% { transform: rotate(0deg) translateY(0); }
+  30% { transform: rotate(-1.4deg) translateY(-0.4%); }
+  65% { transform: rotate(1.1deg) translateY(0.16%); }
+}
+
+@keyframes pfa-float-plane {
+  0%, 100% { transform: translateY(0); }
+  50% { transform: translateY(-1.4%); }
+}
+
+@keyframes pfa-drift-plane {
+  0%, 100% { transform: translateY(0); }
+  50% { transform: translateY(1.7%); }
+}
+
+@keyframes pfa-breathe {
+  0%, 100% { transform: scale(1, 1); }
+  50% { transform: scale(1.012, 1.022); }
+}
+
+@keyframes pfa-breathe-full {
+  0%, 100% { transform: scale(1, 1); }
+  50% { transform: scale(1.007, 1.011); }
+}
+
+@keyframes pfa-arm-out-l {
+  0%, 100% { rotate: 0deg; }
+  50% { rotate: 0.9deg; }
+}
+
+@keyframes pfa-arm-out-r {
+  0%, 100% { rotate: 0deg; }
+  50% { rotate: -0.9deg; }
+}
+
+@keyframes pfa-weight {
+  0%, 100% { rotate: 0deg; }
+  28% { rotate: -0.5deg; }
+  46% { rotate: -0.42deg; }
+  74% { rotate: 0.38deg; }
+}
+
+@keyframes pfa-sway {
+  0%, 100% { transform: rotate(-2deg); }
+  50% { transform: rotate(3deg); }
+}
+
+@keyframes pfa-spin {
+  to { transform: rotate(360deg); }
+}
+
+@keyframes pfa-twinkle {
+  0%, 100% { opacity: 1; }
+  50% { opacity: 0.45; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .pfa-live .pfa-plane,
+  .pfa-live .pfa-slot,
+  .pfa-anim *,
+  .pfa-anim,
+  .pfa-tile {
+    animation: none !important;
+    transition: none !important;
+    translate: none !important;
+    rotate: none !important;
+  }
+}

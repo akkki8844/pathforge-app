@@ -381,36 +381,21 @@ export function useJourneyData() {
     if (!user) return;
     setSaving(true);
     try {
-      const data = {
-        journey_started: true,
-        started_at: new Date().toISOString(),
-        ...scores,
-        completed_milestones: JSON.parse("[]"),
-      };
-      if (dbRecord) {
-        await supabase.from("journey_scores").update(data).eq("user_id", user.id);
-      } else {
-        await supabase.from("journey_scores").insert([{ user_id: user.id, ...data }]);
-      }
+      const { error } = await supabase.rpc("journey_start");
+      if (error) throw error;
+      const { data } = await supabase
+        .from("journey_scores")
+        .select("*")
+        .eq("user_id", user.id)
+        .maybeSingle();
+      if (data) setDbRecord(data);
       setJourneyStarted(true);
     } catch (e) {
       console.error("Error starting journey:", e);
     } finally {
       setSaving(false);
     }
-  }, [user, dbRecord, scores]);
-
-  const toggleMilestone = useCallback(async (milestoneId: string) => {
-    if (!user) return;
-    const updated = completedMilestones.includes(milestoneId)
-      ? completedMilestones.filter(m => m !== milestoneId)
-      : [...completedMilestones, milestoneId];
-    setCompletedMilestones(updated);
-    await supabase.from("journey_scores").update({
-      completed_milestones: JSON.parse(JSON.stringify(updated)),
-      ...scores,
-    }).eq("user_id", user.id);
-  }, [user, completedMilestones, scores]);
+  }, [user]);
 
   // ── Level system (Duolingo-style) ───────────────────────────────────
 
@@ -541,6 +526,7 @@ export function useJourneyData() {
    */
   const submitStage = useCallback(async (stageId: string, taskIds: string[]) => {
     if (!user) return;
+    const before = completedMilestones;
     const merged = Array.from(new Set([...completedMilestones, ...taskIds]));
     setCompletedMilestones(merged);
     const { data, error } = await supabase.rpc("journey_submit_stage", {
@@ -549,7 +535,14 @@ export function useJourneyData() {
     });
     if (error) {
       console.error("submit_stage failed", error);
-      toast.error("Could not submit stage — try again.");
+      // Undo the optimistic tick so the level doesn't look banked when it isn't.
+      setCompletedMilestones(before);
+      const msg = String(error.message || "");
+      toast.error(
+        msg.includes("evidence not verified")
+          ? "This level's proof hasn't been approved yet."
+          : "Could not submit this level. Try again.",
+      );
       return;
     }
     const { data: row } = await supabase
@@ -597,7 +590,6 @@ export function useJourneyData() {
     scores,
     currentPhase,
     startJourney,
-    toggleMilestone,
     completedMilestones,
     currentLevel,
     levelTasks,

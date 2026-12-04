@@ -317,7 +317,7 @@ export default function JourneyWorld({
               type="button"
               onClick={() => onOpenLevelReport(focusLevel.id)}
               className={cn(
-                "shrink-0 inline-flex items-center gap-1.5 rounded-full border px-2.5 py-1.5 text-[10px] font-extrabold uppercase tracking-wider transition-colors",
+                "aq-btn aq-gloss aq-white shrink-0 inline-flex items-center gap-1.5 rounded-full px-2.5 py-1.5 text-[10px] font-extrabold uppercase tracking-wider",
                 reportStateFor?.(focusLevel.id) === "failed"
                   ? "border-amber-500/40 bg-amber-500/10 text-amber-600 hover:bg-amber-500/20"
                   : "border-primary/30 bg-primary/10 text-primary hover:bg-primary/20",
@@ -363,7 +363,7 @@ export default function JourneyWorld({
           type="button"
           aria-label="Next stage"
           onClick={() => worldRef.current?.nudge(1)}
-          className="flex h-7 w-7 items-center justify-center rounded-lg text-muted-foreground hover:bg-muted hover:text-foreground"
+          className="aq-btn flex h-7 w-7 items-center justify-center rounded-full text-muted-foreground hover:bg-muted hover:text-foreground"
         >
           <ChevronUp className="h-4 w-4" />
         </button>
@@ -419,7 +419,7 @@ export default function JourneyWorld({
           type="button"
           aria-label="Previous stage"
           onClick={() => worldRef.current?.nudge(-1)}
-          className="flex h-7 w-7 items-center justify-center rounded-lg text-muted-foreground hover:bg-muted hover:text-foreground"
+          className="aq-btn flex h-7 w-7 items-center justify-center rounded-full text-muted-foreground hover:bg-muted hover:text-foreground"
         >
           <ChevronDown className="h-4 w-4" />
         </button>
@@ -466,7 +466,7 @@ export default function JourneyWorld({
                 onClick={() => worldRef.current?.flyTo(currentStageIndex)}
                 aria-label="Back to my stage"
                 title="Back to my stage"
-                className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl border bg-background text-foreground hover:bg-muted"
+                className="aq-btn aq-gloss aq-white flex h-10 w-10 shrink-0 items-center justify-center rounded-full text-foreground"
               >
                 <Crosshair className="h-4 w-4" />
               </motion.button>
@@ -480,7 +480,7 @@ export default function JourneyWorld({
                 if (w) w.enter(currentStageIndex);
                 else onStageClick(current);
               }}
-              className="shrink-0 inline-flex h-10 items-center gap-1.5 rounded-xl bg-primary px-4 text-[12px] font-display font-bold uppercase tracking-wider text-primary-foreground shadow-[0_3px_0_hsl(var(--highlight))] transition-transform hover:-translate-y-px active:translate-y-[2px] active:shadow-none"
+              className="aq-btn aq-gloss aq-blue shrink-0 inline-flex h-10 items-center gap-1.5 rounded-full px-4 text-[12px] font-display font-bold uppercase tracking-wider active:translate-y-[2px] active:shadow-none"
             >
               Open
             </button>
@@ -495,7 +495,7 @@ export default function JourneyWorld({
         aria-label={muted ? "Turn sound on" : "Turn sound off"}
         aria-pressed={!muted}
         title={muted ? "Sound off" : "Sound on"}
-        className="absolute right-2 top-3 sm:right-3 sm:top-4 z-30 flex h-9 w-9 items-center justify-center rounded-xl border border-white/60 dark:border-white/10 bg-card/80 backdrop-blur-md text-muted-foreground shadow-[0_10px_30px_-14px_rgba(15,23,42,0.45)] hover:text-foreground"
+        className="aq-btn aq-gloss aq-white absolute right-2 top-3 sm:right-3 sm:top-4 z-30 flex h-9 w-9 items-center justify-center rounded-full border-white/60 dark:border-white/10 backdrop-blur-md text-muted-foreground shadow-[0_10px_30px_-14px_rgba(15,23,42,0.45)] hover:text-foreground"
       >
         {muted ? <VolumeX className="h-4 w-4" /> : <Volume2 className="h-4 w-4" />}
       </button>
@@ -521,7 +521,7 @@ export default function JourneyWorld({
               <button
                 type="button"
                 onClick={() => worldRef.current?.flyTo(currentStageIndex)}
-                className="mt-2 inline-flex h-8 items-center gap-1.5 rounded-lg border bg-background px-3 text-[11px] font-display font-bold uppercase tracking-wider hover:bg-muted"
+                className="aq-btn aq-gloss aq-white mt-2 inline-flex h-8 items-center gap-1.5 rounded-full px-3 text-[11px] font-display font-bold uppercase tracking-wider"
               >
                 <Crosshair className="h-3.5 w-3.5" />
                 Back to my stage

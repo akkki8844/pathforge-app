@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { createPortal } from "react-dom";
-import { AnimatePresence, motion, useReducedMotion } from "framer-motion";
+import { AnimatePresence, motion } from "framer-motion";
+import { useReducedMotion } from "@/hooks/useReducedMotion";
 import { useLocation, useNavigate } from "react-router-dom";
 import { ArrowLeft, ArrowRight, X } from "lucide-react";
 import { cn } from "@/lib/utils";
@@ -510,7 +511,7 @@ export function ProductTour({
                         disabled={stopIndex === 0 && stepIndex === 0}
                         whileHover={reduced ? undefined : { y: -1 }}
                         whileTap={reduced ? undefined : { scale: 0.97 }}
-                        className="inline-flex items-center gap-1 rounded-md border border-border bg-background px-2.5 py-1.5 font-display text-[10px] font-bold uppercase tracking-[0.14em] text-foreground transition-colors hover:bg-muted/50 disabled:pointer-events-none disabled:opacity-40"
+                        className="aq-btn aq-gloss aq-white inline-flex items-center gap-1 rounded-full px-2.5 py-1.5 font-display text-[10px] font-bold uppercase tracking-[0.14em] text-foreground disabled:pointer-events-none disabled:opacity-40"
                       >
                         <ArrowLeft className="h-3 w-3" />
                         Back
@@ -520,7 +521,7 @@ export function ProductTour({
                         onClick={goNext}
                         whileHover={reduced ? undefined : { y: -1 }}
                         whileTap={reduced ? undefined : { scale: 0.97 }}
-                        className="inline-flex items-center gap-1 rounded-md bg-accent px-2.5 py-1.5 font-display text-[10px] font-bold uppercase tracking-[0.14em] text-accent-foreground transition-colors hover:bg-accent/90"
+                        className="aq-btn aq-gloss aq-blue inline-flex items-center gap-1 rounded-full px-2.5 py-1.5 font-display text-[10px] font-bold uppercase tracking-[0.14em]"
                       >
                         {flatIndex === TOUR_TOTAL_STEPS ? "Done" : "Next"}
                         {flatIndex < TOUR_TOTAL_STEPS && <ArrowRight className="h-3 w-3" />}

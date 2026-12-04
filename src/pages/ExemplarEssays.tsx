@@ -1,5 +1,6 @@
 import { useState, useMemo, useCallback } from "react";
-import { motion, AnimatePresence, useReducedMotion } from "framer-motion";
+import { motion, AnimatePresence } from "framer-motion";
+import { useReducedMotion } from "@/hooks/useReducedMotion";
 import {
   Search, ExternalLink, Quote, BookOpen, Info, ChevronDown,
 } from "lucide-react";
@@ -360,7 +361,7 @@ export default function ExemplarEssays() {
                 exit="exit"
                 {...hoverLift}
                 onClick={() => setActiveId(essay.id)}
-                className="border border-border bg-card transition-colors hover:border-foreground/20 p-5 text-left flex flex-col group"
+                className="aq-row border border-border bg-card transition-colors hover:border-foreground/20 p-5 text-left flex flex-col group"
               >
                 <div className="flex items-center gap-2 mb-3">
                   <CollegeLogo name={essay.school} size={20} className="shrink-0" />

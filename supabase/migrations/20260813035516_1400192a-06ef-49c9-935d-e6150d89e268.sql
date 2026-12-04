@@ -1,0 +1,1 @@
+DROP TABLE IF EXISTS public.cookie_consent CASCADE;

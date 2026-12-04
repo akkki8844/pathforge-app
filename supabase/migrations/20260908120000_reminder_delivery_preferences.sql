@@ -78,6 +78,9 @@ CREATE TABLE IF NOT EXISTS public.reminder_deliveries (
 CREATE INDEX IF NOT EXISTS idx_reminder_deliveries_user_created
   ON public.reminder_deliveries (user_id, created_at DESC);
 
+GRANT SELECT ON public.reminder_deliveries TO authenticated;
+GRANT ALL ON public.reminder_deliveries TO service_role;
+
 ALTER TABLE public.reminder_deliveries ENABLE ROW LEVEL SECURITY;
 
 -- Students may read their own delivery history; nobody writes from the client.

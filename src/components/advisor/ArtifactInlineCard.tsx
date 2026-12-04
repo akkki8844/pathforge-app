@@ -327,7 +327,7 @@ function StepButton({
       type="button"
       aria-label={label}
       onClick={onClick}
-      className="grid h-6 w-6 place-items-center rounded-full border border-border bg-background/80 text-muted-foreground transition-colors hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+      className="aq-btn aq-gloss aq-white grid h-6 w-6 place-items-center rounded-full text-muted-foreground hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
     >
       {children}
     </button>

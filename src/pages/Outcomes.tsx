@@ -1,32 +1,34 @@
-// Loaded here, not app-wide: Outcomes is its own chunk and Dashboard already
-// pays for this font in its own. See the [data-cluely] typography note below.
+// Inter with optical sizing: the page's face wherever the system one is not SF.
+import "@fontsource-variable/inter/opsz.css";
 import { useCallback, useEffect, useMemo, useState } from "react";
-import { motion, useReducedMotion } from "framer-motion";
-import { ChevronDown, Save } from "lucide-react";
+import { useNavigate } from "react-router-dom";
+import { AnimatePresence, motion } from "framer-motion";
+import { useReducedMotion } from "@/hooks/useReducedMotion";
+import { Pin, PinOff, Save } from "lucide-react";
 import { toast } from "sonner";
-import { cn } from "@/lib/utils";
 import { Seo } from "@/components/Seo";
-import { EASE_OUT_EXPO } from "@/lib/motion";
+import { Sheet, SheetContent } from "@/components/ui/sheet";
+import { Button } from "@/components/ui/button";
 import {
-  Collapsible,
-  CollapsibleContent,
-  CollapsibleTrigger,
-} from "@/components/ui/collapsible";
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogHeader,
+  DialogTitle,
+} from "@/components/ui/dialog";
+import { ScrollArea } from "@/components/ui/scroll-area";
 import {
-  Select,
-  SelectContent,
-  SelectItem,
-  SelectTrigger,
-  SelectValue,
-} from "@/components/ui/select";
-import {
-  useOutcomesData,
-  type EvidenceState,
-  type OutcomesProfile,
-  type Project,
-} from "@/hooks/useOutcomesData";
-import { useScoringWeights } from "@/hooks/useScoringWeights";
+  AlertDialog,
+  AlertDialogAction,
+  AlertDialogCancel,
+  AlertDialogContent,
+  AlertDialogDescription,
+  AlertDialogFooter,
+  AlertDialogHeader,
+  AlertDialogTitle,
+} from "@/components/ui/alert-dialog";
 import { useAuth } from "@/contexts/AuthContext";
+import { useOutcomesData, type EvidenceState, type OutcomesProfile, type Project } from "@/hooks/useOutcomesData";
 import {
   useGitHubRepos,
   repoDuration,
@@ -34,105 +36,92 @@ import {
   repoSummary,
   repoTitle,
 } from "@/hooks/useGitHubRepos";
+import { BannerDialog } from "@/components/outcomes/profile/BannerDialog";
+import { useProfileBanner } from "@/hooks/useProfileBanner";
+import { LogComposer, type ComposerResult } from "@/components/outcomes/log/LogComposer";
+import { TopCard } from "@/components/outcomes/profile/TopCard";
+import { Suggestions, type Suggestion } from "@/components/outcomes/profile/Suggestions";
+import { CommonAppCard, SectionNav } from "@/components/outcomes/profile/RailCards";
+import { ProfileSection } from "@/components/outcomes/profile/ProfileSection";
+import { FeaturedCard } from "@/components/outcomes/profile/FeaturedCard";
+import { TimelineCard } from "@/components/outcomes/profile/TimelineCard";
+import { DetailsDialog } from "@/components/outcomes/profile/DetailsDialog";
+import { CardHeading, EntryLogo, ProfileCard } from "@/components/outcomes/profile/parts";
+import { KindMark } from "@/components/outcomes/record/KindMark";
+import { avatarChoice } from "@/lib/avatars";
+import { cn } from "@/lib/utils";
+import { listEntries, num, str, type HostKey, type LoggedEntry, type RecordKind } from "@/lib/outcomesRecord";
 import {
-  computeReading,
-  computeSignals,
-  generateGapTasks,
-  proofLedger,
-  rankSignals,
-  readCoursework,
-  readRunway,
-  readShape,
-  TIER_LABEL,
-} from "@/lib/outcomesScoring";
-import { ColumnHead, Eyebrow, Title } from "@/components/outcomes/primitives";
-import { Verdict } from "@/components/outcomes/Verdict";
-import { GapWork } from "@/components/outcomes/GapWork";
-import {
-  CourseworkStanding,
-  FileShape,
-  PointsLedger,
-  ProofLedger,
-  SignalStandings,
-} from "@/components/outcomes/Standings";
-import { RecordEditor } from "@/components/outcomes/RecordEditor";
+  commonAppOf,
+  currentOf,
+  entriesIn,
+  factsOf,
+  headlineOf,
+  PROFILE_SECTIONS,
+  sectionOf,
+  timelineOf,
+  type SectionId,
+} from "@/lib/outcomesProfile";
 import { ImportLinkedInModal } from "@/components/ImportLinkedInModal";
 import { PageSkeleton } from "@/components/PageSkeletons";
 
 /**
- * Outcomes.
+ * Outcomes: the student's record of everything they have done, set out as a
+ * LinkedIn profile, because that is the page students already know how to
+ * read and keep up.
  *
- * Four blocks: the verdict, the work it implies, the signals behind it, and
- * the record it is all computed from. The method is a fifth, closed.
+ * The top card (cover, picture, name, a headline from what they do now, their
+ * details, the current organisation and school with logos, and the actions),
+ * "Suggested for you" (private next steps, one at a time), Featured, then one
+ * card per section with each organisation's logo found from its name, and the
+ * timeline. Beside it, how the record fits the Common App's lists and the
+ * sections on the page.
  *
- * The version before this had eight — a verdict panel carrying its own
- * calibration meter, the work, the standings, a "depth against breadth"
- * reading, a runway reading, the record, and a method section holding three
- * more — every one of them a full ruled card in Atlas cream with a serif
- * headline, an explanatory paragraph and, in several cases, a second paragraph
- * explaining why the first one is not a score. The information was right and
- * the page was unusable: a student asking "am I on track, and what do I do"
- * had to read about two thousand words of typeset argument to find out.
- *
- * The cuts. Shape, runway and proof coverage were three panels stating one
- * number each; they are three figures in a row inside the verdict now. The
- * work printed every task fully open — objective, scope, four proof bullets,
- * horizon, a status control — so its three-item shortlist ran to two screens;
- * the tasks are one line each with the detail behind a chevron. Every signal
- * row carried a sentence of explanation under its bar, which is a page of
- * prose pretending to be a table. Nothing was removed from the model: every
- * figure the old page computed is still computed and still shown.
- *
- * The look is Cluely's, using their own tokens and their own typeface — see
- * `[data-cluely]` in `index.css` and `components/outcomes/primitives.tsx`.
- * That attribute is on the wrapper below, which is the whole mechanism: every
- * shadcn control inside this route inherits the palette, and nothing outside
- * it changes.
- *
- * All scoring lives in `@/lib/outcomesScoring` — see that file for what each
- * scale is calibrated against and why.
+ * Storage is unchanged: entries are the same jsonb lists on `outcomes_data`,
+ * so the resume, the Advisor, the admissions estimate and the teacher views
+ * read them exactly as before. `outcomesProfile` only arranges them; an entry
+ * may also carry `orgDomain`, the website of an organisation picked from the
+ * suggestions, which only the logo reads.
  */
-
-const TIER_OPTIONS = [
-  { value: "ivy", label: "Ivy / Top 10" },
-  { value: "top-20", label: "Top 20" },
-  { value: "top-50", label: "Top 50" },
-  { value: "state", label: "State flagships" },
-];
 
 export default function Outcomes() {
   const reduced = useReducedMotion();
-  const {
-    profile,
-    taskStates,
-    loading,
-    saving,
-    updateProfile,
-    updateTaskStates,
-    reload,
-  } = useOutcomesData();
-  const { weights } = useScoringWeights();
-  const { user, profile: account } = useAuth();
-  const {
-    repos: githubRepos,
-    connected: githubConnected,
-    loading: githubLoading,
-    refresh: refreshGithub,
-  } = useGitHubRepos();
+  const navigate = useNavigate();
+  const { user, profile: account, onboardingData } = useAuth();
+  const { profile, loading, saving, updateProfile, reload } = useOutcomesData();
+  const { banner, setBanner } = useProfileBanner();
+  const [bannerOpen, setBannerOpen] = useState(false);
+
+  /*
+   * Repositories from a GitHub account connected in the Pathforge desktop app,
+   * merged in silently as project entries. Connecting is exclusive to the
+   * desktop app, so reading what it already stored is all this page does.
+   */
+  const { repos: githubRepos, connected: githubConnected, loading: githubLoading } = useGitHubRepos();
   const [githubMerged, setGithubMerged] = useState(false);
-  const [methodOpen, setMethodOpen] = useState(false);
+
   const [linkedinOpen, setLinkedinOpen] = useState(false);
   const [linkedinLoading, setLinkedinLoading] = useState(false);
 
-  // Pull GitHub repositories into the projects list, deduped by URL.
+  const [composer, setComposer] = useState<{
+    open: boolean;
+    entry: LoggedEntry | null;
+    startKind: RecordKind;
+  }>({ open: false, entry: null, startKind: "activity" });
+  const [pendingDelete, setPendingDelete] = useState<LoggedEntry | null>(null);
+  const [detailsOpen, setDetailsOpen] = useState(false);
+  const [freshId, setFreshId] = useState<string | null>(null);
+  const [featureOpen, setFeatureOpen] = useState(false);
+
+  const update = useCallback(
+    (updater: (prev: OutcomesProfile) => OutcomesProfile) => updateProfile(updater),
+    [updateProfile]
+  );
+
   const importGithubRepos = useCallback(
-    (list: typeof githubRepos, silent: boolean) => {
-      if (!list.length) {
-        if (!silent) toast.info("No GitHub repositories found to import.");
-        return;
-      }
-      let added = 0;
-      updateProfile((prev) => {
+    (list: typeof githubRepos) => {
+      if (!list.length) return;
+      update((prev) => {
         const existing = new Set(
           prev.projects.map((p) => (p.link || "").trim().toLowerCase()).filter(Boolean)
         );
@@ -147,304 +136,417 @@ export default function Outcomes() {
             link: r.url,
             evidenceState: "evidence_submitted" as EvidenceState,
           }));
-        added = fresh.length;
         if (!fresh.length) return prev;
         return { ...prev, projects: [...prev.projects, ...fresh] };
       });
-      if (!silent) {
-        toast.success(
-          added ? `Imported ${added} repositor${added === 1 ? "y" : "ies"}` : "Projects already up to date"
-        );
-      }
     },
-    [updateProfile]
+    [update]
   );
 
   useEffect(() => {
     if (githubMerged || loading || githubLoading || !githubConnected || !githubRepos.length) return;
     setGithubMerged(true);
-    importGithubRepos(githubRepos, true);
+    importGithubRepos(githubRepos);
   }, [githubMerged, loading, githubLoading, githubConnected, githubRepos, importGithubRepos]);
 
-  const syncGithub = useCallback(async () => {
-    const list = await refreshGithub();
-    importGithubRepos(list, false);
-  }, [refreshGithub, importGithubRepos]);
-
-  /**
-   * LinkedIn import.
-   *
-   * `linkedin-extract` parses an exported profile and writes the entries into
-   * `outcomes_data` itself under the service role, so there is nothing to merge
-   * client-side — the page just has to re-read the row once the modal reports
-   * it finished. The spinner runs across that re-read rather than stopping at
-   * the modal's close, otherwise the button goes idle while the record is still
-   * the old one.
+  /*
+   * `linkedin-extract` writes into `outcomes_data` itself under the service
+   * role, so there is nothing to merge client-side: re-read the row when the
+   * modal reports it finished. The spinner runs across that re-read.
    */
   const onLinkedInImported = useCallback(async () => {
     setLinkedinLoading(true);
     try {
       await reload();
-      toast.success("Imported from LinkedIn. Check each section and add what it missed.");
+      toast.success("Imported from LinkedIn");
     } finally {
       setLinkedinLoading(false);
     }
   }, [reload]);
 
-  // ── The reading ────────────────────────────────────────────────────────
-  const signals = useMemo(() => computeSignals(profile), [profile]);
-  const reading = useMemo(
-    () => computeReading(signals, weights, profile.targetTier),
-    [signals, weights, profile.targetTier]
+  // -- What the record shows ----------------------------------------------
+  const entries = useMemo(() => listEntries(profile), [profile]);
+
+  const sections = useMemo(
+    () =>
+      PROFILE_SECTIONS.map((section) => ({ section, entries: entriesIn(section, entries) })).filter(
+        (s) => s.entries.length > 0
+      ),
+    [entries]
   );
-  const ranked = useMemo(() => rankSignals(signals, profile.targetTier), [signals, profile.targetTier]);
-  const proof = useMemo(() => proofLedger(profile), [profile]);
-  const shape = useMemo(() => readShape(signals, profile), [signals, profile]);
-  const runway = useMemo(() => readRunway(profile.gradeLevel), [profile.gradeLevel]);
-  const coursework = useMemo(() => readCoursework(profile), [profile]);
-  const tasks = useMemo(() => generateGapTasks(signals, reading), [signals, reading]);
-  const academicsBar = reading.categories.find((c) => c.key === "academics")?.bar ?? 95;
+
+  const counts = useMemo(
+    () =>
+      Object.fromEntries(
+        PROFILE_SECTIONS.map((s) => [s.id, entriesIn(s, entries).length])
+      ) as Record<SectionId, number>,
+    [entries]
+  );
+
+  const timeline = useMemo(() => timelineOf(entries), [entries]);
+
+  const stats = useMemo(() => {
+    const starts = entries
+      .map((e) => /^(\d{4})-/.exec(str(e.row, "startDate"))?.[1])
+      .filter(Boolean)
+      .map(Number);
+    const years = [...entries.map((e) => e.year).filter((y): y is number => y !== null), ...starts];
+    return {
+      entries: entries.length,
+      since: years.length ? Math.min(...years) : null,
+      hours: entries.reduce((n, e) => n + (e.spec.id === "service" ? num(e.row, "hours") : 0), 0),
+      verified: entries.filter((e) => str(e.row, "evidenceState") === "verified").length,
+    };
+  }, [entries]);
+
+  const featured = useMemo(() => entries.filter((e) => e.row.featured === true), [entries]);
+  const [current] = useMemo(() => currentOf(entries, 1), [entries]);
+  const slots = useMemo(() => commonAppOf(entries), [entries]);
+  const headline = useMemo(() => headlineOf(entries), [entries]);
+
+  const name = account?.full_name?.trim() || user?.email?.split("@")[0] || "Your record";
+  const seed = user?.id ?? "guest";
+
+  // -- Writing --------------------------------------------------------------
+  const openNew = useCallback((startKind: RecordKind = "activity") => {
+    setComposer({ open: true, entry: null, startKind });
+  }, []);
+
+  const openEdit = useCallback((entry: LoggedEntry) => {
+    setComposer({ open: true, entry, startKind: entry.spec.id });
+  }, []);
+
+  const closeComposer = useCallback(() => {
+    setComposer((c) => ({ ...c, open: false }));
+  }, []);
+
+  const flash = useCallback((id: string) => {
+    setFreshId(id);
+    window.setTimeout(() => setFreshId((cur) => (cur === id ? null : cur)), 2600);
+  }, []);
+
+  /** Bring an entry into view and light it up; a folded section opens for it. */
+  const jumpTo = useCallback((entry: LoggedEntry) => flash(entry.id), [flash]);
+
+  const jumpToId = useCallback(
+    (id: string) => {
+      const entry = entries.find((e) => e.id === id);
+      if (entry) jumpTo(entry);
+    },
+    [entries, jumpTo]
+  );
+
+  /** Scroll to a section's card. */
+  const openSection = useCallback((id: SectionId) => {
+    const el = document.getElementById(`section-${id}`);
+    if (!el) return;
+    const reducedNow = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+    el.scrollIntoView({ block: "start", behavior: reducedNow ? "auto" : "smooth" });
+  }, []);
 
   /*
-   * Whose file this is, for the record's identity card. Falls back through
-   * the account name, then the email's local part, then a neutral noun, so
-   * the card never renders a blank line or the word "undefined" while the
-   * profile row is still loading.
+   * The record's lists are seven different interfaces and the kind table
+   * handles them by spec, so rows are written through one indexable shape. The
+   * casts are that seam and nothing else.
    */
-  const studentCard = useMemo(
-    () => ({
-      name: account?.full_name?.trim() || user?.email?.split("@")[0] || "Your record",
-      avatarUrl: account?.avatar_url ?? null,
-      id: user?.id ?? null,
-    }),
-    [account?.full_name, account?.avatar_url, user?.email, user?.id]
+  const patchEntry = useCallback(
+    (host: HostKey, id: string, patch: Record<string, unknown>) =>
+      update((p) => ({
+        ...p,
+        [host]: ((p[host] as unknown as { id: string }[]) ?? []).map((i) =>
+          i.id === id ? { ...i, ...patch } : i
+        ),
+      })),
+    [update]
   );
 
-  // Spelled the way the picker at the top of the page spells it, so the card
-  // and the control never disagree about what the reading is measured against.
-  const tierLabel =
-    TIER_OPTIONS.find((t) => t.value === profile.targetTier)?.label ?? profile.targetTier;
-
-  const update = useCallback(
-    (updater: (prev: OutcomesProfile) => OutcomesProfile) => updateProfile(updater),
-    [updateProfile]
+  const save = useCallback(
+    ({ spec, id, row, isNew }: ComposerResult) => {
+      if (isNew) {
+        update((p) => ({ ...p, [spec.host]: [...((p[spec.host] as unknown[]) ?? []), row] }));
+        toast.success(`Added to ${sectionOf(spec.id).title}`);
+      } else {
+        patchEntry(spec.host, id, row);
+        toast.success("Saved");
+      }
+      closeComposer();
+      // The sheet locks page scroll until it has slid away, so the jump to the
+      // saved entry waits for it to finish.
+      window.setTimeout(() => flash(id), 520);
+    },
+    [update, patchEntry, flash, closeComposer]
   );
 
-  const setTaskState = useCallback(
-    (taskId: string, state: EvidenceState) =>
-      updateTaskStates((prev) => ({ ...prev, [taskId]: state })),
-    [updateTaskStates]
+  const toggleFeatured = useCallback(
+    (entry: LoggedEntry) => {
+      const on = entry.row.featured !== true;
+      patchEntry(entry.host, entry.id, { featured: on });
+      toast.success(on ? "Added to Featured" : "Removed from Featured");
+    },
+    [patchEntry]
   );
+
+  const confirmDelete = useCallback(() => {
+    const target = pendingDelete;
+    if (!target) return;
+    update((p) => ({
+      ...p,
+      [target.host]: ((p[target.host] as unknown as { id: string }[]) ?? []).filter(
+        (i) => i.id !== target.id
+      ),
+    }));
+    setPendingDelete(null);
+    toast.success("Removed from your record");
+  }, [pendingDelete, update]);
 
   if (loading) {
-    return <PageSkeleton kind="outcomes" label="Loading your outcomes" />;
+    return <PageSkeleton kind="profile" label="Loading your record" />;
   }
+
+  const empty = entries.length === 0;
+  const picked = avatarChoice(account?.avatar_url, seed);
+  const facts = factsOf(profile);
+  const school = onboardingData?.high_school_name?.trim() || null;
+
+  const steps: Suggestion[] = [
+    {
+      id: "experience",
+      title: counts.experience ? "Add 3 activities or roles" : "Add your first activity or role",
+      body: `${Math.min(counts.experience, 3)} of 3 so far. Clubs, teams, jobs: anything you show up for. Each one gets its organisation's logo.`,
+      action: "Add activity",
+      done: counts.experience >= 3,
+      onDo: () => openNew("activity"),
+    },
+    {
+      id: "details",
+      title: "Add your grade and goals",
+      body: "Your grade, the colleges you are aiming for and any test score, shown under your name.",
+      action: "Add details",
+      done: facts.length > 0,
+      onDo: () => setDetailsOpen(true),
+    },
+    {
+      id: "project",
+      title: "Add a project",
+      body: "Something you made or ran on your own: an app, a fundraiser, a website, a study.",
+      action: "Add project",
+      done: counts.projects > 0,
+      onDo: () => openNew("project"),
+    },
+    {
+      id: "honor",
+      title: "Add an honor or award",
+      body: "A prize, a scholarship or a competition result, at any level.",
+      action: "Add award",
+      done: counts.honors > 0,
+      onDo: () => openNew("award"),
+    },
+    {
+      id: "hours",
+      title: "Log volunteer hours",
+      body: "Time you gave to a cause, with the hours. Colleges ask for them.",
+      action: "Add volunteering",
+      done: stats.hours > 0,
+      onDo: () => openNew("service"),
+    },
+    {
+      id: "feature",
+      title: "Feature your best work",
+      body: "Pin the entries you are proudest of near the top of your profile.",
+      action: "Choose entries",
+      done: featured.length > 0 || empty,
+      onDo: () => setFeatureOpen(true),
+    },
+    {
+      id: "picture",
+      title: "Add a profile picture",
+      body: "A photo or an avatar, so people you chat with know it is you. It is set in Settings.",
+      action: "Open Settings",
+      done: picked.kind !== "letters",
+      onDo: () => navigate("/profile"),
+    },
+  ];
 
   return (
     <>
       <Seo
         title="Outcomes"
-        description="Your evidence file, read against the standard your target tier expects, with the gaps ranked by what closing them recovers."
+        description="Your record of everything you have done: experience, projects, awards, volunteering and more."
         path="/outcomes"
       />
 
-      {/*
-       * `data-cluely` is the entire theming mechanism — see `index.css`.
-       *
-       * Custom properties inherit down the *DOM* tree, and Radix portals its
-       * popovers to `document.body`, which is outside this element. So the
-       * same token block is also published under `.cly-scope`, and every
-       * `SelectContent` on this route carries that class — without it a
-       * dropdown opened from a Cluely-white panel renders in the app's cream.
-       */}
-      <div data-cluely className="min-h-svh bg-background font-cluely">
-        {saving && (
-          <div className="fixed right-4 top-20 z-50 flex items-center gap-2 rounded-full border border-border bg-card px-3 py-1.5 shadow-sm">
-            <Save className="h-3.5 w-3.5 animate-pulse text-primary" />
-            <span className="font-cluely text-[11px] font-semibold uppercase tracking-[0.11em] text-muted-foreground">
-              Saving
-            </span>
-          </div>
-        )}
+      {/* `data-record` scopes this page's type; see index.css. */}
+      <div data-record className="min-h-svh bg-background text-foreground">
+        <AnimatePresence>
+          {saving && (
+            <motion.div
+              initial={{ opacity: 0, y: -6 }}
+              animate={{ opacity: 1, y: 0 }}
+              exit={{ opacity: 0, y: -6 }}
+              transition={{ duration: 0.18 }}
+              className="fixed right-4 top-20 z-50 flex items-center gap-2 rounded-full border border-border bg-card px-3 py-1.5 shadow-sm"
+            >
+              <Save className="h-3.5 w-3.5" />
+              <span className="text-[13px] font-medium text-muted-foreground">Saving</span>
+            </motion.div>
+          )}
+        </AnimatePresence>
 
-        {/*
-         * The page takes the width it is given.
-         *
-         * It used to be capped at 1120px, which on a laptop left a third of the
-         * screen as empty margin either side of a record the student is meant to
-         * scan. The cap is now the point where a line of body copy stops being
-         * readable rather than an arbitrary column, and the individual blocks
-         * still constrain their own prose with max-ch.
-         */}
-        <div className="pad-safe-x pad-safe-bottom mx-auto w-full max-w-[1600px] px-4 pb-24 pt-8 sm:px-6 lg:px-8">
-          <motion.header
-            initial={reduced ? false : { opacity: 0, y: 10 }}
-            animate={{ opacity: 1, y: 0 }}
-            transition={{ duration: 0.4, ease: EASE_OUT_EXPO }}
-            className="mb-6 flex flex-wrap items-end justify-between gap-x-8 gap-y-5"
-          >
-            <div className="min-w-0">
-              <Eyebrow>Outcomes</Eyebrow>
-              <h1 className="mt-2 max-w-[16ch] text-balance font-cluely text-[clamp(1.9rem,6.5vw,2.9rem)] font-semibold leading-[1.05] tracking-[-0.04em]">
-                Your record, read honestly.
-              </h1>
-            </div>
-
-            {/*
-             * The page's one control.
-             *
-             * Target tier is the only thing here that changes the answer
-             * without changing the student. It used to share a permanent
-             * left-hand panel with grade, test type, test score, a view
-             * switch, a record filter, a reset button and a row of state
-             * chips — eight controls for a page with one real setting.
-             */}
-            <div className="shrink-0">
-              <ColumnHead>Read against</ColumnHead>
-              <div className="mt-1.5">
-                <Select
-                  value={profile.targetTier}
-                  onValueChange={(v) => update((p) => ({ ...p, targetTier: v }))}
-                >
-                  <SelectTrigger
-                    aria-label="Target tier"
-                    className="h-10 w-[13.5rem] rounded-[0.625rem] font-cluely text-[14px] font-medium tracking-[-0.01em]"
-                  >
-                    <SelectValue />
-                  </SelectTrigger>
-                  <SelectContent className="cly-scope font-cluely">
-                    {TIER_OPTIONS.map((t) => (
-                      <SelectItem key={t.value} value={t.value}>
-                        {t.label}
-                      </SelectItem>
-                    ))}
-                  </SelectContent>
-                </Select>
-              </div>
-            </div>
-          </motion.header>
-
-          {/*
-           * Four blocks, in argument order: what the file says, what to do
-           * about it, what is behind that, and the file itself. The method is
-           * last and closed.
-           */}
-          <div className="space-y-3">
-            <Verdict
-              reading={reading}
-              ranked={ranked}
-              proof={proof}
-              runway={runway}
-              shape={shape}
+        <div className="pad-safe-x pad-safe-bottom mx-auto grid w-full max-w-[1128px] items-start gap-2 pb-28 sm:gap-4 sm:px-6 sm:pt-6 lg:grid-cols-[minmax(0,1fr)_300px] lg:gap-6">
+          <main className="flex min-w-0 flex-col gap-2 sm:gap-4">
+            <TopCard
+              name={name}
+              avatarStored={account?.avatar_url}
+              seed={seed}
+              headline={headline}
+              facts={facts}
+              school={school}
+              current={current ?? null}
+              entries={stats.entries}
+              since={stats.since}
+              banner={banner}
+              onEditBanner={() => setBannerOpen(true)}
+              onEditDetails={() => setDetailsOpen(true)}
+              onAdd={openNew}
+              onImportLinkedIn={() => setLinkedinOpen(true)}
+              linkedinLoading={linkedinLoading}
+              onJump={jumpTo}
             />
 
-            {/*
-             * Do next and the standings, side by side.
-             *
-             * Dashboard runs Today and the college list the same way — the
-             * thing you act on next to the thing you read for context, sharing
-             * one row instead of two full-width blocks stacked top to bottom.
-             * Do next is the wider of the pair for the same reason Timetable
-             * is: it is what you act on, not just consult.
-             */}
-            <div className="grid gap-3 lg:grid-cols-12 lg:items-start">
-              <div className="lg:col-span-7">
-                <GapWork tasks={tasks} states={taskStates} onStateChange={setTaskState} />
-              </div>
-              <div className="lg:col-span-5">
-                <SignalStandings ranked={ranked} tier={reading.tier} />
-              </div>
-            </div>
+            <Suggestions steps={steps} />
 
-            <div id="your-record" className="scroll-mt-24">
-              <RecordEditor
-                profile={profile}
-                update={update}
-                ranked={ranked}
-                student={studentCard}
-                tierLabel={tierLabel}
-                githubLoading={githubLoading}
-                onSyncGithub={syncGithub}
-                linkedinLoading={linkedinLoading}
-                onImportLinkedIn={() => setLinkedinOpen(true)}
-              />
-            </div>
-
-            {/*
-             * The method, closed.
-             *
-             * Everything in here answers "how did you get that number", which
-             * a student asks once and then stops asking. Closed is not hidden:
-             * the trigger says exactly what is inside, and nothing in here is
-             * needed in order to act on the page.
-             */}
-            <Collapsible open={methodOpen} onOpenChange={setMethodOpen}>
-              <CollapsibleTrigger className="group flex w-full items-center justify-between gap-4 rounded-[0.875rem] border border-border bg-card px-5 py-4 text-left transition-colors hover:bg-muted/50 sm:px-6">
-                <span className="min-w-0">
-                  <Eyebrow>The method</Eyebrow>
-                  <Title className="mt-1.5">How this reading is calculated</Title>
-                  <span className="mt-1 block text-[13px] leading-snug text-muted-foreground">
-                    Where the points sit, what carries proof, your coursework, and what the bar
-                    actually is.
-                  </span>
-                </span>
-                <ChevronDown
-                  className={cn(
-                    "h-4 w-4 shrink-0 text-muted-foreground transition-transform duration-200",
-                    methodOpen && "rotate-180"
-                  )}
-                  aria-hidden
-                />
-              </CollapsibleTrigger>
-
-              <CollapsibleContent className="space-y-3 pt-3">
-                <PointsLedger reading={reading} />
-
-                <div className="grid gap-3 lg:grid-cols-2">
-                  <ProofLedger lines={proof} />
-                  <CourseworkStanding
-                    coursework={coursework}
-                    bar={academicsBar}
-                    tier={reading.tier}
+            {empty ? (
+              <EmptyRecord onAdd={openNew} />
+            ) : (
+              <>
+                {featured.length > 0 && <FeaturedCard entries={featured} onJump={jumpToId} />}
+                {sections.map(({ section, entries: list }) => (
+                  <ProfileSection
+                    key={section.id}
+                    section={section}
+                    entries={list}
+                    freshId={freshId}
+                    onAdd={openNew}
+                    onEdit={openEdit}
+                    onDelete={setPendingDelete}
+                    onToggleFeatured={toggleFeatured}
                   />
-                </div>
+                ))}
+                {timeline && <TimelineCard timeline={timeline} onJump={jumpToId} />}
+              </>
+            )}
+          </main>
 
-                {/* Shape is named in the verdict as one word; this is the
-                    paragraph behind that word, which is advice rather than a
-                    reading and so belongs with the method. */}
-                <FileShape shape={shape} />
-
-                <div className="rounded-[0.875rem] border border-border bg-card p-5 sm:p-6">
-                  <ColumnHead>What the bar is</ColumnHead>
-                  <div className="mt-4 grid gap-x-10 gap-y-4 sm:grid-cols-2">
-                    <p className="max-w-[46ch] text-[13px] leading-relaxed text-muted-foreground">
-                      <span className="text-foreground">100 is the bar, not the maximum.</span>{" "}
-                      Every figure is scored against the evidence profile Pathforge holds{" "}
-                      {TIER_LABEL[reading.tier]} applicants to. Change the tier at the top of the
-                      page and the bars move; your file does not.
-                    </p>
-                    <p className="max-w-[46ch] text-[13px] leading-relaxed text-muted-foreground">
-                      <span className="text-foreground">Nothing here is a percentile.</span>{" "}
-                      Pathforge holds no admitted-student cohort, so it cannot rank you inside
-                      one. The bars are a published standard and are named as such.
-                    </p>
-                    <p className="max-w-[46ch] text-[13px] leading-relaxed text-muted-foreground">
-                      <span className="text-foreground">Proof beats claims.</span> A verified
-                      entry counts in full, submitted-but-unchecked proof at 40%, and a typed
-                      claim at almost nothing, which is what calibration is reporting.
-                    </p>
-                    <p className="max-w-[46ch] text-[13px] leading-relaxed text-muted-foreground">
-                      <span className="text-foreground">Time is not a score.</span> Being in an
-                      earlier grade gives you runway, not readiness, so it is reported separately
-                      and never added to your reading.
-                    </p>
-                  </div>
-                </div>
-              </CollapsibleContent>
-            </Collapsible>
-          </div>
+          <aside className="flex flex-col gap-2 sm:gap-4" aria-label="About this profile">
+            <CommonAppCard activities={slots.activities} honors={slots.honors} />
+            <SectionNav counts={counts} onOpen={openSection} />
+          </aside>
         </div>
       </div>
+
+      <BannerDialog
+        open={bannerOpen}
+        onOpenChange={setBannerOpen}
+        value={banner}
+        onChange={setBanner}
+        userId={seed}
+      />
+
+      <DetailsDialog
+        open={detailsOpen}
+        onOpenChange={setDetailsOpen}
+        profile={profile}
+        onChange={(patch) => update((p) => ({ ...p, ...patch }))}
+      />
+
+      <Sheet open={composer.open} onOpenChange={(o) => !o && closeComposer()}>
+        <SheetContent side="right" className="rec-scope flex w-full flex-col gap-0 p-0 sm:max-w-lg">
+          {composer.open && (
+            <LogComposer
+              entry={composer.entry}
+              startKind={composer.startKind}
+              onSave={save}
+              onCancel={closeComposer}
+              onDelete={
+                composer.entry
+                  ? () => {
+                      const target = composer.entry;
+                      closeComposer();
+                      setPendingDelete(target);
+                    }
+                  : undefined
+              }
+            />
+          )}
+        </SheetContent>
+      </Sheet>
+
+      <AlertDialog open={pendingDelete !== null} onOpenChange={(o) => !o && setPendingDelete(null)}>
+        <AlertDialogContent className="rec-scope">
+          <AlertDialogHeader>
+            <AlertDialogTitle className="text-[22px] font-semibold leading-tight tracking-[-0.02em]">
+              Delete this entry?
+            </AlertDialogTitle>
+            <AlertDialogDescription className="text-[15px]">
+              {pendingDelete
+                ? `"${str(pendingDelete.row, pendingDelete.spec.titleKey) || pendingDelete.spec.label}" will be removed from your record. This cannot be undone.`
+                : ""}
+            </AlertDialogDescription>
+          </AlertDialogHeader>
+          <AlertDialogFooter>
+            <AlertDialogCancel>Keep it</AlertDialogCancel>
+            <AlertDialogAction
+              onClick={confirmDelete}
+              className="bg-destructive text-destructive-foreground hover:bg-destructive/90"
+            >
+              Delete
+            </AlertDialogAction>
+          </AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
+
+      <Dialog open={featureOpen} onOpenChange={setFeatureOpen}>
+        <DialogContent className="rec-scope gap-0 p-0 sm:max-w-md">
+          <DialogHeader className="space-y-1 px-6 pb-3 pt-6 text-left">
+            <DialogTitle className="text-[20px] font-semibold">Feature your best work</DialogTitle>
+            <DialogDescription className="text-[14px]">
+              Featured entries sit near the top of your profile. Pin as many as you like.
+            </DialogDescription>
+          </DialogHeader>
+          <ScrollArea className="max-h-[min(60vh,28rem)] border-t border-border">
+            <ul className="px-3 py-2">
+              {entries.map((entry) => {
+                const on = entry.row.featured === true;
+                const title = str(entry.row, entry.spec.titleKey).trim() || entry.spec.label;
+                return (
+                  <li key={entry.id} className="flex items-center gap-3 rounded-md px-3 py-2.5">
+                    <EntryLogo entry={entry} size="md" />
+                    <span className="min-w-0 flex-1">
+                      <span className="block truncate text-[14px] font-semibold">{title}</span>
+                      <span className="block truncate text-[13px] text-muted-foreground">{entry.spec.label}</span>
+                    </span>
+                    <Button
+                      variant="outline"
+                      size="sm"
+                      onClick={() => toggleFeatured(entry)}
+                      aria-pressed={on}
+                      className={cn(
+                        "h-8 shrink-0 gap-1.5 rounded-full px-3 text-[13px] font-semibold shadow-none",
+                        on
+                          ? "border-primary bg-primary/[0.08] text-primary hover:bg-primary/[0.12] hover:text-primary"
+                          : "border-foreground/40 text-foreground/80",
+                      )}
+                    >
+                      {on ? <PinOff className="!size-3.5" /> : <Pin className="!size-3.5" />}
+                      {on ? "Featured" : "Feature"}
+                    </Button>
+                  </li>
+                );
+              })}
+            </ul>
+          </ScrollArea>
+        </DialogContent>
+      </Dialog>
 
       <ImportLinkedInModal
         open={linkedinOpen}
@@ -452,5 +554,41 @@ export default function Outcomes() {
         onImported={onLinkedInImported}
       />
     </>
+  );
+}
+
+/** A profile with nothing on it yet: the sections it will be filed into, each one a way in. */
+function EmptyRecord({ onAdd }: { onAdd: (kind: RecordKind) => void }) {
+  const reduced = useReducedMotion();
+  return (
+    <ProfileCard labelledBy="record-empty" className="px-4 py-5 sm:px-6">
+      <CardHeading
+        id="record-empty"
+        title="Build your profile"
+        sub="Pick where your first entry goes. You can add more any time."
+      />
+      <ul className="mt-4 grid gap-2 sm:grid-cols-2">
+        {PROFILE_SECTIONS.map((section, i) => (
+          <motion.li
+            key={section.id}
+            initial={reduced ? false : { opacity: 0, y: 8 }}
+            animate={{ opacity: 1, y: 0 }}
+            transition={{ type: "spring", stiffness: 320, damping: 30, delay: 0.1 + i * 0.03 }}
+          >
+            <button
+              type="button"
+              onClick={() => onAdd(section.kinds[0])}
+              className="flex h-full w-full items-start gap-3 rounded-lg border border-border p-3.5 text-left transition-[background-color,border-color] duration-200 hover:border-foreground/25 hover:bg-muted/50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+            >
+              <KindMark kind={section.kinds[0]} />
+              <span className="min-w-0">
+                <span className="block text-[15px] font-semibold leading-tight">{section.title}</span>
+                <span className="mt-1 block text-[13px] leading-snug text-muted-foreground">{section.blurb}</span>
+              </span>
+            </button>
+          </motion.li>
+        ))}
+      </ul>
+    </ProfileCard>
   );
 }

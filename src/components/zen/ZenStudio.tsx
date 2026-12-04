@@ -4,7 +4,7 @@ import { useProgress } from "@react-three/drei";
 import { useNavigate } from "react-router-dom";
 import gsap from "gsap";
 import * as THREE from "three";
-import { ArrowLeft, ChevronLeft, ChevronRight, Footprints, Moon, Search, Sun, Volume2, VolumeX, X } from "lucide-react";
+import { ArrowLeft, ChevronDown, ChevronLeft, ChevronRight, Footprints, MapPin, Moon, Search, Sun, Sunset, Volume2, VolumeX, X } from "lucide-react";
 import pathforgeLogo from "@/assets/pathforge-logo.webp";
 import { setZen, setZenTime, zenTime, type ZenTime } from "@/lib/zen";
 import { Scene } from "./studio/Scene";
@@ -19,6 +19,8 @@ import { directoryIntent, GoContext, LeaveContext } from "./studio/leave";
 import { StationIndex } from "./studio/Index";
 import { applyPreset, enterWalk, explore, type Area } from "./studio/explore";
 import { desk, deskMotion, useDesk } from "./studio/newsdesk";
+import { useRest } from "./studio/rest";
+import { Crosshair, WalkMap, WalkPad } from "./studio/WalkHud";
 import "./zen.css";
 
 /*
@@ -91,6 +93,16 @@ function TimerWatcher() {
   return null;
 }
 
+/** The break at the tea counter: chimes when it ends, and the tea steams while it runs. */
+function RestWatcher({ anim }: { anim: Anim }) {
+  const r = useRest(chime);
+  const running = r.state === "running";
+  useEffect(() => {
+    gsap.to(anim, { tea: running ? 1 : 0, duration: running ? 1.4 : 0.8, ease: "sine.inOut" });
+  }, [anim, running]);
+  return null;
+}
+
 /** The count while the furniture arrives. Its own leaf: progress updates
  * dozens of times during a load and should not re-render the studio. */
 function Loader({ visible }: { visible: boolean }) {
@@ -124,13 +136,108 @@ function Loader({ visible }: { visible: boolean }) {
   );
 }
 
-const AREAS: Array<[Area, string]> = [
-  ["study", "Downstairs"],
-  ["loft", "Upstairs"],
-  ["terrace", "Terrace"],
+/** The places the camera can go, by floor, top to bottom, like the buttons in a lift. */
+const PLACES: Array<{ floor: string; items: Array<[Area, string]> }> = [
+  { floor: "Roof", items: [["roof", "The roof terrace"]] },
+  { floor: "Upstairs", items: [["upper", "Hall and bedrooms"]] },
+  {
+    floor: "Ground",
+    items: [
+      ["study", "The study"],
+      ["loft", "The loft"],
+      ["commons", "The commons"],
+      ["terrace", "The terrace"],
+    ],
+  },
+  {
+    floor: "Outside",
+    items: [
+      ["garden", "The front garden"],
+      ["pond", "The pond"],
+      ["outside", "The whole house"],
+    ],
+  },
 ];
 
-const SOUND_NAME: Record<SoundKind, string> = { off: "Sound off", rain: "Rain", brown: "Brown noise" };
+/** What the header calls the place the camera is in. */
+const AREA_NAME: Record<Area, string> = {
+  study: "Your study",
+  loft: "The loft",
+  upper: "Upstairs",
+  commons: "The commons",
+  roof: "The roof terrace",
+  terrace: "The terrace",
+  outside: "The house",
+  garden: "The front garden",
+  pond: "The pond",
+};
+
+/** The lift panel: every place in the house, a tap away; closes on a click elsewhere or Esc. */
+function PlacesMenu({ area, disabled, onGo }: { area: Area; disabled: boolean; onGo: (a: Area) => void }) {
+  const [open, setOpen] = useState(false);
+  const root = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    if (!open) return;
+    const down = (e: PointerEvent) => {
+      if (!root.current?.contains(e.target as Node)) setOpen(false);
+    };
+    const key = (e: KeyboardEvent) => {
+      if (e.key === "Escape") {
+        e.stopPropagation();
+        setOpen(false);
+      }
+    };
+    window.addEventListener("pointerdown", down);
+    window.addEventListener("keydown", key, true);
+    return () => {
+      window.removeEventListener("pointerdown", down);
+      window.removeEventListener("keydown", key, true);
+    };
+  }, [open]);
+  return (
+    <div ref={root} className="relative">
+      <button type="button" className="zen-places-btn" aria-expanded={open} aria-haspopup="true" disabled={disabled} onClick={() => setOpen((o) => !o)}>
+        <MapPin aria-hidden />
+        <span>{AREA_NAME[area]}</span>
+        <ChevronDown aria-hidden className="zen-places-caret" data-open={open || undefined} />
+      </button>
+      {open && (
+        <div className="zen-places" role="menu" aria-label="Places in the house">
+          {PLACES.map((f) => (
+            <div key={f.floor} className="zen-places-floor">
+              <span className="zen-places-label">{f.floor}</span>
+              <div className="zen-places-items">
+                {f.items.map(([id, label]) => (
+                  <button
+                    key={id}
+                    type="button"
+                    role="menuitem"
+                    aria-current={area === id || undefined}
+                    onClick={() => {
+                      setOpen(false);
+                      onGo(id);
+                    }}
+                  >
+                    {label}
+                  </button>
+                ))}
+              </div>
+            </div>
+          ))}
+        </div>
+      )}
+    </div>
+  );
+}
+
+const SOUND_NAME: Record<SoundKind, string> = {
+  off: "Sound off",
+  rain: "Rain",
+  brown: "Brown noise",
+  fire: "Fireside",
+  waves: "Waves",
+  wind: "Wind in leaves",
+};
 
 /* ------------------------------------------------------------------ studio */
 
@@ -153,12 +260,18 @@ export default function ZenStudio({
   // Models download on first mount, not when the chunk is evaluated: ZenHost
   // prefetches this chunk while the app is idle, and that must stay cheap.
   useState(preloadModels);
-  // Walking needs a keyboard.
+  // A coarse pointer walks with the thumb stick instead of the keys.
   const touch = useMemo(() => window.matchMedia?.("(pointer: coarse)").matches ?? false, []);
   const [webgl, setWebgl] = useState(() => hasWebGL());
   const [phase, setPhase] = useState<Phase>("loading");
   const [ready, setReady] = useState(false);
   const [view, setView] = useState<View>("home");
+  // Where Esc and "back" lead from a close-up: into the room she was walking
+  // through if she came from there, or the orbit view otherwise.
+  const viewRef = useRef<View>("home");
+  const backRef = useRef<"home" | "walk">("home");
+  viewRef.current = view;
+  const [bigMap, setBigMap] = useState(false);
   const [mode, setMode] = useState<"study" | "blueprint">("study");
   const [area, setArea] = useState<Area>("study");
   const [hover, setHover] = useState<HotspotId | null>(null);
@@ -176,8 +289,26 @@ export default function ZenStudio({
   const back = useRef<HTMLDivElement>(null);
   const tl = useRef<gsap.core.Timeline | null>(null);
   const lampRef = useRef(true);
+  const [fireOn, setFireOn] = useState(false);
+  const fireRef = useRef(false);
+  const [bedOn, setBedOn] = useState(true);
+  const bedRef = useRef(true);
+  const [pitOn, setPitOn] = useState(false);
+  const pitRef = useRef(false);
 
   const onReady = useCallback(() => setReady(true), []);
+
+  const setFire = useCallback(
+    (on: boolean) => {
+      if (fireRef.current === on) return;
+      fireRef.current = on;
+      setFireOn(on);
+      gsap.killTweensOf(anim, "fire");
+      gsap.to(anim, { fire: on ? 1 : 0, duration: on ? 1.4 : 1.0, ease: "sine.inOut" });
+    },
+    [anim],
+  );
+
 
   /* ---- choreography ---- */
 
@@ -239,9 +370,19 @@ export default function ZenStudio({
     Object.assign(anim, createAnim(), {
       rain: sound.get().kind === "rain" ? 1 : 0,
       day: timeRef.current === "day" ? 1 : 0,
+      warm: 0,
     });
+    goldenRef.current = false;
+    setGolden(false);
     setView("home");
     setMode("study");
+    // The hearth is lit on a night that begins, cold by day; so is the fire bowl on the roof.
+    fireRef.current = timeRef.current === "night";
+    setFireOn(fireRef.current);
+    pitRef.current = fireRef.current;
+    setPitOn(fireRef.current);
+    bedRef.current = true;
+    setBedOn(true);
     applyPreset("study", false);
     setArea("study");
     setHover(null);
@@ -262,15 +403,16 @@ export default function ZenStudio({
     // 1. Drafting: lines rise from the floor while the camera starts its arc.
     t.to(anim, { draw: TOP, duration: 1.35, ease: "power2.inOut" }, 0)
       .to(anim, { pix: 1, duration: 0.5, ease: "power1.out" }, 0)
-      .to(anim, { cam: 1, duration: 3.0, ease: "power3.inOut" }, 0)
+      .to(anim, { cam: 1, duration: 3.6, ease: "power3.inOut" }, 0)
       // 2. Printing: the scan follows the drawing up and leaves material.
       .to(anim, { scan: TOP, duration: 1.55, ease: "power1.inOut" }, 0.85)
       .to(anim, { pix: 0, duration: 0.9, ease: "power1.in" }, 1.5)
       // 4. HUD, staggered in once the room has settled.
-      .call(() => setHudIn(true), [], 2.75);
+      .call(() => setHudIn(true), [], 3.2);
     // 3. Lights, one at a time. By day the sun is already up, so the room
     // scans in lit rather than switching on afterwards.
     lightsUp(t, timeRef.current === "day" ? 0.85 : 2.05);
+    if (fireRef.current) t.to(anim, { fire: 1, pit: 1, duration: 1.6, ease: "sine.inOut" }, 2.6);
     tl.current = t;
   }, [anim, lightsUp, reduced]);
 
@@ -336,8 +478,10 @@ export default function ZenStudio({
   // Rain outside follows the rain you hear.
   useEffect(() => {
     if (snd.kind !== "off") lastSound.current = snd.kind;
+    // Choosing the fireside sound lights the hearth to go with it.
+    if (snd.kind === "fire") setFire(true);
     gsap.to(anim, { rain: snd.kind === "rain" ? 1 : 0, duration: snd.kind === "rain" ? 2.2 : 1.2, ease: "sine.inOut" });
-  }, [anim, snd.kind]);
+  }, [anim, snd.kind, setFire]);
 
   const setModeAnimated = useCallback(
     (next: "study" | "blueprint") => {
@@ -368,21 +512,45 @@ export default function ZenStudio({
     sound.play(sound.get().kind === "off" ? lastSound.current : "off");
   }, []);
 
+  const [golden, setGolden] = useState(false);
+  const goldenRef = useRef(false);
+  // The light cycles day, golden hour, night, and back to day. Golden hour is a
+  // warm daytime, so it is stored as "day" and only the warmth is extra.
   const toggleTime = useCallback(() => {
+    if (timeRef.current === "day" && !goldenRef.current) {
+      goldenRef.current = true;
+      setGolden(true);
+      gsap.killTweensOf(anim, "warm,day");
+      gsap.to(anim, { warm: 1, day: 0.82, duration: reduced ? 0.01 : 1.6, ease: "sine.inOut" });
+      return;
+    }
+    goldenRef.current = false;
+    setGolden(false);
+    gsap.killTweensOf(anim, "warm");
+    gsap.to(anim, { warm: 0, duration: reduced ? 0.01 : 1.2, ease: "sine.inOut" });
     const next: ZenTime = timeRef.current === "day" ? "night" : "day";
     timeRef.current = next;
     setTime(next);
     setZenTime(next);
     gsap.killTweensOf(anim, "day");
     // Swap the baked reflections at the darkest point of the change.
-    if (next === "night") setDaylight(false);
+    if (next === "night") {
+      setDaylight(false);
+      // Dusk in the commons: the hearth is lit, and the bowl on the roof.
+      setFire(true);
+    }
+    // The bowl on the roof lights at dusk and is let go out by day.
+    pitRef.current = next === "night";
+    setPitOn(pitRef.current);
+    gsap.killTweensOf(anim, "pit");
+    gsap.to(anim, { pit: pitRef.current ? 1 : 0, duration: pitRef.current ? 1.8 : 1.2, ease: "sine.inOut" });
     gsap.to(anim, {
       day: next === "day" ? 1 : 0,
       duration: reduced ? 0.01 : 1.6,
       ease: "sine.inOut",
       onComplete: () => setDaylight(next === "day"),
     });
-  }, [anim, reduced]);
+  }, [anim, reduced, setFire]);
 
   const toggleLamp = useCallback(() => {
     const on = !lampRef.current;
@@ -409,20 +577,32 @@ export default function ZenStudio({
   );
 
   const go = useCallback((id: StationId) => {
+    if (viewRef.current === "walk") backRef.current = "walk";
+    else if (viewRef.current === "home") backRef.current = "home";
     setView(id);
     setHover(null);
   }, []);
 
-  const goHome = useCallback(() => setView("home"), []);
+  /** Back from a close-up (into the walk, if that is where it began). */
+  const goHome = useCallback(() => setView(backRef.current), []);
+  /** Stop walking altogether. */
+  const stopWalk = useCallback(() => {
+    backRef.current = "home";
+    setView("home");
+  }, []);
 
   // Free exploration: walking the floors, and flying to a part of the building
   // (the stair is the way upstairs, so the flight climbs it).
   const startWalk = useCallback(() => {
     if (phase !== "live" || mode !== "study") return;
+    // A focused button would take the space bar that hops.
+    (document.activeElement as HTMLElement | null)?.blur?.();
     enterWalk();
+    backRef.current = "home";
     setHover(null);
     setView("walk");
   }, [phase, mode]);
+  const onWalkTarget = useCallback((id: HotspotId | null) => setHover(id), []);
   const goArea = useCallback(
     (next: Area) => {
       if (phase !== "live" || mode !== "study") return;
@@ -444,6 +624,27 @@ export default function ZenStudio({
         case "lamp":
           toggleLamp();
           break;
+        case "hearth":
+          setFire(!fireRef.current);
+          break;
+        case "mailbox":
+          // The post box is the way to the messages.
+          go("phone");
+          break;
+        case "bedlamp": {
+          bedRef.current = !bedRef.current;
+          setBedOn(bedRef.current);
+          gsap.killTweensOf(anim, "bed");
+          gsap.to(anim, { bed: bedRef.current ? 1 : 0, duration: 0.25, ease: "power2.out" });
+          break;
+        }
+        case "firepit": {
+          pitRef.current = !pitRef.current;
+          setPitOn(pitRef.current);
+          gsap.killTweensOf(anim, "pit");
+          gsap.to(anim, { pit: pitRef.current ? 1 : 0, duration: pitRef.current ? 1.4 : 1.0, ease: "sine.inOut" });
+          break;
+        }
         case "cat":
           purr();
           gsap.fromTo(
@@ -460,7 +661,7 @@ export default function ZenStudio({
           break;
       }
     },
-    [anim, go, toggleLamp],
+    [anim, go, setFire, toggleLamp],
   );
 
   const onActivate = useCallback((id: HotspotId) => activate(id), [activate]);
@@ -492,7 +693,10 @@ export default function ZenStudio({
       if (e.metaKey || e.ctrlKey || e.altKey) return;
       const el = e.target as HTMLElement | null;
       if (e.key === "Escape") {
-        if (view !== "home") {
+        if (view === "walk") {
+          e.preventDefault();
+          stopWalk();
+        } else if (view !== "home") {
           e.preventDefault();
           goHome();
         }
@@ -502,10 +706,15 @@ export default function ZenStudio({
       if (view === "walk" && (/^[a-z]$/i.test(e.key) || e.key.startsWith("Arrow"))) {
         // The letters are walking here; the few that are not are handled first.
         const k = e.key.toLowerCase();
-        if (k === "f") goHome();
+        if (k === "f") stopWalk();
         else if (k === "m") toggleSound();
         else if (k === "t") toggleTime();
         if (e.key.startsWith("Arrow")) e.preventDefault();
+        return;
+      }
+      if (view === "walk" && e.key === "Tab") {
+        e.preventDefault();
+        if (!e.repeat) setBigMap((v) => !v);
         return;
       }
       if (e.key === "/" && mode === "study") {
@@ -536,7 +745,7 @@ export default function ZenStudio({
     // Capture, so the app's own Ctrl + K search underneath never opens.
     window.addEventListener("keydown", onKey, true);
     return () => window.removeEventListener("keydown", onKey, true);
-  }, [phase, view, mode, go, goHome, goArea, startWalk, step, toggleSound, toggleTime, setModeAnimated]);
+  }, [phase, view, mode, go, goHome, stopWalk, goArea, startWalk, step, toggleSound, toggleTime, setModeAnimated]);
 
   // The way-back label follows the cursor, so it stays hidden until there is one.
   const [pointerSeen, setPointerSeen] = useState(false);
@@ -582,7 +791,12 @@ export default function ZenStudio({
   const interactive = phase === "live" && free && mode === "study";
   const station = !free ? STATIONS.find((s) => s.id === view) : undefined;
   const shownSide = shown ? STATIONS.find((s) => s.id === shown)?.side ?? "right" : "right";
-  const hoverKey = hover && isStation(hover) ? STATIONS.find((x) => x.id === hover)?.key : undefined;
+  const hoverKey =
+    hover && view === "walk" && !touch
+      ? "E"
+      : hover && isStation(hover)
+        ? STATIONS.find((x) => x.id === hover)?.key
+        : undefined;
   const hoverLabel = hover
     ? hover === "cassette"
       ? snd.kind === "off"
@@ -592,7 +806,19 @@ export default function ZenStudio({
         ? lampOn
           ? "Lamp off"
           : "Lamp on"
-        : HOTSPOTS[hover].label
+        : hover === "hearth"
+          ? fireOn
+            ? "Bank the fire"
+            : "Light the fire"
+          : hover === "bedlamp"
+            ? bedOn
+              ? "Bedside lamp off"
+              : "Bedside lamp on"
+            : hover === "firepit"
+              ? pitOn
+                ? "Put the fire out"
+                : "Light the fire bowl"
+              : HOTSPOTS[hover].label
     : "";
 
   /* ---- render ---- */
@@ -637,6 +863,7 @@ export default function ZenStudio({
       >
         <LiveData />
         <TimerWatcher />
+        <RestWatcher anim={anim} />
 
         {webgl ? (
           <SceneBoundary onError={() => setWebgl(false)}>
@@ -650,7 +877,10 @@ export default function ZenStudio({
               onCreated={(state) => {
                 const { gl } = state;
                 // For poking at the scene from the console while developing.
-                if (import.meta.env.DEV) (window as unknown as { __zen?: unknown }).__zen = state;
+                if (import.meta.env.DEV) {
+                  (window as unknown as { __zen?: unknown }).__zen = state;
+                  (window as unknown as { __anim?: unknown }).__anim = anim;
+                }
                 // Reading every program's info log forces each shader to finish
                 // compiling on the main thread; only worth it while developing.
                 gl.debug.checkShaderErrors = import.meta.env.DEV;
@@ -671,6 +901,7 @@ export default function ZenStudio({
                   frame={frame}
                   onHover={setHover}
                   onActivate={onActivate}
+                  onWalkTarget={onWalkTarget}
                   onReady={onReady}
                   daylight={daylight}
                 />
@@ -685,14 +916,37 @@ export default function ZenStudio({
           className="zen-frame pointer-events-none absolute left-0 top-0 opacity-0 transition-opacity duration-100"
           aria-hidden
         >
-          <span className="zen-hover-label absolute -bottom-11 left-1/2 -translate-x-1/2 whitespace-nowrap">
-            {hoverLabel}
-            {hoverKey && <kbd>{hoverKey}</kbd>}
-          </span>
+          {view !== "walk" && (
+            <span className="zen-hover-label absolute -bottom-11 left-1/2 -translate-x-1/2 whitespace-nowrap">
+              {hoverLabel}
+              {hoverKey && <kbd>{hoverKey}</kbd>}
+            </span>
+          )}
         </div>
+
+        {/* Walking: what E does, in a fixed place, since the frame can run off the screen. */}
+        {view === "walk" && hover && phase === "live" && (
+          <div className="pointer-events-none absolute inset-x-0 bottom-24 flex justify-center sm:bottom-28" aria-live="polite">
+            <span className="zen-hover-label">
+              {!touch && <kbd>E</kbd>}
+              {hoverLabel}
+            </span>
+          </div>
+        )}
 
         {/* Over the reader's head while she is telling the news. */}
         <OnAirTag />
+
+        {/* Walking: crosshair, the map that follows her, and thumb controls on touch. */}
+        {webgl && view === "walk" && phase === "live" && (
+          <>
+            <Crosshair touch={touch} />
+            <div className="pointer-events-none absolute right-4 top-[72px] sm:right-6 sm:top-[84px]" style={hud(0)}>
+              <WalkMap big={bigMap} />
+            </div>
+            {touch && <WalkPad />}
+          </>
+        )}
 
         {/* In a close-up, the cursor carries the way back. */}
         <div
@@ -731,12 +985,8 @@ export default function ZenStudio({
                 "The blueprint"
               ) : view === "walk" ? (
                 "Walking"
-              ) : area === "loft" ? (
-                "Upstairs"
-              ) : area === "terrace" ? (
-                "The terrace"
               ) : (
-                "Your study"
+                AREA_NAME[area]
               )}
               </span>
             </span>
@@ -764,10 +1014,10 @@ export default function ZenStudio({
               type="button"
               className="zen-btn zen-btn-icon !h-9 !w-9"
               onClick={toggleTime}
-              aria-label={time === "day" ? "Switch to night" : "Switch to day"}
-              title={time === "day" ? "Night (T)" : "Day (T)"}
+              aria-label={time === "night" ? "Switch to day" : golden ? "Switch to night" : "Switch to golden hour"}
+              title={time === "night" ? "Day (T)" : golden ? "Night (T)" : "Golden hour (T)"}
             >
-              {time === "day" ? <Moon aria-hidden /> : <Sun aria-hidden />}
+              {time === "night" ? <Sun aria-hidden /> : golden ? <Moon aria-hidden /> : <Sunset aria-hidden />}
             </button>
             <button
               type="button"
@@ -821,7 +1071,7 @@ export default function ZenStudio({
                     ? "Drag to look round, scroll to zoom. Hover anything, or press its key."
                     : "B to switch back to the study."
                   : view === "walk"
-                    ? "W A S D to walk, drag to look, Shift to run. Esc to stop."
+                    ? "W A S D walk, Shift run, Space hop, C crouch, E use. Esc to stop."
                     : "Esc steps back. Arrows for the next station."}
               </span>
             </div>
@@ -830,23 +1080,11 @@ export default function ZenStudio({
                 {view === "home" ? (
                   <div className="flex items-center gap-2">
                     <div className="zen-toolbar" role="group" aria-label="Places">
-                      {AREAS.map(([id, label]) => (
-                        <button
-                          key={id}
-                          type="button"
-                          aria-pressed={area === id}
-                          disabled={mode !== "study"}
-                          onClick={() => goArea(id)}
-                        >
-                          {label}
-                        </button>
-                      ))}
-                      {!touch && (
-                        <button type="button" disabled={mode !== "study"} onClick={startWalk} aria-keyshortcuts="F">
-                          <Footprints aria-hidden />
-                          Walk
-                        </button>
-                      )}
+                      <PlacesMenu area={area} disabled={mode !== "study"} onGo={goArea} />
+                      <button type="button" disabled={mode !== "study"} onClick={startWalk} aria-keyshortcuts="F">
+                        <Footprints aria-hidden />
+                        Walk
+                      </button>
                     </div>
                     <div className="max-sm:hidden">
                       <div className="zen-toolbar" role="group" aria-label="View">
@@ -860,7 +1098,7 @@ export default function ZenStudio({
                   </div>
                 ) : view === "walk" ? (
                   <div className="zen-toolbar">
-                    <button type="button" onClick={goHome}>
+                    <button type="button" onClick={stopWalk}>
                       Stop walking
                     </button>
                   </div>
@@ -883,7 +1121,7 @@ export default function ZenStudio({
               <span className="zen-chip !gap-3">
                 <span className="flex items-center gap-1.5"><kbd>F</kbd> walk</span>
                 <span className="flex items-center gap-1.5"><kbd>M</kbd> sound</span>
-                <span className="flex items-center gap-1.5"><kbd>T</kbd> {time === "day" ? "night" : "day"}</span>
+                <span className="flex items-center gap-1.5"><kbd>T</kbd> {time === "night" ? "day" : golden ? "night" : "golden"}</span>
                 <span className="flex items-center gap-1.5"><kbd>B</kbd> blueprint</span>
               </span>
             </div>

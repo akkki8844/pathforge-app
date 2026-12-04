@@ -46,6 +46,37 @@ const WEEKDAYS: Record<string, number> = {
   saturday: 6, sat: 6,
 };
 
+const FULL_WEEKDAY =
+  /\b(?:on\s+|this\s+|next\s+)?(sunday|monday|tuesday|wednesday|thursday|friday|saturday)\b/;
+const SHORT_WEEKDAY = /\b(on\s+|this\s+|next\s+)?(sun|mon|tues|tue|wed|thurs|thu|fri|sat)\b/g;
+
+/**
+ * The weekday named in the text, as a match whose [0] is the words to consume
+ * and [1] the weekday key.
+ *
+ * Full names always count. The short forms are ordinary words too ("the SAT",
+ * "a sat nav", "in the sun", "wed"), so one only counts as a day when it reads
+ * like one: after "on", "this" or "next", or right before a time ("fri 5pm",
+ * "sat at 10") or at the very end ("meeting fri"), but never straight after an
+ * article or "in". "SAT" written in capitals is the exam, never Saturday.
+ */
+function findWeekday(text: string, raw: string): [string, string] | null {
+  const full = text.match(FULL_WEEKDAY);
+  if (full) return [full[0], full[1]];
+  for (const m of text.matchAll(SHORT_WEEKDAY)) {
+    const token = m[2];
+    if (token === "sat" && /\bSAT\b/.test(raw)) continue;
+    const at = m.index ?? 0;
+    const before = text.slice(0, at);
+    const after = text.slice(at + m[0].length);
+    // "the sun", "a sat nav", "my sat score": a noun, whatever follows it.
+    if (!m[1] && /\b(?:the|a|an|my|your|our|their|his|her|in|into)\s*$/.test(before)) continue;
+    const readsAsDay = !!m[1] || /^\s*(?:\d|at\b|@|[,.;]|$)/.test(after);
+    if (readsAsDay) return [m[0], token];
+  }
+  return null;
+}
+
 /** Strips a matched fragment out of the working title and records it. */
 function consume(state: { text: string; matched: string[] }, fragment: string) {
   if (!fragment) return;
@@ -85,8 +116,13 @@ export function parseQuickAdd(input: string, now: Date = new Date()): QuickAddDr
     if (hit) {
       kind = candidate;
       // "study" and the event nouns are part of the sentence, so only the
-      // explicit command prefixes are stripped from the title.
-      if (candidate === "reminder" || candidate === "goal" || candidate === "habit") {
+      // explicit command prefixes are stripped from the title. A habit named by
+      // its rhythm ("every week") is left for the repeat parser below, which
+      // reads the frequency from it; consuming it here left repeat "none" and
+      // turned every weekly habit into a daily one.
+      if (candidate === "habit" && /^\s*every\b/.test(hit[0])) {
+        state.matched.push(hit[0].trim());
+      } else if (candidate === "reminder" || candidate === "goal" || candidate === "habit") {
         consume(state, hit[0]);
       } else {
         state.matched.push(hit[0].trim());
@@ -114,11 +150,12 @@ export function parseQuickAdd(input: string, now: Date = new Date()): QuickAddDr
   }
 
   // ── Duration ────────────────────────────────────────────────────────
-  // "for 45 minutes", "for 1h30", "45m", "1.5 hours".
+  // "for 45 minutes", "for 1h30", "45m", "1.5 hours". Never "in 2 hours":
+  // that is when, not how long, and is read as a time further down.
   let durationMinutes: number | null = null;
-  const hm = state.text.match(/\b(?:for\s+)?(\d+)\s*h(?:ou)?r?s?\s*(\d+)\s*m(?:in)?/);
-  const hours = state.text.match(/\b(?:for\s+)?(\d+(?:\.\d+)?)\s*h(?:ou)?rs?\b/);
-  const mins = state.text.match(/\b(?:for\s+)?(\d+)\s*m(?:in(?:ute)?s?)?\b/);
+  const hm = state.text.match(/(?<!\bin\s+)\b(?:for\s+)?(\d+)\s*h(?:ou)?r?s?\s*(\d+)\s*m(?:in)?/);
+  const hours = state.text.match(/(?<!\bin\s+)\b(?:for\s+)?(\d+(?:\.\d+)?)\s*h(?:ou)?rs?\b/);
+  const mins = state.text.match(/(?<!\bin\s+)\b(?:for\s+)?(\d+)\s*m(?:in(?:ute)?s?)?\b/);
   if (hm) {
     durationMinutes = Number(hm[1]) * 60 + Number(hm[2]);
     consume(state, hm[0]);
@@ -151,11 +188,24 @@ export function parseQuickAdd(input: string, now: Date = new Date()): QuickAddDr
     }
   }
   if (!dayHandled) {
+    const inDays = state.text.match(/\bin (\d+) days?\b/);
+    const nextWeek = state.text.match(/\bnext week\b/);
+    if (inDays) {
+      day = startOfDay(addDays(now, Number(inDays[1])));
+      dayStated = true;
+      dayHandled = true;
+      consume(state, inDays[0]);
+    } else if (nextWeek) {
+      day = startOfDay(addDays(now, 7));
+      dayStated = true;
+      dayHandled = true;
+      consume(state, nextWeek[0]);
+    }
+  }
+  if (!dayHandled) {
     // "on friday" / "next monday" → the next occurrence of that weekday. "next"
     // pushes a whole week past it, matching how people say it.
-    const wd = state.text.match(
-      /\b(?:on\s+|this\s+|next\s+)?(sunday|sun|monday|mon|tuesday|tues|tue|wednesday|wed|thursday|thurs|thu|friday|fri|saturday|sat)\b/,
-    );
+    const wd = findWeekday(state.text, raw);
     if (wd) {
       const target = WEEKDAYS[wd[1]];
       let delta = (target - now.getDay() + 7) % 7;
@@ -164,18 +214,6 @@ export function parseQuickAdd(input: string, now: Date = new Date()): QuickAddDr
       day = startOfDay(addDays(now, delta));
       dayStated = true;
       consume(state, wd[0]);
-    } else {
-      const inDays = state.text.match(/\bin (\d+) days?\b/);
-      const nextWeek = state.text.match(/\bnext week\b/);
-      if (inDays) {
-        day = startOfDay(addDays(now, Number(inDays[1])));
-        dayStated = true;
-        consume(state, inDays[0]);
-      } else if (nextWeek) {
-        day = startOfDay(addDays(now, 7));
-        dayStated = true;
-        consume(state, nextWeek[0]);
-      }
     }
   }
 

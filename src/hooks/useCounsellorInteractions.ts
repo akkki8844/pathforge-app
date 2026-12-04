@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useState } from "react";
 import { counsellorDb } from "@/integrations/supabase/counsellor";
 import { useAuth } from "@/contexts/AuthContext";
+import { useCounsellorChanged } from "@/hooks/useCopilot";
 
 export type InteractionKind = "call" | "email" | "meeting" | "chat" | "other";
 
@@ -28,6 +29,7 @@ export function useCounsellorInteractions(studentId?: string) {
   const { user } = useAuth();
   const [items, setItems] = useState<CounsellorInteraction[]>([]);
   const [loading, setLoading] = useState(true);
+  const changed = useCounsellorChanged();
 
   const load = useCallback(async () => {
     if (!user) {
@@ -45,7 +47,7 @@ export function useCounsellorInteractions(studentId?: string) {
     setLoading(false);
   }, [user, studentId]);
 
-  useEffect(() => { load(); }, [load]);
+  useEffect(() => { load(); }, [load, changed]);
 
   /**
    * Record an interaction.

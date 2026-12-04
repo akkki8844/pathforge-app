@@ -40,6 +40,20 @@ export function useTeacherRoster() {
           target_universities: s.target_universities ?? null,
         }));
 
+        // The deployed roster RPC has been seen returning no full_name for
+        // students whose profile has one (the profile page showed the name,
+        // every list showed the email). Fill gaps from profiles directly;
+        // counsellors can already read their students' profiles.
+        const unnamed = merged.filter((s) => !s.full_name?.trim()).map((s) => s.user_id);
+        if (unnamed.length > 0) {
+          const { data: profiles } = await supabase
+            .from("profiles")
+            .select("user_id,full_name")
+            .in("user_id", unnamed);
+          const names = new Map((profiles ?? []).map((p) => [p.user_id, p.full_name]));
+          for (const s of merged) s.full_name ||= names.get(s.user_id) ?? null;
+        }
+
         if (!cancelled) setStudents(merged);
       } catch (e) {
         if (!cancelled) setError((e as Error).message);

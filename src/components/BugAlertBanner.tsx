@@ -241,7 +241,7 @@ export function BugAlertBanner() {
                 <button
                   type="button"
                   onClick={() => setOpen(true)}
-                  className="rounded-md bg-destructive-foreground px-3 py-1.5 text-[12.5px] font-semibold text-destructive transition-transform hover:-translate-y-px focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-destructive-foreground focus-visible:ring-offset-2 focus-visible:ring-offset-destructive"
+                  className="aq-btn aq-gloss aq-raise rounded-full bg-destructive-foreground px-3 py-1.5 text-[12.5px] font-semibold text-destructive focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-destructive-foreground focus-visible:ring-offset-2 focus-visible:ring-offset-destructive"
                 >
                   Report this
                 </button>
@@ -344,7 +344,7 @@ export function BugAlertBanner() {
                   <button
                     type="button"
                     onClick={() => setAttachErrors((v) => !v)}
-                    className="flex w-full items-start gap-2.5 rounded-lg border border-border px-3 py-2.5 text-left transition-colors hover:bg-muted/50"
+                    className="aq-row flex w-full items-start gap-2.5 rounded-xl border border-border px-3 py-2.5 text-left transition-colors hover:bg-muted/50"
                   >
                     <span
                       className={cn(

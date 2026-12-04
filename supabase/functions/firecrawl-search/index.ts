@@ -16,7 +16,8 @@ async function verifyAuth(req: Request): Promise<string | null> {
   if (!url || !anon) return null;
   const sb = createClient(url, anon, { global: { headers: { Authorization: auth } } });
   const { data: { user } } = await sb.auth.getUser(auth.replace("Bearer ", ""));
-  return user?.id ?? null;
+  if (!user || user.is_anonymous === true) return null;
+  return user.id;
 }
 
 function validateScrapeUrl(raw: string): { ok: true } | { ok: false; error: string } {
@@ -57,7 +58,48 @@ serve(async (req) => {
     const userId = await verifyAuth(req);
     if (!userId) return new Response(JSON.stringify({ error: "Unauthorized" }), { status: 401, headers: { ...corsHeaders, "Content-Type": "application/json" } });
 
-    // Consume 1 credit per request to prevent unbounded external API usage.
+    // Configuration and validation before billing. Previously a credit was
+    // consumed first, so a server missing FIRECRAWL_API_KEY — or a request
+    // with an empty query — charged the user and then failed.
+    const apiKey = Deno.env.get("FIRECRAWL_API_KEY");
+    if (!apiKey) {
+      return new Response(
+        JSON.stringify({ error: "Live search isn't configured yet — FIRECRAWL_API_KEY is missing on the server." }),
+        { status: 500, headers: { ...corsHeaders, "Content-Type": "application/json" } },
+      );
+    }
+
+    const raw = await req.text();
+    if (raw.length > 10_000) return new Response(JSON.stringify({ error: "Payload too large" }), { status: 413, headers: { ...corsHeaders, "Content-Type": "application/json" } });
+    const body = JSON.parse(raw);
+    const mode: "scrape" | "search" = body.mode === "scrape" ? "scrape" : "search";
+
+    let endpoint: string;
+    let payload: Record<string, unknown>;
+
+    if (mode === "scrape") {
+      const url = String(body.url || "").trim();
+      const validation = validateScrapeUrl(url);
+      if (!validation.ok) return new Response(JSON.stringify({ error: validation.error }), { status: 400, headers: { ...corsHeaders, "Content-Type": "application/json" } });
+      // Bound paid page reads per account: at most 10 per hour.
+      const limiter = createClient(Deno.env.get("SUPABASE_URL")!, Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!);
+      const { data: allowed, error: limitErr } = await limiter.rpc("check_rate_limit", { _key: `firecrawl-scrape:${userId}`, _window_seconds: 3600, _max_requests: 10 });
+      if (limitErr || allowed !== true) return new Response(JSON.stringify({ error: "Too many page reads. Please try again later." }), { status: 429, headers: { ...corsHeaders, "Content-Type": "application/json" } });
+      endpoint = `${FIRECRAWL}/scrape`;
+      payload = { url, formats: ["markdown"], onlyMainContent: true };
+    } else {
+      const query = String(body.query || "").trim().slice(0, 300);
+      if (!query) return new Response(JSON.stringify({ error: "Query required" }), { status: 400, headers: { ...corsHeaders, "Content-Type": "application/json" } });
+      endpoint = `${FIRECRAWL}/search`;
+      payload = {
+        query,
+        limit: Math.min(Math.max(Number(body.limit) || 8, 1), 15),
+        tbs: body.recency || undefined, // 'qdr:m', 'qdr:y' etc.
+      };
+    }
+
+    // Only now, once we know the request is well-formed and the server can
+    // actually serve it, charge for it.
     const authHeader = req.headers.get("Authorization")!;
     const creditClient = createClient(
       Deno.env.get("SUPABASE_URL")!,
@@ -70,34 +112,6 @@ serve(async (req) => {
         JSON.stringify({ error: "OUT_OF_CREDITS", message: "You've run out of credits." }),
         { status: 402, headers: { ...corsHeaders, "Content-Type": "application/json" } },
       );
-    }
-
-    const apiKey = Deno.env.get("FIRECRAWL_API_KEY");
-    if (!apiKey) return new Response(JSON.stringify({ error: "Live data not configured" }), { status: 500, headers: { ...corsHeaders, "Content-Type": "application/json" } });
-
-    const raw = await req.text();
-    if (raw.length > 10_000) return new Response(JSON.stringify({ error: "Payload too large" }), { status: 413, headers: { ...corsHeaders, "Content-Type": "application/json" } });
-    const body = JSON.parse(raw);
-    const mode = body.mode === "scrape" ? "scrape" : "search";
-
-    let endpoint: string;
-    let payload: Record<string, unknown>;
-
-    if (mode === "scrape") {
-      const url = String(body.url || "").trim();
-      const validation = validateScrapeUrl(url);
-      if (!validation.ok) return new Response(JSON.stringify({ error: validation.error }), { status: 400, headers: { ...corsHeaders, "Content-Type": "application/json" } });
-      endpoint = `${FIRECRAWL}/scrape`;
-      payload = { url, formats: ["markdown"], onlyMainContent: true };
-    } else {
-      const query = String(body.query || "").trim().slice(0, 300);
-      if (!query) return new Response(JSON.stringify({ error: "Query required" }), { status: 400, headers: { ...corsHeaders, "Content-Type": "application/json" } });
-      endpoint = `${FIRECRAWL}/search`;
-      payload = {
-        query,
-        limit: Math.min(Math.max(Number(body.limit) || 8, 1), 15),
-        tbs: body.recency || undefined, // 'qdr:m', 'qdr:y' etc.
-      };
     }
 
     const r = await fetch(endpoint, {

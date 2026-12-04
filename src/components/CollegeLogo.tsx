@@ -1,4 +1,5 @@
 import { useState, useEffect, useMemo } from "react";
+import { useSiteLogo } from "@/lib/siteLogo";
 import { colleges } from "@/lib/colleges";
 import { worldUniversityDomain } from "@/lib/worldUniversities";
 import { cn } from "@/lib/utils";
@@ -11,8 +12,10 @@ import { cn } from "@/lib/utils";
  * Names that users type in free-form (or that reporting abbreviates) are
  * matched via ALIASES plus a normalized fuzzy pass.
  *
- * Logo sources are tried in order and we fall back to a lettered tile, so a
- * blocked/missing logo never leaves a hole in the layout.
+ * The logo itself comes from `useSiteLogo`, which checks what each source
+ * actually returned (a placeholder globe is not a crest) and remembers the
+ * answer; a lettered tile is the fallback, so a missing logo never leaves a
+ * hole in the layout.
  */
 
 /** Short names and abbreviations that won't fuzzy-match the official name. */
@@ -204,32 +207,21 @@ interface CollegeLogoProps {
 export function CollegeLogo({ name, size = 24, className, hideWhenUnknown = false }: CollegeLogoProps) {
   const domain = useMemo(() => resolveCollegeDomain(name), [name]);
 
-  const sources = useMemo(() => {
-    if (!domain) return [];
-    // Clearbit's logo API was sunset — it used to sit here and 404 on every
-    // single request, silently costing a round trip before falling through
-    // to Google. unavatar aggregates real brand logos (favicons, Twitter/X,
-    // etc.) and is usually the best-looking hit, so it leads; Google's
-    // favicon service is the reliable-but-small fallback, DuckDuckGo last.
-    return [
-      `https://unavatar.io/${domain}?fallback=false`,
-      `https://www.google.com/s2/favicons?domain=${domain}&sz=128`,
-      `https://icons.duckduckgo.com/ip3/${domain}.ico`,
-    ];
-  }, [domain]);
-
-  const [idx, setIdx] = useState(0);
+  const logo = useSiteLogo(domain);
   const [failed, setFailed] = useState(false);
 
-  // Reset the fallback chain whenever the college changes.
+  // A recycled row must not keep the previous college's failure.
   useEffect(() => {
-    setIdx(0);
     setFailed(false);
   }, [domain]);
 
   const dim = { width: size, height: size };
 
-  if (!domain || failed || sources.length === 0) {
+  if (domain && logo.status === "loading") {
+    return <span style={dim} className={cn("shrink-0 rounded-md bg-muted/70", className)} aria-hidden />;
+  }
+
+  if (!domain || failed || !logo.src) {
     if (hideWhenUnknown) return null;
     return (
       <span
@@ -248,19 +240,14 @@ export function CollegeLogo({ name, size = 24, className, hideWhenUnknown = fals
 
   return (
     <img
-      key={sources[idx]}
-      src={sources[idx]}
+      src={logo.src}
       alt=""
       aria-hidden
       width={size}
       height={size}
-      loading="lazy"
       decoding="async"
       referrerPolicy="no-referrer"
-      onError={() => {
-        if (idx + 1 < sources.length) setIdx(idx + 1);
-        else setFailed(true);
-      }}
+      onError={() => setFailed(true)}
       style={dim}
       className={cn("shrink-0 rounded-md object-contain bg-background", className)}
     />

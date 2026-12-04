@@ -22,6 +22,7 @@ import {
 import { useToast } from "@/hooks/use-toast";
 import type { InteractionKind } from "@/hooks/useCounsellorInteractions";
 import type { RosterStudent } from "@/hooks/useTeacherRoster";
+import { studentName } from "@/lib/teacher/format";
 
 /**
  * Booking a session.
@@ -118,7 +119,7 @@ export function MeetingComposer({
   const sorted = useMemo(
     () =>
       [...students].sort((a, b) =>
-        (a.full_name || a.email || "").localeCompare(b.full_name || b.email || ""),
+        studentName(a).localeCompare(studentName(b)),
       ),
     [students],
   );
@@ -187,7 +188,7 @@ export function MeetingComposer({
                 <SelectContent>
                   {sorted.map((s) => (
                     <SelectItem key={s.user_id} value={s.user_id}>
-                      {s.full_name || s.email || "Unnamed student"}
+                      {studentName(s)}
                     </SelectItem>
                   ))}
                 </SelectContent>

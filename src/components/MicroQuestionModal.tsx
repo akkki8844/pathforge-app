@@ -141,7 +141,7 @@ export function MicroQuestionModal({
                 <button
                   key={option.id}
                   onClick={() => setSelectedOption(option.id)}
-                  className={`w-full p-3 rounded-lg border text-left text-sm transition-colors ${
+                  className={`aq-row w-full p-3 rounded-xl border text-left text-sm transition-colors ${
                     selectedOption === option.id
                       ? 'border-accent bg-accent/10 text-foreground'
                       : 'border-border bg-background text-muted-foreground hover:border-accent/50'

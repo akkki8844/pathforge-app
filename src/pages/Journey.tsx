@@ -73,11 +73,11 @@ function StartScreen({
           country, curriculum, and grade. Choose how to start:
         </p>
         <div className="grid sm:grid-cols-2 gap-3 pt-2">
-          <Button onClick={onConfirm} disabled={saving} size="lg" className="h-14 rounded-lg gap-2">
+          <Button onClick={onConfirm} disabled={saving} size="lg" className="h-14 gap-2">
             {saving ? <Loader2 className="h-4 w-4 animate-spin" /> : <Rocket className="h-4 w-4" />}
             Start from Foundation
           </Button>
-          <Button onClick={onPlace} variant="outline" size="lg" className="h-14 rounded-lg gap-2">
+          <Button onClick={onPlace} variant="outline" size="lg" className="h-14 gap-2">
             <Gauge className="h-4 w-4 text-primary" />
             Place My Level
           </Button>
@@ -186,7 +186,7 @@ function JourneyHeader({
             {hearts < HEARTS_PER_MONTH && heartResetsRemaining > 0 && (
               <button
                 onClick={onResetHearts}
-                className="mb-[3px] inline-flex h-9 items-center gap-1 rounded-full border border-rose-400/50 px-2.5 text-[11px] font-semibold text-rose-500 hover:bg-rose-500/10 transition-colors"
+                className="aq-btn aq-gloss aq-white mb-[3px] inline-flex h-9 items-center gap-1 rounded-full border-rose-400/50 px-2.5 text-[11px] font-semibold text-rose-500"
                 title={`Refill to ${HEARTS_PER_MONTH} hearts. ${heartResetsRemaining} of ${HEART_RESETS_PER_MONTH} resets left this month.`}
               >
                 <RotateCcw className="h-3 w-3" />
@@ -201,7 +201,7 @@ function JourneyHeader({
               data-tour="tour-button"
               onClick={onTour}
               aria-label="Tour"
-              className="inline-flex h-10 items-center gap-2 rounded-lg border border-border bg-background hover:bg-muted/50 px-3 text-[12px] font-display font-bold uppercase tracking-wider text-foreground transition-colors"
+              className="aq-btn aq-gloss aq-white inline-flex h-10 items-center gap-2 rounded-full px-3 text-[12px] font-display font-bold uppercase tracking-wider text-foreground"
             >
               <Compass className="h-4 w-4" />
               <span className="hidden sm:inline">Tour</span>
@@ -211,7 +211,7 @@ function JourneyHeader({
             <Link
               to="/leaderboard"
               data-tour="journey-leaderboard"
-              className="inline-flex h-10 items-center gap-2 rounded-lg border border-border bg-background hover:bg-muted/50 px-3 text-[12px] font-display font-bold uppercase tracking-wider text-foreground transition-colors"
+              className="aq-btn aq-gloss aq-white inline-flex h-10 items-center gap-2 rounded-full px-3 text-[12px] font-display font-bold uppercase tracking-wider text-foreground"
             >
               <Trophy className="h-4 w-4 text-amber-500" />
               Leaderboard
@@ -220,7 +220,7 @@ function JourneyHeader({
               type="button"
               data-tour="place-level"
               onClick={onPlace}
-              className="inline-flex h-10 items-center gap-2 rounded-lg bg-primary text-primary-foreground hover:bg-primary/90 px-3 text-[12px] font-display font-bold uppercase tracking-wider transition-colors shadow-[0_3px_0_hsl(var(--highlight))]"
+              className="aq-btn aq-gloss aq-blue inline-flex h-10 items-center gap-2 rounded-full px-3 text-[12px] font-display font-bold uppercase tracking-wider"
             >
               <Gauge className="h-4 w-4" />
               Place level

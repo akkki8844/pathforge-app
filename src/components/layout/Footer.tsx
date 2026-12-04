@@ -25,10 +25,12 @@ const RESOURCE_LINKS = [
 const COMPANY_LINKS = [
   { to: "/about", label: "About" },
   { to: "/pricing", label: "Pricing" },
+  { to: "/download", label: "Download" },
   { to: "/contact", label: "Contact" },
   { to: "/faq", label: "FAQ" },
   { to: "/guides/ivy-league-admissions", label: "Ivy League guide" },
   { to: "/guides/ivy-league-study-tools", label: "Ivy League study tools" },
+  { to: "/guides/extracurricular-activities", label: "Activities guide" },
   { to: "/teacher/auth", label: "Counsellor workspace" },
 ];
 
@@ -104,7 +106,7 @@ export function Footer() {
                   target="_blank"
                   rel="noopener noreferrer"
                   aria-label={s.label}
-                  className="inline-flex h-9 w-9 items-center justify-center rounded-full border border-white/15 text-white/60 transition-colors hover:border-accent hover:text-accent"
+                  className="aq-btn aq-gloss aq-raise inline-flex h-9 w-9 items-center justify-center rounded-full border border-white/15 bg-white/[0.06] text-white/70 hover:bg-white/[0.12] hover:text-white"
                 >
                   <s.icon className="h-4 w-4" />
                 </a>

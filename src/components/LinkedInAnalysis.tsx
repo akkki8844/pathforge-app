@@ -38,7 +38,8 @@ import {
 import { supabase } from "@/integrations/supabase/client";
 import { getBookmarks } from "@/lib/storage";
 import { useAuth } from "@/contexts/AuthContext";
-import { useLinkedInImport } from "@/hooks/useLinkedInImport";
+import { useLinkedInImport, notifyLinkedInImported } from "@/hooks/useLinkedInImport";
+import { ImportLinkedInModal } from "@/components/ImportLinkedInModal";
 import { readEdgeError } from "@/lib/edgeFunctionError";
 import { parseLinkedInPdf, validateLinkedInPdf, LINKEDIN_TEXT_MAX_CHARS } from "@/lib/parseLinkedInPdf";
 import { toast } from "sonner";
@@ -274,6 +275,9 @@ export default function LinkedInAnalysis({ onNavigateToSection }: LinkedInAnalys
   const [analysis, setAnalysis] = useState<AnalysisResult | null>(null);
   const [analyzedAt, setAnalyzedAt] = useState<string | null>(null);
   const [showUploader, setShowUploader] = useState(false);
+  // The import dialog opens here rather than sending the student to
+  // Settings -> Connectors, which the web app no longer has.
+  const [importOpen, setImportOpen] = useState(false);
   const [confirmReanalyze, setConfirmReanalyze] = useState(false);
   const [expandedSections, setExpandedSections] = useState<Set<string>>(new Set(["overall"]));
   const fileInputRef = useRef<HTMLInputElement>(null);
@@ -489,14 +493,15 @@ export default function LinkedInAnalysis({ onNavigateToSection }: LinkedInAnalys
           The analysis runs on the profile saved to your account and stores the result there, so you pay for
           it once and can read it whenever you like. Import your LinkedIn PDF to unlock it.
         </p>
-        <Button
-          onClick={() => { window.location.href = "/profile?section=connectors"; }}
-          size="lg"
-          className="btn-accent"
-        >
+        <Button onClick={() => setImportOpen(true)} size="lg" className="btn-accent">
           <Upload className="mr-2 h-4 w-4" />
           Import my LinkedIn
         </Button>
+        <ImportLinkedInModal
+          open={importOpen}
+          onOpenChange={setImportOpen}
+          onImported={() => { notifyLinkedInImported(); void refetchImport(); }}
+        />
       </div>
     );
   }

@@ -77,9 +77,7 @@ export const NAVBAR_OTHER_GROUPS: NavGroup[] = [
   {
     title: "Preparation",
     links: [
-      // Built and deployed, but gated to admins until it has been tested — see
-      // InterviewGate in App.tsx. Listed so students can see it is coming.
-      { href: "/interview", label: "Interview Simulator", icon: Video, disabled: true },
+      { href: "/interview", label: "Interview Simulator", icon: Video },
       { href: "/admissions-probability", label: "Admissions", icon: Target },
       { href: "/requirements", label: "Requirements", icon: BookOpen },
       { href: "/college-readiness", label: "Readiness", icon: GraduationCap },
@@ -175,8 +173,8 @@ function ActiveIndicator() {
       aria-hidden
       layoutId="navbar-indicator"
       style={{ zIndex: -1 }}
-      className="absolute inset-0 rounded-full border border-foreground/15 bg-foreground/[0.06] shadow-[inset_0_1px_0_hsl(var(--background)/0.6)] dark:border-foreground/20 dark:bg-foreground/[0.10]"
-      transition={{ type: "spring", stiffness: 420, damping: 36, mass: 0.7 }}
+      className="lg-pick absolute inset-0 rounded-full"
+      transition={{ type: "tween", duration: 0.36, ease: [0.24, 0.89, 0.26, 1] }}
     />
   );
 }
@@ -272,7 +270,7 @@ function NavDropdown({
               variants={menuList}
               initial="hidden"
               animate="visible"
-              className="grid max-h-[min(75vh,36rem)] gap-x-8 gap-y-4 overflow-y-auto overscroll-contain rounded-2xl border border-border bg-popover p-5 shadow-xl"
+              className="grid max-h-[min(75vh,36rem)] gap-x-8 gap-y-4 overflow-y-auto overscroll-contain rounded-[1.25rem] aq-panel bg-popover/[0.97] p-5"
               style={{ gridTemplateColumns: `repeat(${columns}, minmax(0, 1fr))` }}
             >
               {groups.map((group) => (
@@ -311,7 +309,7 @@ function NavDropdown({
                             className={`flex items-center gap-2.5 rounded-md px-2 py-2 text-sm leading-tight transition-colors ${
                               itemActive
                                 ? "bg-accent/10 font-semibold text-accent"
-                                : "text-foreground hover:bg-muted"
+                                : "text-foreground hover:bg-foreground/[0.06]"
                             }`}
                             role="menuitem"
                           >
@@ -362,7 +360,7 @@ function MobileNavLink({
         className={`px-3 py-3 min-h-[44px] text-sm font-medium rounded-lg transition-colors flex items-center gap-2 ${
           isActive
             ? "bg-accent/10 text-accent"
-            : "text-muted-foreground hover:bg-muted hover:text-foreground"
+            : "text-muted-foreground hover:bg-foreground/[0.06] hover:text-foreground"
         }`}
       >
         {label}
@@ -426,25 +424,29 @@ export function Navbar() {
   // At 80% background opacity the two radii are indistinguishable.
   return (
     <motion.header
-      className="sticky top-0 z-50 border-b border-border/50 bg-background/80 pad-safe-top backdrop-blur-md"
+      className="pointer-events-none sticky top-0 z-50 pad-safe-top"
       initial={{ y: -100 }}
       animate={{ y: 0 }}
       transition={{ duration: 0.28, ease: [0.22, 1, 0.36, 1] }}
     >
       <nav className="section-container">
-        <div className="flex h-16 items-center justify-between">
+        <div className="flex h-[4.5rem] items-center justify-between gap-3">
           {/* Logo — signed-in students go to their dashboard, everyone else to the landing page. */}
-          <Link to={user ? "/dashboard" : "/"} className="flex items-center gap-2 group flex-shrink-0">
+          <Link
+            to={user ? "/dashboard" : "/"}
+            className="lg-bar group pointer-events-auto flex flex-shrink-0 items-center gap-2.5 py-1 pl-1 pr-1 xl:pr-4"
+          >
             <motion.img
               src={pathforgeLogo}
               alt="Pathforge logo"
               width={96}
               height={96}
-              className="h-10 w-auto object-contain"
+              className="h-9 w-auto object-contain"
               whileHover={{ scale: 1.05 }}
               whileTap={{ scale: 0.95 }}
               transition={transition.spring}
             />
+            <span className="hidden text-[17px] font-medium leading-none tracking-[-0.5px] text-foreground xl:inline">pathforge</span>
           </Link>
 
           {/* Desktop Navigation */}
@@ -454,7 +456,7 @@ export function Navbar() {
               <span className="text-[13px] font-medium text-muted-foreground">Zen mode</span>
             </div>
           )}
-          <div data-tour="nav:bar" className={`${zen ? "hidden" : "hidden lg:flex"} items-center gap-2.5`}>
+          <div data-tour="nav:bar" className={`${zen ? "hidden" : "hidden lg:flex"} lg-bar pointer-events-auto items-center gap-0.5 p-1`}>
             {mainLinks.map((link) => {
               const isActive = location.pathname === link.href;
               return (
@@ -502,14 +504,14 @@ export function Navbar() {
           </div>
 
           {/* Theme Toggle & User Menu */}
-          <div className="flex items-center gap-2">
+          <div className="lg-bar pointer-events-auto flex items-center gap-0.5 p-1">
             {user && (
               <NavPopout label={`Search (${searchShortcutLabel()})`}>
                 <button
                   type="button"
                   onClick={openGlobalSearch}
                   aria-label="Search"
-                  className="inline-flex h-10 items-center gap-2 rounded-full border border-border/70 px-3 text-sm text-muted-foreground transition-colors hover:bg-muted hover:text-foreground"
+                  className="inline-flex h-9 items-center gap-2 rounded-full px-3 text-sm text-muted-foreground transition-colors hover:bg-foreground/[0.06] hover:text-foreground"
                 >
                   <Search className="h-4 w-4" />
                   <kbd className="hidden font-sans text-[11px] xl:inline">{searchShortcutLabel()}</kbd>
@@ -523,10 +525,10 @@ export function Navbar() {
                   onClick={() => setZen(!zen)}
                   aria-pressed={zen}
                   aria-label={zen ? "Leave Zen mode" : "Zen mode"}
-                  className={`inline-flex h-10 items-center gap-1.5 rounded-full px-3 text-sm transition-colors ${
+                  className={`inline-flex h-9 items-center gap-1.5 rounded-full px-3 text-sm transition-colors ${
                     zen
                       ? "bg-foreground text-background hover:bg-foreground/90"
-                      : "text-muted-foreground hover:bg-muted hover:text-foreground"
+                      : "text-muted-foreground hover:bg-foreground/[0.06] hover:text-foreground"
                   }`}
                 >
                   <Leaf className="h-4 w-4" />
@@ -548,6 +550,7 @@ export function Navbar() {
               </Link>
             )}
             {user && (
+              <>
               <DropdownMenu>
                 <NavPopout label={profile?.full_name?.trim() || "Account"} align="right">
                 <DropdownMenuTrigger asChild>
@@ -560,12 +563,13 @@ export function Navbar() {
                     type="button"
                     data-tour="nav:account"
                     aria-label="User menu"
-                    className="inline-flex h-11 w-11 shrink-0 items-center justify-center rounded-full transition-transform duration-150 ease-out focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-background active:scale-95"
+                    className="inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-full transition-transform duration-150 ease-out focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-background active:scale-95"
                   >
                     <PathforgeAvatar
                       stored={profile?.avatar_url}
                       seed={user.id}
-                      className="h-10 w-10 rounded-full ring-2 ring-border/70"
+                      name={profile?.full_name || user.email}
+                      className="h-9 w-9 rounded-full ring-1 ring-black/10"
                       cutout="hsl(var(--background))"
                     />
                   </button>
@@ -579,11 +583,6 @@ export function Navbar() {
                   <DropdownMenuItem asChild>
                     <Link to="/profile" className="cursor-pointer">
                       Settings
-                    </Link>
-                  </DropdownMenuItem>
-                  <DropdownMenuItem asChild>
-                    <Link to="/profile?section=connectors" className="cursor-pointer">
-                      Connectors
                     </Link>
                   </DropdownMenuItem>
                   {/* About is a public/marketing page and is linked from the
@@ -600,6 +599,7 @@ export function Navbar() {
                   </DropdownMenuItem>
                 </DropdownMenuContent>
               </DropdownMenu>
+              </>
             )}
 
             {/* Mobile Menu Button */}
@@ -640,7 +640,7 @@ export function Navbar() {
               // dvh, not vh: on iOS Safari 100vh is the *large* viewport, so the
               // last rows of this drawer sat permanently under the browser
               // toolbar with no way to scroll to them.
-              className="lg:hidden py-4 pad-safe-bottom border-t border-border max-h-[calc(100dvh-4rem)] overflow-y-auto overscroll-contain bg-background"
+              className="aq-panel pointer-events-auto mb-3 max-h-[calc(100dvh-5.5rem)] overflow-y-auto overscroll-contain p-2 pad-safe-bottom lg:hidden"
             >
               <motion.div
                 variants={menuList}
@@ -696,14 +696,14 @@ export function Navbar() {
                   <Link
                     to="/profile"
                     onClick={() => setIsOpen(false)}
-                    className="px-3 py-2 text-sm font-medium rounded-lg transition-colors text-muted-foreground hover:bg-muted hover:text-foreground block"
+                    className="px-3 py-2 text-sm font-medium rounded-lg transition-colors text-muted-foreground hover:bg-foreground/[0.06] hover:text-foreground block"
                   >
                     Profile
                   </Link>
                   <Link
                     to="/contact"
                     onClick={() => setIsOpen(false)}
-                    className="px-3 py-2 text-sm font-medium rounded-lg transition-colors text-muted-foreground hover:bg-muted hover:text-foreground block"
+                    className="px-3 py-2 text-sm font-medium rounded-lg transition-colors text-muted-foreground hover:bg-foreground/[0.06] hover:text-foreground block"
                   >
                     Contact
                   </Link>

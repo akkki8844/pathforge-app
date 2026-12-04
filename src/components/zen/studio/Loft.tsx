@@ -77,7 +77,7 @@ type Mats = ReturnType<typeof buildMaterials>;
 /** One set for the deck, the stair and the terrace, so one loop tones them all. */
 const SHARED = new WeakMap<object, Mats>();
 
-function useMaterials() {
+export function useMaterials() {
   const maps = useTexture([`${TEX}floor_diff.webp`, `${TEX}floor_nor.webp`, `${TEX}floor_arm.webp`]);
   let m = SHARED.get(maps[0]);
   if (!m) {
@@ -355,7 +355,7 @@ export const Terrace = memo(function Terrace({ anim }: { anim: Anim }) {
     const tops: THREE.BufferGeometry[] = [];
     const runs: Array<[number, number]> = [
       [-4.75, doorX - 1.0],
-      [doorX + 1.0, 4.75],
+      [doorX + 1.0, 4.85],
     ];
     for (const [xa, xb] of runs) {
       const n = Math.max(1, Math.round((xb - xa) / 1.5));
@@ -367,7 +367,8 @@ export const Terrace = memo(function Terrace({ anim }: { anim: Anim }) {
         panes.push(quad(new THREE.Vector3(a, 0.07, z1 - 0.06), new THREE.Vector3(b, 0.07, z1 - 0.06), new THREE.Vector3(b, 0.94, z1 - 0.06), new THREE.Vector3(a, 0.94, z1 - 0.06)));
       }
     }
-    for (const x of [-4.75, 4.75]) {
+    // The east edge is the commons' deck now, so only the west side is railed.
+    for (const x of [-4.75]) {
       const n = 2;
       for (let i = 0; i <= n; i++) posts.push(box(0.05, 1.0, 0.05, x, 0.5, z0 + 0.1 + ((len - 0.16) * i) / n));
       tops.push(cylinderBetween(new THREE.Vector3(x, 1.0, z0 + 0.1), new THREE.Vector3(x, 1.0, z1 - 0.06), 0.024));

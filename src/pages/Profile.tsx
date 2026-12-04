@@ -8,7 +8,7 @@ import { AccountSection } from "@/components/settings/sections/AccountSection";
 import { PrivacySection } from "@/components/settings/sections/PrivacySection";
 import { BillingSection } from "@/components/settings/sections/BillingSection";
 import { UsageSection } from "@/components/settings/sections/UsageSection";
-import { ConnectorsSection } from "@/components/settings/sections/ConnectorsSection";
+import { McpSection } from "@/components/settings/sections/McpSection";
 import { AppearanceSection } from "@/components/settings/sections/AppearanceSection";
 import { NotificationsSection } from "@/components/settings/sections/NotificationsSection";
 import { PreferencesSection } from "@/components/settings/sections/PreferencesSection";
@@ -28,7 +28,7 @@ export default function Profile() {
 
   return (
     <>
-    <Seo title="Settings" description="Manage your Pathforge account, preferences, notifications, connectors, and billing." path="/profile" />
+    <Seo title="Settings" description="Manage your Pathforge account, preferences, notifications, and billing." path="/profile" />
     {/* One draft store above the sections. SettingsShell unmounts inactive
         sections, so per-section state could never survive a tab switch —
         which is why edits used to silently vanish before you hit save. */}
@@ -41,7 +41,7 @@ export default function Profile() {
         language: <LanguageSection />,
         appearance: <AppearanceSection />,
         notifications: <NotificationsSection />,
-        connectors: <ConnectorsSection />,
+        mcp: <McpSection />,
         account: <AccountSection />,
         privacy: <PrivacySection />,
         billing: <BillingSection />,

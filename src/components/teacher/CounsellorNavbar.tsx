@@ -56,8 +56,8 @@ function ActiveIndicator() {
   return (
     <motion.div
       layoutId="counsellor-nav-indicator"
-      className="absolute inset-x-0 -bottom-[17px] h-0.5 bg-accent"
-      transition={{ type: "spring", bounce: 0.2, duration: 0.3 }}
+      className="lg-pick absolute inset-0 -z-10 rounded-full"
+      transition={{ type: "tween", duration: 0.36, ease: [0.24, 0.89, 0.26, 1] }}
     />
   );
 }
@@ -120,7 +120,7 @@ function OtherMenu({
               variants={menuList}
               initial="hidden"
               animate="visible"
-              className="grid max-h-[min(75vh,36rem)] grid-cols-3 gap-x-6 gap-y-4 overflow-y-auto overscroll-contain rounded-2xl border border-border bg-popover p-5 shadow-xl"
+              className="grid max-h-[min(75vh,36rem)] grid-cols-3 gap-x-6 gap-y-4 overflow-y-auto overscroll-contain rounded-[1.25rem] aq-panel bg-popover/[0.97] p-5"
             >
               {groups.map((group) => (
                 <div key={group.title} className="min-w-0">
@@ -229,23 +229,23 @@ export function CounsellorNavbar() {
 
   return (
     <motion.header
-      className="pad-safe-top sticky top-0 z-50 border-b border-border/50 bg-background/80 backdrop-blur-md"
+      className="pointer-events-none pad-safe-top sticky top-0 z-50"
       initial={{ y: -100 }}
       animate={{ y: 0 }}
       transition={{ duration: 0.28, ease: [0.22, 1, 0.36, 1] }}
     >
       <nav className="mx-auto w-full max-w-[1400px] px-5 lg:px-8">
-        <div className="flex h-16 items-center justify-between">
+        <div className="flex h-[4.5rem] items-center justify-between gap-3">
           {/* Brand. The word next to the mark is what tells a counsellor which
               of the two workspaces they are in — the routes are different but
               the logo is not. */}
-          <Link to="/teacher" className="group flex flex-shrink-0 items-center gap-2.5">
+          <Link to="/teacher" className="lg-bar group pointer-events-auto flex flex-shrink-0 items-center gap-2.5 py-1 pl-1 pr-1 sm:pr-4">
             <motion.img
               src={pathforgeLogo}
               alt="Pathforge logo"
               width={96}
               height={96}
-              className="h-10 w-auto object-contain"
+              className="h-9 w-auto object-contain"
               whileHover={{ scale: 1.05 }}
               whileTap={{ scale: 0.95 }}
               transition={transition.spring}
@@ -256,7 +256,7 @@ export function CounsellorNavbar() {
           </Link>
 
           {/* Desktop */}
-          <div className="hidden items-center gap-2.5 lg:flex">
+          <div className="lg-bar pointer-events-auto hidden items-center gap-0.5 p-1 lg:flex">
             {COUNSELLOR_MAIN.map((d) => {
               const isActive = current === d.href;
               return (
@@ -265,8 +265,8 @@ export function CounsellorNavbar() {
                   to={d.href}
                   onMouseEnter={() => preloadRoute(d.href)}
                   onFocus={() => preloadRoute(d.href)}
-                  className={`group relative flex items-center gap-1.5 px-3 py-2 text-sm font-medium transition-colors ${
-                    isActive ? "text-accent" : "text-muted-foreground hover:text-foreground"
+                  className={`group relative isolate flex items-center gap-1.5 rounded-full px-3.5 py-2 text-sm font-medium transition-colors ${
+                    isActive ? "text-foreground" : "text-muted-foreground hover:text-foreground"
                   }`}
                 >
                   <VariableFontHover
@@ -285,7 +285,7 @@ export function CounsellorNavbar() {
           </div>
 
           {/* Right cluster */}
-          <div className="flex items-center gap-2">
+          <div className="lg-bar pointer-events-auto flex items-center gap-1 p-1">
             {/* Verification is the one piece of state that changes what the
                 workspace will show you, so it stays in the bar rather than in
                 a menu. Unverified is the loud one on purpose. */}
@@ -324,7 +324,7 @@ export function CounsellorNavbar() {
               type="button"
               onClick={openCounsellorCommandPalette}
               aria-label="Search students and pages"
-              className="hidden items-center gap-2 rounded-lg border border-border px-2.5 py-1.5 text-[13px] text-muted-foreground transition-colors hover:border-foreground/25 hover:text-foreground sm:flex"
+              className="hidden h-9 items-center gap-2 rounded-full px-3 text-[13px] text-muted-foreground transition-colors hover:bg-foreground/[0.06] hover:text-foreground sm:flex"
             >
               <Search className="h-3.5 w-3.5" />
               <span className="hidden lg:inline">Search</span>
@@ -340,6 +340,7 @@ export function CounsellorNavbar() {
             )}
 
             {user && (
+              <>
               <DropdownMenu>
                 <NavPopout label={profile?.full_name?.trim() || "Account"} align="right">
                   <DropdownMenuTrigger asChild>
@@ -348,12 +349,13 @@ export function CounsellorNavbar() {
                     <button
                       type="button"
                       aria-label="Counsellor menu"
-                      className="inline-flex h-11 w-11 shrink-0 items-center justify-center rounded-full transition-transform duration-150 ease-out active:scale-95 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-background"
+                      className="inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-full transition-transform duration-150 ease-out active:scale-95 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-background"
                     >
                       <PathforgeAvatar
                         stored={profile?.avatar_url}
                         seed={user.id}
-                        className="h-10 w-10 rounded-full ring-2 ring-border/70"
+                        name={profile?.full_name || user.email}
+                        className="h-9 w-9 rounded-full ring-1 ring-black/10"
                         cutout="hsl(var(--background))"
                       />
                     </button>
@@ -381,6 +383,7 @@ export function CounsellorNavbar() {
                   </DropdownMenuItem>
                 </DropdownMenuContent>
               </DropdownMenu>
+              </>
             )}
 
             <ThemeToggle />
@@ -417,7 +420,7 @@ export function CounsellorNavbar() {
               initial={{ opacity: 0, y: -10 }}
               animate={{ opacity: 1, y: 0 }}
               exit={{ opacity: 0, y: -10 }}
-              className="pad-safe-bottom max-h-[calc(100dvh-4rem)] overflow-y-auto overscroll-contain border-t border-border bg-background py-4 lg:hidden"
+              className="aq-panel pointer-events-auto pad-safe-bottom mb-3 max-h-[calc(100dvh-5.5rem)] overflow-y-auto overscroll-contain p-2 lg:hidden"
             >
               <motion.div
                 variants={menuList}

@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useState } from "react";
 import { counsellorDb } from "@/integrations/supabase/counsellor";
 import { useAuth } from "@/contexts/AuthContext";
+import { useCounsellorChanged } from "@/hooks/useCopilot";
 
 export interface CounsellorNote {
   id: string;
@@ -19,6 +20,7 @@ export function useCounsellorNotes(studentId: string | undefined) {
   const { user } = useAuth();
   const [items, setItems] = useState<CounsellorNote[]>([]);
   const [loading, setLoading] = useState(true);
+  const changed = useCounsellorChanged();
 
   const load = useCallback(async () => {
     if (!user || !studentId) return;
@@ -32,7 +34,7 @@ export function useCounsellorNotes(studentId: string | undefined) {
     setLoading(false);
   }, [user, studentId]);
 
-  useEffect(() => { load(); }, [load]);
+  useEffect(() => { load(); }, [load, changed]);
 
   const add = async (body: string) => {
     if (!user || !studentId) return { error: new Error("Not signed in") };

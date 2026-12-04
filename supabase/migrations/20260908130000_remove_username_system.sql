@@ -301,8 +301,15 @@ REVOKE EXECUTE ON FUNCTION public.get_journey_leaderboard(text, integer) FROM an
 GRANT EXECUTE ON FUNCTION public.get_journey_leaderboard(text, integer) TO authenticated;
 
 -- ------------------------------------------------------ recommender invite --
-CREATE OR REPLACE FUNCTION public.get_recommender_invite(_token text)
-RETURNS json
+-- The live function returns jsonb and its callers expect jsonb, so the return
+-- type stays jsonb; CREATE OR REPLACE cannot change a return type, hence the
+-- explicit drop. Grants below reproduce the live ACL exactly: execute is
+-- service_role only (the LOR portal edge function calls it), never anon,
+-- public, or authenticated.
+DROP FUNCTION IF EXISTS public.get_recommender_invite(text);
+
+CREATE FUNCTION public.get_recommender_invite(_token text)
+RETURNS jsonb
 LANGUAGE plpgsql
 STABLE
 SECURITY DEFINER
@@ -317,7 +324,7 @@ BEGIN
   WHERE token = _token;
 
   IF NOT FOUND THEN
-    RETURN json_build_object('found', false);
+    RETURN jsonb_build_object('found', false);
   END IF;
 
   SELECT COALESCE(NULLIF(TRIM(p.full_name), ''), 'A student')
@@ -325,7 +332,7 @@ BEGIN
   FROM public.profiles p
   WHERE p.user_id = _row.user_id;
 
-  RETURN json_build_object(
+  RETURN jsonb_build_object(
     'found', true,
     'student_name', COALESCE(_student_name, 'A student'),
     'recommender_name', _row.recommender_name,
@@ -337,6 +344,9 @@ BEGIN
   );
 END;
 $function$;
+
+REVOKE ALL ON FUNCTION public.get_recommender_invite(text) FROM PUBLIC, anon, authenticated;
+GRANT EXECUTE ON FUNCTION public.get_recommender_invite(text) TO service_role;
 
 -- ------------------------------------------------------------ admin panel --
 CREATE OR REPLACE FUNCTION public.admin_search_users(search_term text DEFAULT ''::text, filter_country text DEFAULT NULL::text, filter_grade text DEFAULT NULL::text, filter_major text DEFAULT NULL::text, page_num integer DEFAULT 1, page_size integer DEFAULT 20)
@@ -374,6 +384,123 @@ BEGIN
     RETURN result;
 END;
 $function$;
+
+-- The 10-argument overload is the one the admin panel actually calls
+-- (AdminUserManagement.tsx). Same signature, same return shape, username
+-- swapped for full_name in both the projection and the search predicate.
+CREATE OR REPLACE FUNCTION public.admin_search_users(search_term text DEFAULT ''::text, filter_country text DEFAULT NULL::text, filter_grade text DEFAULT NULL::text, filter_major text DEFAULT NULL::text, filter_role text DEFAULT NULL::text, filter_school_id uuid DEFAULT NULL::uuid, filter_onboarded text DEFAULT NULL::text, sort_by text DEFAULT 'created_desc'::text, page_num integer DEFAULT 1, page_size integer DEFAULT 20)
+ RETURNS json
+ LANGUAGE plpgsql
+ SECURITY DEFINER
+ SET search_path TO 'public'
+AS $function$
+DECLARE
+  result JSON;
+  total_count INTEGER;
+  offset_val INTEGER;
+BEGIN
+  IF NOT public.is_admin() THEN
+    RAISE EXCEPTION 'Access denied: Admin role required';
+  END IF;
+
+  offset_val := (page_num - 1) * page_size;
+
+  WITH base AS (
+    SELECT
+      p.user_id, p.email, p.full_name, p.created_at,
+      o.grade, o.country, o.curriculum, o.intended_major, o.high_school_name,
+      o.onboarding_completed, o.target_universities, o.school_id AS student_school_id,
+      tp.school_id AS teacher_school_id,
+      CASE
+        WHEN EXISTS (SELECT 1 FROM public.user_roles ur WHERE ur.user_id = p.user_id AND ur.role = 'admin') THEN 'admin'
+        WHEN EXISTS (SELECT 1 FROM public.user_roles ur WHERE ur.user_id = p.user_id AND ur.role = 'teacher') THEN 'counsellor'
+        ELSE 'student'
+      END AS role,
+      EXISTS(SELECT 1 FROM public.user_flags uf WHERE uf.user_id = p.user_id AND uf.is_active = true) AS is_flagged,
+      (SELECT COUNT(*) FROM public.ai_usage_logs ail WHERE ail.user_id = p.user_id) AS ai_requests
+    FROM public.profiles p
+    LEFT JOIN public.onboarding_data o ON p.user_id = o.user_id
+    LEFT JOIN public.teacher_profiles tp ON p.user_id = tp.user_id
+  ), filtered AS (
+    SELECT * FROM base
+    WHERE (
+      search_term = '' OR
+      LOWER(email) LIKE LOWER('%' || search_term || '%') OR
+      LOWER(COALESCE(full_name,'')) LIKE LOWER('%' || search_term || '%') OR
+      LOWER(COALESCE(high_school_name,'')) LIKE LOWER('%' || search_term || '%')
+    )
+    AND (filter_country IS NULL OR country = filter_country)
+    AND (filter_grade IS NULL OR grade = filter_grade)
+    AND (filter_major IS NULL OR intended_major = filter_major)
+    AND (filter_role IS NULL OR role = filter_role)
+    AND (filter_school_id IS NULL OR student_school_id = filter_school_id OR teacher_school_id = filter_school_id)
+    AND (
+      filter_onboarded IS NULL
+      OR (filter_onboarded = 'yes' AND onboarding_completed = true)
+      OR (filter_onboarded = 'no' AND (onboarding_completed IS NULL OR onboarding_completed = false))
+    )
+  )
+  SELECT COUNT(*) INTO total_count FROM filtered;
+
+  SELECT json_build_object(
+    'total', total_count,
+    'page', page_num,
+    'page_size', page_size,
+    'total_pages', CEIL(total_count::DECIMAL / page_size),
+    'users', (
+      SELECT json_agg(row_to_json(u)) FROM (
+        SELECT * FROM (
+          WITH base AS (
+            SELECT
+              p.user_id, p.email, p.full_name, p.created_at,
+              o.grade, o.country, o.curriculum, o.intended_major, o.high_school_name,
+              o.onboarding_completed, o.target_universities, o.school_id AS student_school_id,
+              tp.school_id AS teacher_school_id,
+              CASE
+                WHEN EXISTS (SELECT 1 FROM public.user_roles ur WHERE ur.user_id = p.user_id AND ur.role = 'admin') THEN 'admin'
+                WHEN EXISTS (SELECT 1 FROM public.user_roles ur WHERE ur.user_id = p.user_id AND ur.role = 'teacher') THEN 'counsellor'
+                ELSE 'student'
+              END AS role,
+              EXISTS(SELECT 1 FROM public.user_flags uf WHERE uf.user_id = p.user_id AND uf.is_active = true) AS is_flagged,
+              (SELECT COUNT(*) FROM public.ai_usage_logs ail WHERE ail.user_id = p.user_id) AS ai_requests
+            FROM public.profiles p
+            LEFT JOIN public.onboarding_data o ON p.user_id = o.user_id
+            LEFT JOIN public.teacher_profiles tp ON p.user_id = tp.user_id
+          )
+          SELECT * FROM base
+          WHERE (
+            search_term = '' OR
+            LOWER(email) LIKE LOWER('%' || search_term || '%') OR
+            LOWER(COALESCE(full_name,'')) LIKE LOWER('%' || search_term || '%') OR
+            LOWER(COALESCE(high_school_name,'')) LIKE LOWER('%' || search_term || '%')
+          )
+          AND (filter_country IS NULL OR country = filter_country)
+          AND (filter_grade IS NULL OR grade = filter_grade)
+          AND (filter_major IS NULL OR intended_major = filter_major)
+          AND (filter_role IS NULL OR role = filter_role)
+          AND (filter_school_id IS NULL OR student_school_id = filter_school_id OR teacher_school_id = filter_school_id)
+          AND (
+            filter_onboarded IS NULL
+            OR (filter_onboarded = 'yes' AND onboarding_completed = true)
+            OR (filter_onboarded = 'no' AND (onboarding_completed IS NULL OR onboarding_completed = false))
+          )
+          ORDER BY
+            CASE WHEN sort_by = 'created_asc' THEN created_at END ASC,
+            CASE WHEN sort_by = 'ai_desc' THEN ai_requests END DESC,
+            CASE WHEN sort_by = 'email_asc' THEN email END ASC,
+            CASE WHEN sort_by NOT IN ('created_asc','ai_desc','email_asc') THEN created_at END DESC
+          LIMIT page_size OFFSET offset_val
+        ) inner_q
+      ) u
+    )
+  ) INTO result;
+
+  RETURN result;
+END;
+$function$;
+
+REVOKE ALL ON FUNCTION public.admin_search_users(text, text, text, text, text, uuid, text, text, integer, integer) FROM PUBLIC, anon;
+GRANT EXECUTE ON FUNCTION public.admin_search_users(text, text, text, text, text, uuid, text, text, integer, integer) TO authenticated, service_role;
 
 CREATE OR REPLACE FUNCTION public.admin_list_user_ai_usage(_search text DEFAULT ''::text, _limit integer DEFAULT 50)
  RETURNS json LANGUAGE plpgsql STABLE SECURITY DEFINER SET search_path TO 'public'

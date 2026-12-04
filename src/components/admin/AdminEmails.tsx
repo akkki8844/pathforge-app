@@ -15,6 +15,7 @@ import {
 } from "@/components/ui/select";
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { ScrollArea } from "@/components/ui/scroll-area";
+import { AdminStudentInvites } from "./AdminStudentInvites";
 
 type TargetKind = "all" | "grade" | "school" | "individual";
 type Category = "custom" | "announcement" | "feature-release" | "template";
@@ -127,7 +128,7 @@ interface UserSearchRow {
   full_name?: string | null;
 }
 
-export function AdminEmails() {
+export function AdminEmails({ initialTab = "compose" }: { initialTab?: "compose" | "invite-students" }) {
   const { toast } = useToast();
 
   // Composer state
@@ -153,7 +154,11 @@ export function AdminEmails() {
   const [facets, setFacets] = useState<Facets>({ grades: [], schools: [], totalUsers: 0 });
   const [campaigns, setCampaigns] = useState<CampaignRow[]>([]);
   const [historyLoading, setHistoryLoading] = useState(true);
-  const [tab, setTab] = useState("compose");
+  const [tab, setTab] = useState<string>(initialTab);
+
+  useEffect(() => {
+    setTab(initialTab);
+  }, [initialTab]);
 
   // Send + preview
   const [sending, setSending] = useState(false);
@@ -307,16 +312,22 @@ export function AdminEmails() {
             Send branded campaign emails to your users from <span className="font-medium text-foreground">notify.pathforge.co.in</span>.
           </p>
         </div>
-        <Badge variant="outline" className="text-xs gap-1.5">
-          <CheckCircle2 className="h-3 w-3 text-emerald-500" /> Domain verified
-        </Badge>
+        <div className="flex flex-wrap items-center gap-3 sm:ml-auto">
+          <Badge variant="outline" className="text-xs gap-1.5">
+            <CheckCircle2 className="h-3 w-3 text-emerald-500" /> Domain verified
+          </Badge>
+          <Button onClick={() => setTab("invite-students")}>
+            <GraduationCap className="mr-2 h-4 w-4" />Invite students
+          </Button>
+        </div>
       </div>
 
       <Tabs value={tab} onValueChange={setTab} className="w-full">
-        <TabsList>
+        <TabsList className="flex flex-wrap h-auto justify-start">
           <TabsTrigger value="compose"><Mail className="h-3.5 w-3.5 mr-1.5" /> Compose</TabsTrigger>
           <TabsTrigger value="templates"><FileText className="h-3.5 w-3.5 mr-1.5" /> Templates</TabsTrigger>
           <TabsTrigger value="history"><History className="h-3.5 w-3.5 mr-1.5" /> History</TabsTrigger>
+          <TabsTrigger value="invite-students"><GraduationCap className="h-3.5 w-3.5 mr-1.5" /> Invite students</TabsTrigger>
         </TabsList>
 
         {/* Compose */}
@@ -510,7 +521,7 @@ export function AdminEmails() {
                 <button
                   key={t.id}
                   onClick={() => applyTemplate(t)}
-                  className="text-left rounded-xl border border-border/60 bg-card/60 hover:bg-accent/5 hover:border-accent/40 p-4 transition-colors"
+                  className="aq-row text-left rounded-xl border border-border/60 bg-card/60 hover:bg-accent/5 hover:border-accent/40 p-4 transition-colors"
                 >
                   <div className="h-9 w-9 rounded-lg bg-accent/10 text-accent flex items-center justify-center mb-3">
                     <Icon className="h-4 w-4" />
@@ -581,6 +592,7 @@ export function AdminEmails() {
             </CardContent>
           </Card>
         </TabsContent>
+        <TabsContent value="invite-students"><AdminStudentInvites /></TabsContent>
       </Tabs>
 
       {/* Preview dialog */}

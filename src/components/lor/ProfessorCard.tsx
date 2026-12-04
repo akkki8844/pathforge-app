@@ -1,4 +1,5 @@
 import { useState } from "react";
+import { useSiteLogo } from "@/lib/siteLogo";
 import { AnimatePresence, motion } from "framer-motion";
 import { Check, ChevronDown, Copy } from "lucide-react";
 import { Button } from "@/components/ui/button";
@@ -258,7 +259,7 @@ export function ProfessorCard({
                   type="button"
                   onClick={copyEmail}
                   aria-label={`Copy ${p.name}'s email address`}
-                  className="grid h-7 w-7 shrink-0 place-items-center rounded-lg text-muted-foreground transition-colors hover:bg-muted hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring active:scale-95"
+                  className="aq-btn grid h-7 w-7 shrink-0 place-items-center rounded-full text-muted-foreground transition-colors hover:bg-muted hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring active:scale-95"
                 >
                   {/* One cell, two states, so the swap does not shift the row.
                       The check is `primary`, not emerald: a success green that
@@ -285,7 +286,7 @@ export function ProfessorCard({
             </Tooltip>
           </div>
 
-          <Button size="sm" className="mt-2.5 w-full rounded-lg" onClick={onCompose}>
+          <Button size="sm" className="mt-2.5 w-full" onClick={onCompose}>
             Compose email
           </Button>
 
@@ -356,21 +357,14 @@ function DossierBlock({ title, children }: { title: string; children: React.Reac
 /**
  * The institution's mark.
  *
- * unavatar → Google favicon → DuckDuckGo → monogram. The monogram fallback
+ * Found by the shared, size-checked resolver, else a monogram. The monogram fallback
  * used to be a `bg-gradient-to-br from-muted to-muted/60` tile: a two-stop
  * gradient across 44 pixels of near-identical grey, which is invisible as a
  * gradient and present only as the habit of reaching for one.
  */
 function InstitutionMark({ p }: { p: Professor }) {
   const domain = institutionDomain(p);
-  const candidates = domain
-    ? [
-        `https://unavatar.io/${domain}?fallback=false`,
-        `https://www.google.com/s2/favicons?domain=${domain}&sz=128`,
-        `https://icons.duckduckgo.com/ip3/${domain}.ico`,
-      ]
-    : [];
-  const [idx, setIdx] = useState(0);
+  const logo = useSiteLogo(domain);
   const [failed, setFailed] = useState(false);
 
   const initials =
@@ -382,7 +376,11 @@ function InstitutionMark({ p }: { p: Professor }) {
       .join("")
       .toUpperCase() || "?";
 
-  if (failed || candidates.length === 0) {
+  if (domain && logo.status === "loading") {
+    return <span aria-hidden className="h-11 w-11 shrink-0 rounded-lg border border-border bg-muted/70" />;
+  }
+
+  if (failed || !logo.src) {
     return (
       <span
         aria-hidden
@@ -396,13 +394,11 @@ function InstitutionMark({ p }: { p: Professor }) {
   return (
     <span className="grid h-11 w-11 shrink-0 place-items-center overflow-hidden rounded-lg border border-border bg-background p-1.5">
       <img
-        key={candidates[idx]}
-        src={candidates[idx]}
+        src={logo.src}
         alt=""
-        loading="lazy"
         decoding="async"
         referrerPolicy="no-referrer"
-        onError={() => (idx + 1 < candidates.length ? setIdx(idx + 1) : setFailed(true))}
+        onError={() => setFailed(true)}
         className="max-h-full max-w-full object-contain"
       />
     </span>

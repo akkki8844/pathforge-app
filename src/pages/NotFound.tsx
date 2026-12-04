@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useId, useMemo, useRef, useState } from "react";
 import { useLocation, useNavigate, Link } from "react-router-dom";
-import { motion, AnimatePresence, useReducedMotion } from "framer-motion";
+import { motion, AnimatePresence } from "framer-motion";
+import { useReducedMotion } from "@/hooks/useReducedMotion";
 import {
   ArrowLeft, ArrowRight, ArrowUp, ArrowDown, Search, RotateCcw, Home, Flag, CornerDownLeft,
 } from "lucide-react";
@@ -316,7 +317,7 @@ function PadButton({ dir, onMove }: { dir: Dir; onMove: (d: Dir) => void }) {
       type="button"
       aria-label={`Move ${dir}`}
       onClick={() => onMove(dir)}
-      className="flex h-11 w-11 items-center justify-center rounded-xl border bg-background active:scale-95"
+      className="aq-btn aq-gloss aq-white flex h-11 w-11 items-center justify-center rounded-full"
     >
       <Icon className="h-5 w-5" />
     </button>
@@ -337,7 +338,9 @@ const NotFound = () => {
   const [active, setActive] = useState(0);
 
   useEffect(() => {
-    console.error("404 Error: User attempted to access non-existent route:", location.pathname);
+    // A warning, not an error: the bug reporter files every console.error,
+    // and a mistyped URL is not a Pathforge bug.
+    console.warn("404: no route for", location.pathname);
   }, [location.pathname]);
 
   // Routes marked `app` live behind ProtectedRoute. Offering them to a
@@ -389,7 +392,7 @@ const NotFound = () => {
             <button
               type="button"
               onClick={() => go(guess.path)}
-              className="group mt-6 flex w-full max-w-md items-center justify-between gap-3 rounded-2xl border border-primary/30 bg-primary/5 px-5 py-4 text-left transition hover:border-primary/60 hover:bg-primary/10"
+              className="aq-row group mt-6 flex w-full max-w-md items-center justify-between gap-3 rounded-2xl border border-primary/30 bg-primary/5 px-5 py-4 text-left transition hover:border-primary/60 hover:bg-primary/10"
             >
               <span>
                 <span className="block text-sm text-muted-foreground">Did you mean</span>

@@ -88,8 +88,8 @@ export const expansionActivities: Activity[] = [
     relevantMajors: ["Economics", "Business/Finance", "Public Policy", "Mathematics", "Statistics", "Political Science"],
     whyRelevant: "Marks a student out as able to argue in models, which is what a first-year economics course assumes and most applicants cannot show.",
     countries: [],
-    learnMoreUrl: "https://marshallsociety.com/essay-competition",
-    applyUrl: "https://marshallsociety.com/essay-competition",
+    learnMoreUrl: "https://marshallsoc.org/",
+    applyUrl: "https://marshallsoc.org/",
     priorityFactors: { majorAlignment: 9, collegeImpact: 7, uniqueness: 6 }
   },
 
@@ -158,8 +158,8 @@ export const expansionActivities: Activity[] = [
     relevantMajors: ["Communications", "Political Science", "English/Creative Writing", "Law/Pre-Law", "International Relations", "Education", "Journalism", "Sociology"],
     whyRelevant: "Representing a country at an international final is a verifiable selection, not a participation record.",
     countries: [],
-    learnMoreUrl: "https://www.esu.org/programmes/international-public-speaking-competition/",
-    applyUrl: "https://www.esu.org/programmes/international-public-speaking-competition/",
+    learnMoreUrl: "https://www.esu.org/ipsc/",
+    applyUrl: "https://www.esu.org/ipsc/",
     priorityFactors: { majorAlignment: 8, collegeImpact: 8, uniqueness: 7 }
   },
 
@@ -349,8 +349,8 @@ export const expansionActivities: Activity[] = [
     relevantMajors: ["Economics", "Business/Finance", "Statistics", "Public Policy", "Management", "Mathematics", "Data Science"],
     whyRelevant: "The econometrics round asks for statistical reasoning, which separates it from the essay-only economics competitions.",
     countries: [],
-    learnMoreUrl: "https://www.hpecon.org/",
-    applyUrl: "https://www.hpecon.org/",
+    learnMoreUrl: "https://www.thehuea.org/competitions/hpec",
+    applyUrl: "https://www.thehuea.org/competitions/hpec",
     priorityFactors: { majorAlignment: 9, collegeImpact: 7, uniqueness: 6 }
   },
 
@@ -368,8 +368,8 @@ export const expansionActivities: Activity[] = [
     relevantMajors: ["Fine Arts", "Film/Television", "English/Creative Writing", "Music/Musicology", "Graphic Design", "Environmental Science", "Dance/Performing Arts", "Journalism"],
     whyRelevant: "Six separately judged categories mean a portfolio student can enter in their own medium rather than adapting to someone else's.",
     countries: [],
-    learnMoreUrl: "https://bowseat.org/programs/ocean-awareness-contest/",
-    applyUrl: "https://bowseat.org/programs/ocean-awareness-contest/",
+    learnMoreUrl: "https://bowseat.org/programs/blue-planet-awareness-contest/contest-overview/",
+    applyUrl: "https://bowseat.org/programs/blue-planet-awareness-contest/contest-overview/",
     priorityFactors: { majorAlignment: 8, collegeImpact: 6, uniqueness: 7 }
   },
   {
@@ -402,8 +402,8 @@ export const expansionActivities: Activity[] = [
     relevantMajors: ["Fine Arts", "Graphic Design", "UX/Product Design", "Mechanical Engineering", "Architecture"],
     whyRelevant: "One of very few internationally judged design contests that accepts students below Grade 9, so it starts a portfolio early.",
     countries: [],
-    learnMoreUrl: "https://www.toyota-dream-car-art-contest.com/",
-    applyUrl: "https://www.toyota-dream-car-art-contest.com/",
+    learnMoreUrl: "https://www.toyota-dreamcarart.com/",
+    applyUrl: "https://www.toyota-dreamcarart.com/",
     priorityFactors: { majorAlignment: 7, collegeImpact: 4, uniqueness: 5 }
   },
   {
@@ -472,8 +472,8 @@ export const expansionActivities: Activity[] = [
     relevantMajors: ["Mechanical Engineering", "Industrial Engineering", "Aerospace Engineering", "Graphic Design", "Marketing", "Business Management", "UX/Product Design", "Supply Chain/Logistics", "Sports Management"],
     whyRelevant: "Splits a team across engineering, branding and sponsorship, so it evidences a commercial role as clearly as a technical one.",
     countries: [],
-    learnMoreUrl: "https://www.f1inschools.com/",
-    applyUrl: "https://www.f1inschools.com/",
+    learnMoreUrl: "https://www.stemracing.com/",
+    applyUrl: "https://www.stemracing.com/",
     priorityFactors: { majorAlignment: 8, collegeImpact: 7, uniqueness: 7 }
   },
 
@@ -559,8 +559,8 @@ export const expansionActivities: Activity[] = [
     relevantMajors: ["Environmental Engineering", "Environmental Science", "Civil Engineering", "Chemistry", "Public Health", "Geology/Earth Sciences", "Biology/Pre-Med"],
     whyRelevant: "A national-winner slot is a single, verifiable placement rather than a participation certificate.",
     countries: [],
-    learnMoreUrl: "https://siwi.org/prizes/stockholmjuniorwaterprize/",
-    applyUrl: "https://siwi.org/prizes/stockholmjuniorwaterprize/",
+    learnMoreUrl: "https://stockholmwaterfoundation.org/stockholm-junior-water-prize/",
+    applyUrl: "https://stockholmwaterfoundation.org/stockholm-junior-water-prize/",
     priorityFactors: { majorAlignment: 9, collegeImpact: 8, uniqueness: 8 }
   },
   {
@@ -576,8 +576,8 @@ export const expansionActivities: Activity[] = [
     relevantMajors: ["Aerospace Engineering", "Cybersecurity", "Environmental Engineering", "Biomedical Engineering", "Entrepreneurship", "Public Health", "Nursing", "Mechanical Engineering", "Electrical Engineering"],
     whyRelevant: "Demands a commercial case alongside the engineering, so it evidences judgement as well as technical ability.",
     countries: [],
-    learnMoreUrl: "https://www.conradchallenge.org/",
-    applyUrl: "https://www.conradchallenge.org/",
+    learnMoreUrl: "https://conrad.spacecenter.org/",
+    applyUrl: "https://conrad.spacecenter.org/",
     priorityFactors: { majorAlignment: 8, collegeImpact: 7, uniqueness: 7 }
   },
   {
@@ -1167,8 +1167,8 @@ export const expansionActivities: Activity[] = [
     relevantMajors: ["Environmental Science", "Marine Biology", "Fine Arts"],
     whyRelevant: "Free, globally open contest combining environmental subject matter with creative execution.",
     countries: [],
-    learnMoreUrl: "https://www.bowseat.org/programs/ocean-awareness-contest/",
-    applyUrl: "https://www.bowseat.org/programs/ocean-awareness-contest/",
+    learnMoreUrl: "https://bowseat.org/programs/blue-planet-awareness-contest/contest-overview/",
+    applyUrl: "https://bowseat.org/programs/blue-planet-awareness-contest/contest-overview/",
     priorityFactors: { majorAlignment: 7, collegeImpact: 5, uniqueness: 6 },
   },
   {
@@ -1186,8 +1186,8 @@ export const expansionActivities: Activity[] = [
     relevantMajors: ["Linguistics", "Computer Science", "Cognitive Science"],
     whyRelevant: "Nationally competitive puzzle-solving contest with a direct pipeline to an international olympiad team.",
     countries: ["United States", "Canada"],
-    learnMoreUrl: "https://www.naclo.cs.cmu.edu/",
-    applyUrl: "https://www.naclo.cs.cmu.edu/",
+    learnMoreUrl: "https://naclo.org/",
+    applyUrl: "https://naclo.org/",
     priorityFactors: { majorAlignment: 8, collegeImpact: 6, uniqueness: 7 },
   },
   {
@@ -1301,7 +1301,7 @@ export const expansionActivities: Activity[] = [
     relevantMajors: ["Drama/Theater", "English/Creative Writing"],
     whyRelevant: "Direct performance credential combining literary analysis with judged recitation.",
     countries: ["United States"],
-    learnMoreUrl: "https://www.esuus.org/esu/programs/shakespeare_competition/",
+    learnMoreUrl: "https://www.esuus.org/what-we-do/shakespeare-competition/",
     applyUrl: null,
     priorityFactors: { majorAlignment: 8, collegeImpact: 5, uniqueness: 6 },
   },
@@ -1358,8 +1358,8 @@ export const expansionActivities: Activity[] = [
     relevantMajors: ["Game Design/Development", "UX/Product Design"],
     whyRelevant: "Combines game design skills with civic-minded problem framing, judged by industry professionals.",
     countries: ["United States"],
-    learnMoreUrl: "https://www.gamesforchange.org/studentchallenge/",
-    applyUrl: "https://www.gamesforchange.org/studentchallenge/",
+    learnMoreUrl: "https://learn.gamesforchange.org/student-challenge",
+    applyUrl: "https://learn.gamesforchange.org/student-challenge",
     priorityFactors: { majorAlignment: 8, collegeImpact: 5, uniqueness: 6 },
   },
   {
@@ -1434,8 +1434,8 @@ export const expansionActivities: Activity[] = [
     relevantMajors: ["Religious Studies/Theology", "Philosophy"],
     whyRelevant: "A seminary-run academic theology program, rare among general summer-program listings.",
     countries: ["United States"],
-    learnMoreUrl: "https://www.ptsem.edu/admissions/youth-institute",
-    applyUrl: "https://www.ptsem.edu/admissions/youth-institute",
+    learnMoreUrl: "",
+    applyUrl: null,
     priorityFactors: { majorAlignment: 8, collegeImpact: 5, uniqueness: 6 },
   },
   {
@@ -1719,7 +1719,7 @@ export const expansionActivities: Activity[] = [
     relevantMajors: ["Supply Chain/Logistics", "Business Management"],
     whyRelevant: "A logistics-specific competitive event inside a well-established national business organization.",
     countries: ["United States"],
-    learnMoreUrl: "https://www.deca.org/competitions/",
+    learnMoreUrl: "https://www.deca.org/compete",
     applyUrl: null,
     priorityFactors: { majorAlignment: 9, collegeImpact: 5, uniqueness: 4 },
   },
@@ -1833,7 +1833,7 @@ export const expansionActivities: Activity[] = [
     relevantMajors: ["UX/Product Design", "Graphic Design"],
     whyRelevant: "A live, judged design-under-pressure credential from a leading creative software company.",
     countries: [],
-    learnMoreUrl: "https://creativejam.adobe.com/",
+    learnMoreUrl: "https://www.behance.net/creativejams",
     applyUrl: null,
     priorityFactors: { majorAlignment: 8, collegeImpact: 5, uniqueness: 5 },
   },
@@ -2081,7 +2081,7 @@ export const expansionActivities: Activity[] = [
     relevantMajors: ["Dance/Performing Arts"],
     whyRelevant: "A long-established, educator-run competition circuit distinct from the largest commercial conventions.",
     countries: ["United States"],
-    learnMoreUrl: "https://www.deatw.org/",
+    learnMoreUrl: "https://www.dancedea.com/",
     applyUrl: null,
     priorityFactors: { majorAlignment: 8, collegeImpact: 5, uniqueness: 4 },
   },
@@ -2271,7 +2271,7 @@ export const expansionActivities: Activity[] = [
     relevantMajors: ["Religious Studies/Theology", "Philosophy"],
     whyRelevant: "A nationally structured applied-ethics competition explicitly rewarding depth of moral/religious reasoning over adversarial scoring.",
     countries: ["United States"],
-    learnMoreUrl: "https://www.nhseb.unc.edu/",
+    learnMoreUrl: "https://nhseb.org/",
     applyUrl: null,
     priorityFactors: { majorAlignment: 7, collegeImpact: 5, uniqueness: 5 },
   },
@@ -2290,7 +2290,7 @@ export const expansionActivities: Activity[] = [
     relevantMajors: ["Astronomy/Astrophysics", "Physics"],
     whyRelevant: "A rare, time-bound opportunity to contribute real observational data to published astrophysics research.",
     countries: ["United States"],
-    learnMoreUrl: "https://citizencatexperiment.wixsite.com/citizencate2024",
+    learnMoreUrl: "https://space.rice.edu/citizen_cate/",
     applyUrl: null,
     priorityFactors: { majorAlignment: 8, collegeImpact: 4, uniqueness: 6 },
   },
@@ -2366,7 +2366,7 @@ export const expansionActivities: Activity[] = [
     relevantMajors: ["Anthropology"],
     whyRelevant: "Direct, supervised fieldwork experience in archaeological methodology, the applied branch of anthropology.",
     countries: [],
-    learnMoreUrl: "https://www.archaeological.org/programs/public/field-schools/",
+    learnMoreUrl: "https://www.archaeological.org/programs/professionals/fieldwork/",
     applyUrl: null,
     priorityFactors: { majorAlignment: 9, collegeImpact: 5, uniqueness: 6 },
   },
@@ -2594,7 +2594,7 @@ export const expansionActivities: Activity[] = [
     relevantMajors: ["Game Design/Development"],
     whyRelevant: "A second frequent, free jam platform to build a public portfolio of shipped, rated games.",
     countries: [],
-    learnMoreUrl: "https://gamejolt.com/jams",
+    learnMoreUrl: "https://gamejolt.com/",
     applyUrl: null,
     priorityFactors: { majorAlignment: 7, collegeImpact: 3, uniqueness: 3 },
   },

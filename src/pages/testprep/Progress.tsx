@@ -24,7 +24,7 @@ import { ActivityHeatmap, Ring, TrendChart } from "@/components/testprep/viz";
 import { masteryColor, themeScope } from "@/lib/testprep/ui";
 import { EASE_OUT_EXPO } from "@/lib/motion";
 
-const CARD = "rounded-2xl border border-border/70 bg-card shadow-[0_1px_2px_rgba(15,23,42,0.04)]";
+const CARD = "aq-card";
 
 /**
  * How it is going.

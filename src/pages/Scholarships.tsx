@@ -17,8 +17,9 @@ import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from "@/comp
 import {
   scholarships, Scholarship, getScholarshipStatus, getDaysUntilDeadline,
   getFieldCategories, getScholarshipCountries, getScholarshipTypes,
-  calculateMatchScore, scholarshipTips, type ScholarshipTipIcon,
+  calculateMatchScore, scholarshipTips, scholarshipDomain, type ScholarshipTipIcon,
 } from "@/lib/scholarships";
+import { useSiteLogo } from "@/lib/siteLogo";
 import {
   // Aliased: lucide's Calendar is already imported above as CalendarIcon, and
   // the collision silently resolved to the lucide one, which does not satisfy
@@ -45,23 +46,18 @@ const TIP_ICONS: Record<ScholarshipTipIcon, (p: FlatIconProps) => JSX.Element> =
   target: TargetIcon,
 };
 
-// --- Provider Logo with multi-source fallback chain ---
-// Tries each candidate URL in turn (unavatar → Google favicon → DuckDuckGo)
-// and only renders the monogram tile after every source fails. This is
-// robust against any one source not having a given org, blocked CORS, or 404s.
+// --- Provider logo ---
+// Looked up through the shared resolver, which size-checks each source (a
+// placeholder globe is not a logo) and remembers the answer per domain. The
+// monogram tile is the fallback.
 function ProviderLogo({ scholarship, size = 48 }: { scholarship: Scholarship; size?: number }) {
-  const candidates =
-    scholarship.logoCandidates && scholarship.logoCandidates.length > 0
-      ? scholarship.logoCandidates
-      : scholarship.logoUrl
-      ? [scholarship.logoUrl]
-      : [];
-  const [idx, setIdx] = useState(0);
+  const explicit = scholarship.logoUrl ?? scholarship.logoCandidates?.[0] ?? null;
+  const logo = useSiteLogo(explicit ? null : scholarshipDomain(scholarship));
+  const src = explicit ?? logo.src;
   const [allFailed, setAllFailed] = useState(false);
 
   // Reset when the scholarship changes (e.g., card recycled in carousel)
   useEffect(() => {
-    setIdx(0);
     setAllFailed(false);
   }, [scholarship.id]);
 
@@ -74,7 +70,11 @@ function ProviderLogo({ scholarship, size = 48 }: { scholarship: Scholarship; si
     .toUpperCase();
   const dim = { width: size, height: size };
 
-  if (allFailed || candidates.length === 0) {
+  if (!explicit && logo.status === "loading") {
+    return <div style={dim} className="shrink-0 rounded-lg border border-border bg-muted/70" aria-hidden />;
+  }
+
+  if (allFailed || !src) {
     return (
       <div
         style={dim}
@@ -91,16 +91,11 @@ function ProviderLogo({ scholarship, size = 48 }: { scholarship: Scholarship; si
       className="shrink-0 rounded-lg bg-background border border-border flex items-center justify-center overflow-hidden p-1.5"
     >
       <img
-        key={candidates[idx]}
-        src={candidates[idx]}
+        src={src}
         alt={`${scholarship.provider} logo`}
-        loading="lazy"
         decoding="async"
         referrerPolicy="no-referrer"
-        onError={() => {
-          if (idx + 1 < candidates.length) setIdx(idx + 1);
-          else setAllFailed(true);
-        }}
+        onError={() => setAllFailed(true)}
         className="max-w-full max-h-full object-contain"
       />
     </div>
@@ -157,7 +152,7 @@ function RegionTiles({ scholarshipsByCountry, onRegionClick }: {
             key={r.id}
             disabled={disabled}
             onClick={() => onRegionClick(r.id)}
-            className={`text-left p-5 rounded-xl border bg-card transition-all ${
+            className={`aq-row text-left p-5 rounded-xl border bg-card transition-all ${
               disabled
                 ? "opacity-50 cursor-not-allowed border-border"
                 : "border-border hover:border-accent/50 hover:shadow-md"
@@ -427,7 +422,7 @@ export default function Scholarships() {
               type="button"
               onClick={runScholarshipRefresh}
               disabled={scholarshipRefreshing || !scholarshipRefresh.canManualRefresh}
-              className="inline-flex items-center gap-2 rounded-lg border border-border bg-card px-3.5 py-2 text-[13px] font-medium transition-colors hover:border-primary/40 hover:bg-primary/5 disabled:cursor-not-allowed disabled:opacity-50"
+              className="aq-btn aq-gloss aq-white inline-flex items-center gap-2 rounded-full px-3.5 py-2 text-[13px] font-medium disabled:cursor-not-allowed disabled:opacity-50"
             >
               <RefreshCw className={`h-3.5 w-3.5 ${scholarshipRefreshing ? "animate-spin" : ""}`} />
               {scholarshipRefreshing ? "Rechecking" : "Recheck deadlines"}
@@ -448,7 +443,7 @@ export default function Scholarships() {
           {[
             { label: "Total Scholarships", value: scholarships.length, suffix: "" },
             { label: "Currently Open", value: openCount, suffix: "" },
-            { label: "Combined Value", value: Math.round(totalValue / 1000), suffix: "K+", prefix: "$" },
+            { label: "Combined Value", value: Math.round(totalValue / 1000), suffix: "K+", prefix: "$", text: totalValue >= 1_000_000 ? `$${(totalValue / 1_000_000).toFixed(1)}M+` : undefined },
             { label: "Closing Soon", value: closingSoon.length, suffix: "" },
           ].map((stat, i) => (
             <motion.div
@@ -462,7 +457,7 @@ export default function Scholarships() {
                 <ColumnHead>{stat.label}</ColumnHead>
                 <p className="mt-1.5">
                   <Figure size="sm" className="text-[1.6rem]">
-                    <AnimatedCounter target={stat.value} suffix={stat.suffix} prefix={stat.prefix} />
+                    {stat.text ?? <AnimatedCounter target={stat.value} suffix={stat.suffix} prefix={stat.prefix} />}
                   </Figure>
                 </p>
               </Panel>
@@ -553,7 +548,7 @@ export default function Scholarships() {
                   <motion.button
                     key={s.id}
                     onClick={() => setSelectedScholarship(s)}
-                    className="text-left p-3 rounded-lg bg-background border border-border hover:border-accent/50 transition-colors"
+                    className="aq-row text-left p-3 rounded-xl bg-background border border-border hover:border-accent/50 transition-colors"
                     initial={{ opacity: 0, x: -12 }}
                     animate={{ opacity: 1, x: 0 }}
                     transition={{ delay: 0.25 + i * 0.06, duration: 0.3, ease: [0.16, 1, 0.3, 1] }}
@@ -774,7 +769,7 @@ export default function Scholarships() {
                     const status = getScholarshipStatus(s.deadline);
                     return (
                       <button key={s.id} onClick={() => setSelectedScholarship(s)}
-                        className="text-left p-4 rounded-lg border border-border bg-card hover:border-accent/40 transition-all">
+                        className="aq-row text-left p-4 rounded-xl border border-border bg-card hover:border-accent/40 transition-all">
                         <div className="flex items-center gap-2 mb-2">
                           <ProviderLogo scholarship={s} size={32} />
                           <span className="font-medium text-sm text-foreground line-clamp-1">{s.name}</span>
@@ -993,7 +988,7 @@ export default function Scholarships() {
                         const checked = (checklist[s.id] || []).includes(item);
                         return (
                           <button key={item} onClick={() => toggleChecklistItem(s.id, item)}
-                            className={`flex items-center gap-2 w-full text-left text-sm p-2 rounded-lg border transition-all ${checked ? "bg-accent/10 border-accent/30 text-foreground" : "border-border text-muted-foreground hover:border-accent/30"}`}>
+                            className={`aq-row flex items-center gap-2 w-full text-left text-sm p-2 rounded-xl border transition-all ${checked ? "bg-accent/10 border-accent/30 text-foreground" : "border-border text-muted-foreground hover:border-accent/30"}`}>
                             <div className={`w-4 h-4 rounded border flex items-center justify-center shrink-0 ${checked ? "bg-accent border-accent" : "border-muted-foreground/40"}`}>
                               {checked && <CheckCircle2 className="h-3 w-3 text-accent-foreground" />}
                             </div>

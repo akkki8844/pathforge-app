@@ -237,8 +237,11 @@ async function loadHits(userId: string): Promise<Hit[]> {
   }
 
   // Opportunities catalogue
+  // A Set, not hits.some(): the catalogue runs to thousands of rows and a
+  // linear scan per row made opening search stall on slower machines.
+  const competitionIds = new Set((calendarMod?.competitionCalendar ?? []).map((c) => c.activityId));
   for (const a of catalogueMod?.activities ?? []) {
-    if (hits.some((h) => h.id === `comp:${a.id}`)) continue;
+    if (competitionIds.has(a.id)) continue;
     hits.push({
       id: `act:${a.id}`,
       group: "opportunities",
@@ -548,7 +551,7 @@ export function GlobalSearch() {
                       <button
                         type="button"
                         onClick={() => choose(current, false)}
-                        className="inline-flex items-center gap-1.5 rounded-md border border-border px-2.5 py-1.5 text-[12.5px] font-medium hover:bg-muted"
+                        className="aq-btn aq-gloss aq-white inline-flex items-center gap-1.5 rounded-full px-2.5 py-1.5 text-[12.5px] font-medium"
                       >
                         <Copy className="h-3.5 w-3.5" /> Copy details
                       </button>
@@ -558,7 +561,7 @@ export function GlobalSearch() {
                         href={current.url}
                         target="_blank"
                         rel="noreferrer"
-                        className="inline-flex items-center gap-1.5 rounded-md border border-border px-2.5 py-1.5 text-[12.5px] font-medium hover:bg-muted"
+                        className="aq-btn aq-gloss aq-white inline-flex items-center gap-1.5 rounded-full px-2.5 py-1.5 text-[12.5px] font-medium"
                       >
                         <ArrowUpRight className="h-3.5 w-3.5" /> Official page
                       </a>
@@ -567,7 +570,7 @@ export function GlobalSearch() {
                       <button
                         type="button"
                         onClick={() => choose(current, true)}
-                        className="inline-flex items-center gap-1.5 rounded-md border border-border px-2.5 py-1.5 text-[12.5px] font-medium hover:bg-muted"
+                        className="aq-btn aq-gloss aq-white inline-flex items-center gap-1.5 rounded-full px-2.5 py-1.5 text-[12.5px] font-medium"
                       >
                         Open in Pathforge
                       </button>

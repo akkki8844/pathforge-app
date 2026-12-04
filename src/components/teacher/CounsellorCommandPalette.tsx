@@ -13,6 +13,9 @@ import {
 import { useTeacherRoster } from "@/hooks/useTeacherRoster";
 import { COUNSELLOR_MAIN, COUNSELLOR_OTHER } from "@/lib/teacher/nav";
 import { OPEN_COMMAND_PALETTE } from "@/lib/teacher/commandPalette";
+import { studentName } from "@/lib/teacher/format";
+import { useCopilot } from "@/hooks/useCopilot";
+import { CopilotOrb } from "@/components/teacher/copilot/CopilotOrb";
 
 /**
  * Jump to anything, from anywhere in the workspace.
@@ -42,6 +45,7 @@ export function CounsellorCommandPalette() {
   const { students } = useTeacherRoster();
   const [open, setOpen] = useState(false);
   const [query, setQuery] = useState("");
+  const copilot = useCopilot();
 
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
@@ -119,6 +123,22 @@ export function CounsellorCommandPalette() {
         onValueChange={setQuery}
       />
       <CommandList>
+        {query.trim() && (
+          <CommandGroup heading="Copilot">
+            <CommandItem
+              value={`ask copilot ${query}`}
+              onSelect={() => {
+                setOpen(false);
+                setQuery("");
+                void copilot.ask(query);
+              }}
+            >
+              <CopilotOrb size={18} className="mr-2" />
+              <span className="truncate text-sm">Ask Copilot: {query.trim()}</span>
+            </CommandItem>
+          </CommandGroup>
+        )}
+
         <CommandEmpty>
           Nothing matches that. Students are searchable by name, email, school or
           intended major.
@@ -131,13 +151,13 @@ export function CounsellorCommandPalette() {
                 key={s.user_id}
                 // The value is what cmdk matches on. Everything searchable goes
                 // in so its own filter never contradicts the one above.
-                value={`${s.full_name ?? ""} ${s.email ?? ""} ${s.intended_major ?? ""} ${s.user_id}`}
+                value={`${s.full_name ?? ""} ${s.email ?? ""} ${s.intended_major ?? ""} ${s.high_school_name ?? ""} ${s.user_id}`}
                 onSelect={() => go(`/teacher/students/${s.user_id}`)}
               >
                 <div className="flex min-w-0 flex-1 items-center justify-between gap-3">
                   <div className="min-w-0">
                     <p className="truncate text-sm text-foreground">
-                      {s.full_name || s.email || "Unnamed student"}
+                      {studentName(s)}
                     </p>
                     <p className="truncate text-xs text-muted-foreground">
                       {[s.grade, s.intended_major].filter(Boolean).join(" · ") ||

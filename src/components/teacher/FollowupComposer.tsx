@@ -23,6 +23,7 @@ import { useToast } from "@/hooks/use-toast";
 import { useCounselorFollowups } from "@/hooks/useCounselorFollowups";
 import type { RosterStudent } from "@/hooks/useTeacherRoster";
 import { todayValue } from "@/lib/teacher/followups";
+import { studentName } from "@/lib/teacher/format";
 
 /**
  * "Chase this", from wherever the counsellor noticed it.
@@ -80,7 +81,7 @@ export function FollowupComposer({
   const sorted = useMemo(
     () =>
       [...students].sort((a, b) =>
-        (a.full_name || a.email || "").localeCompare(b.full_name || b.email || ""),
+        studentName(a).localeCompare(studentName(b)),
       ),
     [students],
   );
@@ -143,7 +144,7 @@ export function FollowupComposer({
                 <SelectContent>
                   {sorted.map((s) => (
                     <SelectItem key={s.user_id} value={s.user_id}>
-                      {s.full_name || s.email || "Unnamed student"}
+                      {studentName(s)}
                     </SelectItem>
                   ))}
                 </SelectContent>

@@ -1,4 +1,5 @@
 import { motion } from "framer-motion";
+import { SiteMark } from "@/components/SiteMark";
 
 const colleges = [
   { name: "Harvard", domain: "harvard.edu" },
@@ -60,12 +61,10 @@ export function CollegeLogosMarquee() {
               className="flex items-center gap-3 h-12 shrink-0 opacity-70 hover:opacity-100 transition-opacity"
               title={c.name}
             >
-              <img
-                src={`https://www.google.com/s2/favicons?domain=${c.domain}&sz=32`}
+              <SiteMark
+                domain={c.domain}
+                size={28}
                 alt={`${c.name} university logo`}
-                loading="lazy"
-                width={28}
-                height={28}
                 className="h-7 w-7 object-contain rounded-sm"
               />
               <span className="text-sm font-medium text-foreground/80 whitespace-nowrap">

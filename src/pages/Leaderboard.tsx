@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useState } from "react";
 import { Link } from "react-router-dom";
-import { motion, useReducedMotion } from "framer-motion";
+import { motion } from "framer-motion";
+import { useReducedMotion } from "@/hooks/useReducedMotion";
 import {
   ChevronLeft, ChevronRight, Flame, Gem, Globe, GraduationCap, Heart,
   School as SchoolIcon, Sparkles, Trophy,

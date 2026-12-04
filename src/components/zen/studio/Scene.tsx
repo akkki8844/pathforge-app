@@ -14,11 +14,20 @@ import { DirectorySign } from "./DirectorySign";
 import { Ambient } from "./Ambient";
 import { World } from "./World";
 import { Loft, Terrace } from "./Loft";
+import { Wing } from "./Wing";
+import { Upper } from "./Upper";
+import { UpperRooms } from "./UpperRooms";
+import { GroundFinish, UpperFinish } from "./Finish";
+import { Facade } from "./Facade";
+import { RoofDeck } from "./RoofDeck";
+import { Garden } from "./Garden";
 import { TerraceProps, Upstairs } from "./Upstairs";
-import { explore, orbitGoal, PRESETS, setPortrait, stepWalk, walkGoal } from "./explore";
-import { HOTSPOTS, INTRO_PATH, INTRO_TARGET, PORTRAIT_HOME, ROOM, SUN, VIEWS, type HotspotId, type View } from "./stage";
+import { layerOfHeight, sameSpace } from "./layout";
+import { explore, orbitGoal, PRESETS, setPortrait, stepWalk, walkFov, walkGoal } from "./explore";
+import { HOTSPOTS, INTRO_PATH, INTRO_TARGET, PORTRAIT_HOME, ROOM, SUN, UPPER_TOP, VIEWS, WING, type HotspotId, type View } from "./stage";
 import { cloudShade, type Anim } from "./anim";
 import { wind } from "./wind";
+import { sound } from "./audio";
 
 /* ------------------------------------------------------------- reveal root */
 
@@ -118,6 +127,9 @@ const SKY = [new THREE.Color("#3a4a7a"), new THREE.Color("#dde6fb")];
 const GROUND = [new THREE.Color("#20160e"), new THREE.Color("#e9dfcf")];
 const MOON = [new THREE.Color("#a9bcff"), new THREE.Color("#fff1dc")];
 const BG = [new THREE.Color("#040509"), new THREE.Color("#f3f1ec")];
+/** The sun and the sky's light at golden hour. */
+const SUN_WARM = new THREE.Color("#ffb878");
+const SKY_WARM = new THREE.Color("#ffd9b8");
 
 /**
  * One key light through the window: the moon at night, the afternoon sun by
@@ -138,11 +150,11 @@ function Lights({ anim }: { anim: Anim }) {
     const day = anim.day;
     if (moon.current) {
       moon.current.intensity = anim.moon * (1.7 + day * 2.6) * cloudShade(state.clock.elapsedTime, day);
-      moon.current.color.lerpColors(MOON[0], MOON[1], day);
+      moon.current.color.lerpColors(MOON[0], MOON[1], day).lerp(SUN_WARM, anim.warm * day * 0.8);
     }
     if (hemi.current) {
       hemi.current.intensity = 0.04 + anim.moon * (0.85 + day * 1.05);
-      hemi.current.color.lerpColors(SKY[0], SKY[1], day);
+      hemi.current.color.lerpColors(SKY[0], SKY[1], day).lerp(SKY_WARM, anim.warm * day * 0.6);
       hemi.current.groundColor.lerpColors(GROUND[0], GROUND[1], day);
     }
     if (shelf.current) shelf.current.intensity = anim.strip * 2.2 * (1 - day);
@@ -159,15 +171,15 @@ function Lights({ anim }: { anim: Anim }) {
         color="#a9bcff"
         intensity={0}
         castShadow
-        shadow-mapSize={[2048, 2048]}
+        shadow-mapSize={[3072, 3072]}
         shadow-bias={-0.0003}
         shadow-normalBias={0.03}
-        shadow-camera-left={-5}
-        shadow-camera-right={5}
-        shadow-camera-top={5}
-        shadow-camera-bottom={-5}
+        shadow-camera-left={-6.5}
+        shadow-camera-right={16}
+        shadow-camera-top={13}
+        shadow-camera-bottom={-6}
         shadow-camera-near={2}
-        shadow-camera-far={22}
+        shadow-camera-far={26}
       />
       <pointLight ref={shelf} position={[-3.5, 2.6, -1.8]} color="#ffb070" distance={5} decay={2} intensity={0} />
     </>
@@ -223,7 +235,7 @@ function pacer() {
 }
 
 const PITCH = [-0.12, 1.4] as const;
-const DIST = [2.2, 17] as const;
+const DIST = [2.2, 30] as const;
 
 function CameraRig({
   anim,
@@ -306,8 +318,9 @@ function CameraRig({
     let goalFov: number;
     if (walking) {
       stepWalk(dt);
+      explore.calm = reduced;
       walkGoal(goalPos, goalTgt);
-      goalFov = 70;
+      goalFov = walkFov();
     } else if (orbiting) {
       if (!explore.dragging && (explore.yawV !== 0 || explore.pitchV !== 0)) {
         explore.yaw += explore.yawV * dt;
@@ -405,10 +418,18 @@ function CameraRig({
       } else {
         // Settled: follow the goal closely. A live goal (a drag, a step)
         // is followed a little faster so the camera never feels tethered.
-        const k = 1 - Math.exp(-dt * (walking ? 30 : orbiting ? 13 : 10));
-        pos.current.lerp(goalPos, k);
-        tgt.current.lerp(goalTgt, k);
-        fov.current += (goalFov - fov.current) * k;
+        if (walking) {
+          // Looking is a hand on the mouse: it must land the same frame, or
+          // the view feels like it is swimming behind the cursor.
+          pos.current.copy(goalPos);
+          tgt.current.copy(goalTgt);
+          fov.current += (goalFov - fov.current) * (1 - Math.exp(-dt * 12));
+        } else {
+          const k = 1 - Math.exp(-dt * (orbiting ? 13 : 10));
+          pos.current.lerp(goalPos, k);
+          tgt.current.lerp(goalTgt, k);
+          fov.current += (goalFov - fov.current) * k;
+        }
       }
     }
 
@@ -438,12 +459,9 @@ function CameraRig({
     camera.position.y +=
       sway.current.y * amt.current.sway * 0.5 +
       (Math.sin(time * 0.23 + 0.7) * 0.5 + Math.sin(time * 0.47 + 2.1) * 0.5) * d * 0.6;
-    if (walking) {
-      // A footfall: the eye rises and falls a couple of centimetres as she walks.
-      const speed = Math.hypot(explore.walk.vx, explore.walk.vz);
-      camera.position.y += Math.sin(time * 7.5) * 0.012 * Math.min(1, speed);
-    }
     camera.lookAt(tgt.current);
+    // The lean of a strafe and the sway of a stride (see stepWalk).
+    if (walking && m.t >= 1 && !reduced) camera.rotateZ(explore.walk.roll);
 
     // Bank into turns: a small roll against the rate the aim swings
     // sideways, the way a camera on a crane leans through a move.
@@ -496,6 +514,12 @@ function ExploreInput({ view }: { view: View }) {
 
     const down = (e: PointerEvent) => {
       if (e.button > 2) return;
+      if (walking && e.pointerType === "mouse" && e.button === 0) {
+        // A click in the room captures the mouse, like a game; once captured,
+        // a click is "use" on whatever the crosshair is on.
+        if (explore.locked) explore.actions.interact = true;
+        else if (!explore.aimed) void el.requestPointerLock?.();
+      }
       pts.set(e.pointerId, { x: e.clientX, y: e.clientY });
       if (pts.size === 1) {
         explore.moved = false;
@@ -510,6 +534,13 @@ function ExploreInput({ view }: { view: View }) {
       }
     };
     const move = (e: PointerEvent) => {
+      if (walking && explore.locked) {
+        // Captured mouse: raw movement turns the head, no button needed.
+        const w = explore.walk;
+        w.yaw -= e.movementX * 0.0022;
+        w.pitch = THREE.MathUtils.clamp(w.pitch - e.movementY * 0.0022, -1.3, 1.3);
+        return;
+      }
       const p = pts.get(e.pointerId);
       if (!p) return;
       const dx = e.clientX - p.x;
@@ -540,7 +571,7 @@ function ExploreInput({ view }: { view: View }) {
         const s = explore.dist * 0.0014;
         const c = Math.cos(explore.yaw);
         const sn = Math.sin(explore.yaw);
-        explore.pivot.x = THREE.MathUtils.clamp(explore.pivot.x - c * dx * s, -9, 9);
+        explore.pivot.x = THREE.MathUtils.clamp(explore.pivot.x - c * dx * s, -9, 19);
         explore.pivot.z = THREE.MathUtils.clamp(explore.pivot.z + sn * dx * s, -6, 12);
         explore.pivot.y = THREE.MathUtils.clamp(explore.pivot.y + dy * s, 0.3, 5.2);
       } else {
@@ -583,17 +614,35 @@ function ExploreInput({ view }: { view: View }) {
     const key = (e: KeyboardEvent, isDown: boolean) => {
       if (!walking || typing(e.target) || e.ctrlKey || e.metaKey || e.altKey) return;
       const k = e.key.toLowerCase();
-      if (!["w", "a", "s", "d", "arrowup", "arrowdown", "arrowleft", "arrowright", "shift"].includes(k)) return;
+      if (k === " ") {
+        // Space hops (and must never press a button that still has focus).
+        e.preventDefault();
+        if (isDown && !e.repeat) explore.actions.jump = true;
+        return;
+      }
+      if (k === "e") {
+        if (isDown && !e.repeat) explore.actions.interact = true;
+        return;
+      }
+      if (!["w", "a", "s", "d", "c", "arrowup", "arrowdown", "arrowleft", "arrowright", "shift"].includes(k)) return;
       if (isDown) explore.keys.add(k);
       else explore.keys.delete(k);
     };
     const kd = (e: KeyboardEvent) => key(e, true);
     const ku = (e: KeyboardEvent) => key(e, false);
     const clear = () => explore.keys.clear();
+    const lockChange = () => {
+      explore.locked = document.pointerLockElement === el;
+      if (explore.locked) explore.aimed = false;
+    };
+    document.addEventListener("pointerlockchange", lockChange);
     window.addEventListener("keydown", kd);
     window.addEventListener("keyup", ku);
     window.addEventListener("blur", clear);
     return () => {
+      document.removeEventListener("pointerlockchange", lockChange);
+      if (document.pointerLockElement === el) document.exitPointerLock?.();
+      explore.locked = false;
       el.removeEventListener("pointerdown", down);
       window.removeEventListener("pointermove", move);
       window.removeEventListener("pointerup", up);
@@ -639,20 +688,23 @@ function Hotspots({
             position={h.center}
             onPointerOver={(e: ThreeEvent<PointerEvent>) => {
               e.stopPropagation();
-              if (explore.dragging) return;
+              if (explore.dragging || explore.locked) return;
               hovered.current = id;
+              explore.aimed = true;
               onHover(id);
             }}
             onPointerOut={() => {
               if (hovered.current === id) {
                 hovered.current = null;
+                explore.aimed = false;
                 onHover(null);
               }
             }}
             onClick={(e: ThreeEvent<MouseEvent>) => {
               e.stopPropagation();
-              // The release of a drag is not a click.
-              if (explore.moved) return;
+              // The release of a drag is not a click, nor is a click that
+              // only captured the mouse (the crosshair does the aiming then).
+              if (explore.moved || explore.locked) return;
               onActivate(id);
             }}
           >
@@ -733,25 +785,201 @@ function HoverTracker({ hover, frame }: { hover: HotspotId | null; frame: React.
   return null;
 }
 
+/* --------------------------------------------------------- walk targeting */
+
+const aimDir = new THREE.Vector3();
+const toC = new THREE.Vector3();
+/** How far, horizontally, from the edge of an object she can still use it. */
+const REACH = 2.3;
+
+/**
+ * What the walker would use if she pressed E (or clicked, mouse captured, or
+ * pressed X on a pad): the object nearest the middle of the screen and within
+ * arm's reach. It is shown with the same hatched frame the pointer's hover
+ * uses; a pointer that is itself over something wins, so the two never fight.
+ */
+function WalkTarget({
+  onTarget,
+  onActivate,
+}: {
+  onTarget: (id: HotspotId | null) => void;
+  onActivate: (id: HotspotId) => void;
+}) {
+  const camera = useThree((s) => s.camera);
+  const emitted = useRef<HotspotId | null | undefined>(undefined);
+  useEffect(
+    () => () => {
+      if (emitted.current) onTarget(null);
+      emitted.current = undefined;
+    },
+    [onTarget],
+  );
+  useFrame(() => {
+    let best: HotspotId | null = null;
+    const layer = explore.walk.layer;
+    if (layer !== 1) {
+      camera.getWorldDirection(aimDir);
+      const eye = camera.position;
+      let bestScore = Infinity;
+      for (const id of Object.keys(HOTSPOTS) as HotspotId[]) {
+        const { center: c, size: sz } = HOTSPOTS[id];
+        toC.set(c[0] - eye.x, c[1] - eye.y, c[2] - eye.z);
+        const d = toC.length();
+        if (layerOfHeight(c[1]) !== layer) continue;
+        if (!sameSpace(eye.x, eye.z, c[0], c[2], layer)) continue;
+        const flat = Math.max(0, Math.hypot(toC.x, toC.z) - 0.5 * Math.max(sz[0], sz[2]));
+        if (flat > REACH) continue;
+        const along = toC.dot(aimDir);
+        if (along <= 0.05) continue;
+        const perp = Math.sqrt(Math.max(0, d * d - along * along));
+        if (perp > 0.4 * Math.hypot(sz[0], sz[1], sz[2]) + 0.12 * d) continue;
+        const score = flat + perp * 1.2;
+        if (score < bestScore) {
+          bestScore = score;
+          best = id;
+        }
+      }
+    }
+    explore.target = best;
+    if (explore.actions.interact) {
+      explore.actions.interact = false;
+      if (best) onActivate(best);
+    }
+    // While the pointer is over something, it owns the frame.
+    if (explore.aimed) {
+      emitted.current = undefined;
+      return;
+    }
+    if (best !== emitted.current) {
+      emitted.current = best;
+      onTarget(best);
+    }
+  });
+  return null;
+}
+
 /* ------------------------------------------------------------------ uniforms */
 
 const LINE = [new THREE.Color("#c9d5ff"), new THREE.Color("#3552c4")];
 
+/** Beyond this distance from the middle of the house, its walls stay up. */
+const CLOSE_AT = 22;
+
+/** Bounding radius, in metres, under which a mesh counts as small. */
+const SMALL_R = 0.28;
+
+/**
+ * Far away, small things are a pixel or two: the mugs, lamps, vases and plants
+ * on every surface. Past the point where the house closes up they are hidden,
+ * which takes a large share of the triangles and draw calls out of the frame.
+ *
+ * The list is built once, the first time the camera goes that far, and only
+ * what was visible then is hidden, so coming back never turns on something
+ * another part of the room had switched off. Anything that moves or is drawn
+ * by its own shader (`pfDynamic`, `pfSkip`) is left alone.
+ */
+function FarLod() {
+  const scene = useThree((s) => s.scene);
+  const small = useRef<THREE.Object3D[] | null>(null);
+  const hiddenNow = useRef<THREE.Object3D[]>([]);
+  const far = useRef(false);
+  const sphere = useMemo(() => new THREE.Sphere(), []);
+  const scale = useMemo(() => new THREE.Vector3(), []);
+  const turn = useMemo(() => new THREE.Quaternion(), []);
+
+  useEffect(
+    () => () => {
+      for (const o of hiddenNow.current) o.visible = true;
+    },
+    []
+  );
+
+  useFrame((state) => {
+    const c = state.camera.position;
+    const d = Math.hypot(c.x - 5, c.y - 3, c.z - 1.5);
+    // A little hysteresis, so hovering at the edge does not flicker.
+    const want = far.current ? d > CLOSE_AT - 2 : d > CLOSE_AT + 2;
+    if (want === far.current) return;
+    far.current = want;
+
+    if (!want) {
+      for (const o of hiddenNow.current) o.visible = true;
+      hiddenNow.current = [];
+      return;
+    }
+
+    if (!small.current) {
+      const list: THREE.Object3D[] = [];
+      scene.traverse((o) => {
+        const m = o as THREE.Mesh;
+        if (!m.isMesh || (m as THREE.InstancedMesh).isInstancedMesh || (m as THREE.SkinnedMesh).isSkinnedMesh) return;
+        if (!m.geometry?.attributes.position) return;
+        for (let p: THREE.Object3D | null = o; p; p = p.parent) {
+          if (p.userData.pfSkip || p.userData.pfTwin || p.userData.pfDynamic) return;
+        }
+        if (!m.geometry.boundingSphere) m.geometry.computeBoundingSphere();
+        m.matrixWorld.decompose(sphere.center, turn, scale);
+        const r = (m.geometry.boundingSphere as THREE.Sphere).radius * Math.max(scale.x, scale.y, scale.z);
+        // Small by size, and more than a few flat faces (a lampshade is a lamp).
+        if (r < SMALL_R && m.geometry.attributes.position.count > 40) list.push(o);
+      });
+      small.current = list;
+    }
+
+    const now: THREE.Object3D[] = [];
+    for (const o of small.current) {
+      if (!o.visible) continue;
+      o.visible = false;
+      now.push(o);
+    }
+    hiddenNow.current = now;
+  });
+  return null;
+}
+
+/** Whether a point is out of doors: beyond the walls, or on the roof terrace or balcony. */
+function outdoors(x: number, y: number, z: number) {
+  const inFootprint = x > -ROOM.halfW - 0.2 && x < WING.x1 + 0.2 && z > ROOM.back - 0.2 && z < ROOM.front + 0.2;
+  if (!inFootprint) return true;
+  if (y > 4.9 && x > ROOM.halfW + 0.2) return true; // the roof terrace
+  return false;
+}
+
 function Sync({ anim }: { anim: Anim }) {
+  const tick = useRef(0);
   useFrame((state, dt) => {
+    if (++tick.current % 8 === 0) {
+      const c = state.camera.position;
+      const upstairsBalcony = c.z > ROOM.front && c.y > 4.9;
+      sound.setPlace(outdoors(c.x, c.y, c.z) || upstairsBalcony ? 1 : 0);
+    }
     // Whichever wall the camera is outside of dissolves; the room can be
     // turned all the way round.
     wind.uWindTime.value = state.clock.elapsedTime;
     wind.uWindAmp.value = 1 + anim.rain * 0.9;
     const c = state.camera.position;
     const m = 0.06;
+    // From far enough away the house closes up and reads as a house; closer in,
+    // whichever walls are in the way dissolve, like a dollhouse.
+    const far = Math.hypot(c.x - 5, c.y - 3, c.z - 1.5) > CLOSE_AT;
+    // Over the roof terrace itself (or just above it) the deck is solid; seen
+    // from steeply above, from outside, it dissolves and the commons shows.
+    const onTerrace = c.x > ROOM.halfW && c.x < WING.x1 + 0.7 && c.z > ROOM.back - 0.5 && c.z < ROOM.front + 0.5 && c.y > 4.7 && c.y < 8.2;
+    const steep = Math.atan2(c.y - 4.98, Math.max(0.01, Math.hypot(c.x - 9.8, c.z - 1.5))) > 0.62;
     stepCutaway(
       {
-        back: c.z < ROOM.back - m,
-        left: c.x < -ROOM.halfW - m,
-        right: c.x > ROOM.halfW + m,
-        front: c.z > ROOM.front + m,
-        top: c.y > ROOM.height - m,
+        back: !far && c.z < ROOM.back - m,
+        left: !far && c.x < -ROOM.halfW - m,
+        right: !far && c.x > WING.x1 + m,
+        front: !far && c.z > ROOM.front + m,
+        top: !far && c.y > ROOM.height - m,
+        // The upper storey: its east face looks onto the commons' roof; its roof
+        // goes when the camera is above it; its partitions ghost whenever the
+        // camera is outside the building.
+        uright: !far && c.x > ROOM.halfW + m,
+        roof: !far && c.y > UPPER_TOP - m,
+        inner: !far && (c.x < -ROOM.halfW - m || c.x > ROOM.halfW + m || c.z < ROOM.back - m || c.z > ROOM.front + m || c.y > UPPER_TOP - m),
+        roofc: !far && !onTerrace && steep && c.y > 5.2,
       },
       Math.min(dt, 0.1),
     );
@@ -784,6 +1012,8 @@ export type SceneProps = {
   frame: React.RefObject<HTMLDivElement>;
   onHover: (id: HotspotId | null) => void;
   onActivate: (id: HotspotId) => void;
+  /** What the walker is aiming at, if anything (see WalkTarget). */
+  onWalkTarget: (id: HotspotId | null) => void;
   onReady: () => void;
   /** Which lighting the reflections are baked for; flips at the end of a dusk or dawn. */
   daylight: boolean;
@@ -794,6 +1024,7 @@ export const Scene = memo(function Scene(p: SceneProps) {
     <>
       <color attach="background" args={["#040509"]} />
       <Sync anim={p.anim} />
+      <FarLod />
       <StaticShadows />
       {p.daylight ? (
         <Environment key="day" resolution={128} frames={1}>
@@ -814,6 +1045,14 @@ export const Scene = memo(function Scene(p: SceneProps) {
       <RevealRoot onReady={p.onReady}>
         <Room anim={p.anim} />
         <Loft anim={p.anim} />
+        <Wing anim={p.anim} />
+        <GroundFinish anim={p.anim} />
+        <Upper anim={p.anim} />
+        <UpperRooms anim={p.anim} />
+        <UpperFinish anim={p.anim} />
+        <Facade anim={p.anim} />
+        <RoofDeck anim={p.anim} />
+        <Garden anim={p.anim} />
         <Terrace anim={p.anim} />
         <Upstairs anim={p.anim} />
         <TerraceProps />
@@ -828,6 +1067,7 @@ export const Scene = memo(function Scene(p: SceneProps) {
       <Ambient anim={p.anim} />
       <Hotspots enabled={p.interactive} onHover={p.onHover} onActivate={p.onActivate} />
       <HoverTracker hover={p.hover} frame={p.frame} />
+      {p.view === "walk" && <WalkTarget onTarget={p.onWalkTarget} onActivate={p.onActivate} />}
       <CameraRig anim={p.anim} view={p.view} pointer={p.pointer} reduced={p.reduced} />
       <ExploreInput view={p.view} />
       <Effects bloom={p.lowPower ? 0.5 : 0.62} anim={p.anim} lowPower={p.lowPower} />

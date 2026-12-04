@@ -4,7 +4,7 @@ import { createClient } from "https://esm.sh/@supabase/supabase-js@2.45.0";
 const corsHeaders = {
   "Access-Control-Allow-Origin": "*",
   "Access-Control-Allow-Headers":
-    "authorization, x-client-info, apikey, content-type",
+    "authorization, x-client-info, apikey, content-type, x-supabase-client-platform, x-supabase-client-platform-version, x-supabase-client-runtime, x-supabase-client-runtime-version",
 };
 
 Deno.serve(async (req) => {
@@ -33,7 +33,7 @@ Deno.serve(async (req) => {
 
     const { code } = await req.json().catch(() => ({} as { code?: string }));
     const normalized = (code || "").toString().trim().toUpperCase();
-    if (!/^[A-Z0-9]{6}$/.test(normalized)) {
+    if (!/^[A-Z0-9]{6,10}$/.test(normalized)) {
       return new Response(JSON.stringify({ error: "Invalid invite code" }), {
         status: 400, headers: { ...corsHeaders, "Content-Type": "application/json" },
       });

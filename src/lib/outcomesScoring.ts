@@ -646,17 +646,26 @@ export const BAND_LABEL: Record<ReadinessBand, string> = {
 };
 
 /*
- * Two inks and one warning hue, in that order of severity. The previous ramp
- * spent a different saturated colour on each of the four bands, which read as
- * a traffic light bolted to a page that is otherwise set like a document — and
- * it collided with the blue this page already uses for eyebrows, ledger figures
- * and every bar fill.
+ * One ink at four strengths. No hue at all.
+ *
+ * The ramp before this spent a saturated colour per band, then a later pass
+ * cut it to two inks and an amber. Amber was still a second hue, and it landed
+ * on the largest figure on the page, so a weak reading was the brightest thing
+ * on screen and the accent this page reserves for measured quantities had to
+ * compete with it. The band is already stated in words next to the figure and
+ * drawn on the scale beneath it; colour was saying it a third time.
+ *
+ * So the figure is ink at every band. Lifting it off the page for the weak
+ * ones was tried and was worse: the number is the first thing on the page and
+ * a greyed-out headline reads as disabled, not as low. The band is said in
+ * words beside the figure and drawn on the scale under it, which is twice
+ * already.
  */
 export const BAND_TONE: Record<ReadinessBand, string> = {
   at: "text-foreground",
-  near: "text-primary",
-  below: "text-muted-foreground",
-  far: "text-amber-700 dark:text-amber-400",
+  near: "text-foreground",
+  below: "text-foreground",
+  far: "text-foreground",
 };
 
 /**

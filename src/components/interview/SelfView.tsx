@@ -24,6 +24,7 @@ export function SelfView({
   micOn,
   levelRef,
   listening,
+  notice,
   className,
 }: {
   stream: MediaStream | null;
@@ -32,6 +33,8 @@ export function SelfView({
   levelRef: React.MutableRefObject<number>;
   /** True while it is genuinely the candidate's turn. */
   listening: boolean;
+  /** A short line over the preview, for things they should know ("You're out of frame"). */
+  notice?: string | null;
   className?: string;
 }) {
   const videoRef = useRef<HTMLVideoElement | null>(null);
@@ -88,6 +91,12 @@ export function SelfView({
           <span className="font-display text-[10px] font-bold uppercase tracking-[0.14em]">
             Camera off
           </span>
+        </div>
+      )}
+
+      {notice && (
+        <div className="absolute inset-x-0 top-0 z-10 bg-black/60 px-2 py-1 text-center text-[11px] font-medium text-white/90">
+          {notice}
         </div>
       )}
 

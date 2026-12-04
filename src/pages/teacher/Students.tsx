@@ -32,6 +32,7 @@ import { useToast } from "@/hooks/use-toast";
 import { downloadRosterCsv } from "@/lib/teacher/exportRoster";
 
 import { CollegeLogo } from "@/components/CollegeLogo";
+import { gradeLabel, studentName } from "@/lib/teacher/format";
 type SortField = "name" | "score" | "grade" | "status";
 type SortDir = "asc" | "desc";
 
@@ -78,7 +79,7 @@ export default function TeacherStudents() {
 
     list = [...list].sort((a, b) => {
       let cmp = 0;
-      if (sortField === "name") cmp = (a.full_name || a.email || "").localeCompare(b.full_name || b.email || "");
+      if (sortField === "name") cmp = studentName(a).localeCompare(studentName(b));
       else if (sortField === "score") cmp = a.overall_score - b.overall_score;
       else if (sortField === "grade") cmp = (a.grade || "").localeCompare(b.grade || "");
       else if (sortField === "status") cmp = priorityRank(a.status) - priorityRank(b.status);
@@ -293,11 +294,11 @@ export default function TeacherStudents() {
                         <td className="p-3">
                           <Link to={`/teacher/students/${s.user_id}`} className="flex items-center gap-3 group">
                             <div className="w-8 h-8 rounded-full bg-accent/10 flex items-center justify-center text-accent text-xs font-bold shrink-0">
-                              {(s.full_name || s.email || "?")[0].toUpperCase()}
+                              {studentName(s)[0].toUpperCase()}
                             </div>
                             <div>
                               <p className="font-medium text-foreground group-hover:text-accent transition-colors">
-                                {s.full_name || s.email || "Student"}
+                                {studentName(s)}
                               </p>
                               {s.email && s.full_name && (
                                 <p className="text-xs text-muted-foreground">{s.email}</p>
@@ -305,7 +306,7 @@ export default function TeacherStudents() {
                             </div>
                           </Link>
                         </td>
-                        <td className="p-3 text-muted-foreground hidden md:table-cell">{s.grade || "—"}</td>
+                        <td className="p-3 text-muted-foreground hidden md:table-cell">{s.grade ? gradeLabel(s.grade) : "—"}</td>
                         <td className="p-3 text-muted-foreground hidden lg:table-cell">
                           <span className="flex items-center gap-2">
                             {s.high_school_name && (

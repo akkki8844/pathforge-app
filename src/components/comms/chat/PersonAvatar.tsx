@@ -47,6 +47,7 @@ export function PersonAvatar({
         <PathforgeAvatar
           stored={person?.avatar_url}
           seed={person?.user_id ?? displayName(person)}
+          name={displayName(person)}
           size={px}
           className="h-full w-full"
         />

@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
 import { counsellorDb } from "@/integrations/supabase/counsellor";
 import { useAuth } from "@/contexts/AuthContext";
+import { useCounsellorChanged } from "@/hooks/useCopilot";
 
 /**
  * The two queues a counsellor is personally the bottleneck for: essays waiting
@@ -44,11 +45,14 @@ export function useCounsellorQueue(studentIds: string[]) {
   const [essays, setEssays] = useState<PendingEssay[]>([]);
   const [meetings, setMeetings] = useState<UpcomingMeeting[]>([]);
   const [loading, setLoading] = useState(true);
+  /** Set when the essay table could not be read, so "0 waiting" is not shown as fact. */
+  const [essayError, setEssayError] = useState<string | null>(null);
 
   // Joined rather than passed as an array: the caller rebuilds `studentIds`
   // on every roster render, and a new array identity would re-fire this on
   // every one of them.
   const idKey = studentIds.join(",");
+  const changed = useCounsellorChanged();
 
   useEffect(() => {
     if (!user || !isTeacher || !teacherProfile?.verified) {
@@ -92,6 +96,7 @@ export function useCounsellorQueue(studentIds: string[]) {
 
       if (cancelled) return;
 
+      setEssayError(essayRes.error ? essayRes.error.message : null);
       setEssays(
         (essayRes.data ?? [])
           // The query already excludes "reviewed", but the row type covers
@@ -126,7 +131,7 @@ export function useCounsellorQueue(studentIds: string[]) {
     return () => {
       cancelled = true;
     };
-  }, [user, isTeacher, teacherProfile?.verified, idKey]);
+  }, [user, isTeacher, teacherProfile?.verified, idKey, changed]);
 
-  return { essays, meetings, loading };
+  return { essays, meetings, loading, essayError };
 }

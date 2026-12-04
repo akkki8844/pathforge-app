@@ -1,4 +1,5 @@
 import { useMemo, useState } from "react";
+import { studentName } from "@/lib/teacher/format";
 import { Link } from "react-router-dom";
 import { CalendarClock, FileText } from "lucide-react";
 import { cn } from "@/lib/utils";
@@ -30,9 +31,7 @@ const T = {
   note: "text-[12.5px] font-normal leading-[1.5] tracking-[-0.003em]",
 } as const;
 
-function displayName(s: { full_name: string | null; email: string | null }): string {
-  return s.full_name || s.email || "Student";
-}
+const displayName = studentName;
 
 // ── Where the cohort is applying ──────────────────────────────────────
 
@@ -63,11 +62,11 @@ export function ApplyingCard({
     <Rise delay={0.05}>
       <Card>
         <CardHead
-          title="Where they're applying"
+          title="Where they're aiming"
           sub={
             tallies.length === 0
               ? "Universities appear here as students add them to their own target list."
-              : `${tallies.length} ${tallies.length === 1 ? "university" : "universities"} named across ${withTargets} of ${students.length} students.`
+              : `${tallies.length} ${tallies.length === 1 ? "university" : "universities"} on target lists across ${withTargets} of ${students.length} students. Started applications are on the Applications page.`
           }
           to="/teacher/applications"
           action="Applications"
@@ -216,11 +215,14 @@ export function QueueCard({
   meetings,
   students,
   loading,
+  essayError = null,
 }: {
   essays: PendingEssay[];
   meetings: UpcomingMeeting[];
   students: RosterStudent[];
   loading: boolean;
+  /** The queue could not be read; say so rather than claim it is empty. */
+  essayError?: string | null;
 }) {
   const nameMap = useMemo(
     () => new Map(students.map((s) => [s.user_id, displayName(s)])),
@@ -235,7 +237,9 @@ export function QueueCard({
         <CardHead
           title="On your desk"
           sub={
-            essays.length === 0 && meetings.length === 0
+            essayError
+              ? "The essay queue could not be loaded, so drafts may be waiting."
+              : essays.length === 0 && meetings.length === 0
               ? "Nothing is waiting on you right now."
               : `${essays.length} draft${essays.length === 1 ? "" : "s"} to read${
                   oldest >= 3 ? `, oldest waiting ${oldest} days` : ""
@@ -252,6 +256,10 @@ export function QueueCard({
             </p>
             {loading ? (
               <p className={cn("mt-3 text-muted-foreground", T.body)}>Loading…</p>
+            ) : essayError ? (
+              <p className={cn("mt-3 text-destructive", T.body)}>
+                Couldn't load drafts. Refresh, or open the Essays page.
+              </p>
             ) : essays.length === 0 ? (
               <p className={cn("mt-3 text-muted-foreground", T.body)}>
                 No drafts in the queue.

@@ -26,6 +26,16 @@ export type Anim = {
   rain: number;
   /** Daylight, 0..1: 1 is the sunlit studio, 0 the night-time one. */
   day: number;
+  /** The fire in the commons' hearth, 0..1. */
+  fire: number;
+  /** Steam off the tea while a break is running, 0..1. */
+  tea: number;
+  /** Golden hour, 0..1: the day's light turned warm (low sun, peach sky). */
+  warm: number;
+  /** The bedside lamp, 0..1: on by default, the student can switch it. */
+  bed: number;
+  /** The fire bowl on the roof terrace, 0..1. */
+  pit: number;
   /** Depth of field, 0..1, and the distance it is focused at (m). The camera writes both. */
   dof: number;
   focus: number;
@@ -48,6 +58,11 @@ export const createAnim = (): Anim => ({
   pet: 0,
   rain: 0,
   day: 1,
+  fire: 0,
+  tea: 0,
+  warm: 0,
+  bed: 1,
+  pit: 0,
   dof: 0,
   focus: 2,
   settled: 0,
@@ -63,5 +78,5 @@ export const cloudShade = (t: number, day: number) => {
 };
 
 /** Room height plus headroom: a scan here has passed everything. */
-export const TOP = 5.7;
+export const TOP = 8.6;
 export const BOTTOM = -0.5;

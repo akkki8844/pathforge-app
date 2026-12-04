@@ -37,21 +37,26 @@ serve(async (req) => {
       });
     }
 
+    const safeTitle = String(title).slice(0, 120);
+    // Only the slides we actually render are persisted, so content_json and the
+    // generated deck can never disagree.
+    const usedSlides = slides.slice(0, 30);
+
     const pptx = new PptxGenJS();
     pptx.layout = "LAYOUT_WIDE";
-    pptx.title = String(title).slice(0, 120);
+    pptx.title = safeTitle;
 
     // Title slide
     const cover = pptx.addSlide();
     cover.background = { color: "0F172A" };
-    cover.addText(String(title).slice(0, 120), {
+    cover.addText(safeTitle, {
       x: 0.5, y: 2.2, w: 12.3, h: 1.5, fontSize: 44, bold: true, color: "FFFFFF", fontFace: "Calibri",
     });
     cover.addText("Pathforge Advisor", {
       x: 0.5, y: 3.8, w: 12.3, h: 0.4, fontSize: 16, color: "94A3B8", fontFace: "Calibri",
     });
 
-    for (const s of slides.slice(0, 30)) {
+    for (const s of usedSlides) {
       const slide = pptx.addSlide();
       slide.background = { color: "FFFFFF" };
       slide.addText(String(s.heading || "Untitled").slice(0, 120), {
@@ -69,7 +74,7 @@ serve(async (req) => {
     const blob = await (pptx as any).write({ outputType: "uint8array" });
     const bytes: Uint8Array = blob instanceof Uint8Array ? blob : new Uint8Array(blob);
 
-    const path = `${auth.userId}/${crypto.randomUUID()}/${title.replace(/[^a-z0-9-_ ]/gi, "").trim() || "deck"}.pptx`;
+    const path = `${auth.userId}/${crypto.randomUUID()}/${safeTitle.replace(/[^a-z0-9-_ ]/gi, "").trim() || "deck"}.pptx`;
     const supabase = createClient(
       Deno.env.get("SUPABASE_URL")!, Deno.env.get("SUPABASE_ANON_KEY")!,
       { global: { headers: { Authorization: auth.authHeader } } },
@@ -82,7 +87,7 @@ serve(async (req) => {
 
     const { data: row, error: insErr } = await supabase.from("advisor_artifacts").insert({
       user_id: auth.userId, conversation_id: conversationId || null,
-      kind: "slides", title, content_json: { slides },
+      kind: "slides", title: safeTitle, content_json: { slides: usedSlides },
       file_path: path, file_mime: mime,
     }).select().single();
     if (insErr) throw insErr;

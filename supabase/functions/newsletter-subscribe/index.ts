@@ -1,3 +1,4 @@
+import { sendAppEmail } from "../_shared/send-app-email.ts";
 import { serve } from "https://deno.land/std@0.168.0/http/server.ts";
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
 
@@ -80,28 +81,31 @@ serve(async (req) => {
     //   already enforces a per-email cooldown).
     const { data: existing } = await supabase
       .from("newsletter_subscribers")
-      .select("id, confirmed_at")
+      .select("id, confirmed_at, confirmation_token")
       .eq("email", cleaned)
       .maybeSingle();
 
-    if (existing?.confirmed_at) {
-      // Address is already an opted-in subscriber. Respond OK without sending
-      // anything new.
-      return new Response(JSON.stringify({ ok: true, alreadySubscribed: true }), {
+    // Confirmed or already-pending addresses get no email from this public
+    // form, so visitors cannot use it to send messages to someone else.
+    if (existing) {
+      // Keep the public response indistinguishable from a new or pending
+      // subscription so callers cannot test whether an address is subscribed.
+      return new Response(JSON.stringify({ ok: true, pendingConfirmation: true }), {
         headers: { ...corsHeaders, "Content-Type": "application/json" },
       });
     }
 
-    const token = generateToken();
+    let token = generateToken();
     const nowIso = new Date().toISOString();
 
-    if (existing) {
-      const { error: updErr } = await supabase
-        .from("newsletter_subscribers")
-        .update({ confirmation_token: token, confirmation_sent_at: nowIso })
-        .eq("id", existing.id);
-      if (updErr) console.error("subscribe update error:", updErr);
-    } else {
+    // A failed write here must not report success — the previous version
+    // logged the DB error and still returned `{ ok: true }`, so a broken
+    // insert (bad column, RLS, whatever) told every visitor they were signed
+    // up while nothing was ever recorded.
+    // A pending row is never modified by an anonymous caller: rotating its
+    // token here would let anyone invalidate a victim's outstanding link.
+    // We simply re-send the link that already exists.
+    {
       const { error: insertError } = await supabase
         .from("newsletter_subscribers")
         .insert({
@@ -110,28 +114,31 @@ serve(async (req) => {
           confirmation_token: token,
           confirmation_sent_at: nowIso,
         });
-      if (insertError) console.error("subscribe insert error:", insertError);
+      if (insertError) {
+        console.error("subscribe insert error:", insertError);
+        return new Response(JSON.stringify({ error: "Could not save your subscription" }), {
+          status: 500, headers: { ...corsHeaders, "Content-Type": "application/json" },
+        });
+      }
     }
 
-    const projectId = Deno.env.get("SUPABASE_URL")!.match(/https:\/\/([^.]+)\./)?.[1];
-    const confirmUrl = `https://${projectId}.functions.supabase.co/newsletter-confirm?token=${encodeURIComponent(token)}`;
+    // Use the canonical functions URL derived from SUPABASE_URL. The legacy
+    // `<ref>.functions.supabase.co` host is not guaranteed to be routed, and a
+    // dead confirm link means nobody can ever complete double opt-in.
+    const confirmUrl = `${Deno.env.get("SUPABASE_URL")!.replace(/\/+$/, "")}/functions/v1/newsletter-confirm?token=${encodeURIComponent(token)}`;
 
     // Send a confirmation email (double opt-in). Welcome email is only sent
     // after the address owner clicks the confirmation link.
-    const { error: emailError } = await supabase.functions.invoke(
-      "send-transactional-email",
-      {
-        body: {
-          templateName: "newsletter-confirm",
-          recipientEmail: cleaned,
-          // Per-day idempotency so repeated requests collapse into one send
-          // and cannot spam a victim's inbox even across cold starts.
-          idempotencyKey: `newsletter-confirm-${cleaned}-${nowIso.slice(0, 10)}`,
-          data: { confirmUrl },
-        },
-      },
-    );
-    if (emailError) console.error("newsletter confirmation email error:", emailError);
+    try {
+      await sendAppEmail("newsletter-confirm", cleaned, {
+        // Per-day idempotency so repeated requests collapse into one send
+        // and cannot spam a victim's inbox even across cold starts.
+        idempotencyKey: `newsletter-confirm-${cleaned}-${nowIso.slice(0, 10)}`,
+        templateData: { confirmUrl },
+      });
+    } catch (emailError) {
+      console.error("newsletter confirmation email error:", emailError);
+    }
 
     return new Response(JSON.stringify({ ok: true, pendingConfirmation: true }), {
       headers: { ...corsHeaders, "Content-Type": "application/json" },

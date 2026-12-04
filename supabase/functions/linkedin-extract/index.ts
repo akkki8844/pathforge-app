@@ -1,5 +1,6 @@
 // deno-lint-ignore-file no-explicit-any
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2.45.0";
+import { callAIGatewayWithFallback } from "../_shared/aiGateway.ts";
 
 const corsHeaders = {
   "Access-Control-Allow-Origin": "*",
@@ -44,6 +45,16 @@ Deno.serve(async (req) => {
     const { data: { user }, error: userErr } = await sbAuth.auth.getUser();
     if (userErr || !user) return json({ error: "Unauthorized" }, 401);
 
+    // Read the effective plan server-side (including expiry and admin grants).
+    // Never trust the caller's plan or the Resume page's client-only gate.
+    const { data: credits, error: entitlementError } = await sbAuth.rpc("get_credits");
+    if (entitlementError || !credits) return json({ error: "Could not verify plan access" }, 503);
+    const { data: rank, error: rankError } = await sbAuth.rpc("plan_rank", { _plan: credits.plan });
+    if (rankError) return json({ error: "Could not verify plan access" }, 503);
+    if (!credits.is_admin && !(typeof rank === "number" && rank >= 1)) {
+      return json({ error: "PAID_PLAN_REQUIRED", message: "LinkedIn extraction requires a paid plan." }, 403);
+    }
+
     const sb = createClient(SUPABASE_URL, SUPABASE_SERVICE_ROLE_KEY);
 
     const body = await req.json().catch(() => ({}));
@@ -58,6 +69,18 @@ Deno.serve(async (req) => {
     // The text we get back becomes the profile content for the AI parser.
     const isThin = profileText.replace(/\s+/g, " ").trim().length < 200;
     const LINKEDIN_URL_RE = /^https:\/\/([a-z]{2,3}\.)?linkedin\.com\/.+/i;
+    if (isThin && !linkedinUrl.trim()) {
+      return json({ error: "Please upload a LinkedIn PDF with readable profile text." }, 422);
+    }
+    if (isThin && !LINKEDIN_URL_RE.test(linkedinUrl.trim())) {
+      return json({ error: "Invalid LinkedIn URL. Must be an https://linkedin.com/... URL." }, 400);
+    }
+
+    // Enforce the existing allowance before either paid upstream operation.
+    const { data: hasCredit, error: creditError } = await sbAuth.rpc("consume_credit", { _feature_type: "linkedin_analysis" });
+    if (creditError) return json({ error: "Could not verify usage allowance" }, 503);
+    if (!hasCredit) return json({ error: "OUT_OF_CREDITS", message: "You've run out of credits." }, 402);
+
     if (isThin && linkedinUrl.trim()) {
       if (!LINKEDIN_URL_RE.test(linkedinUrl.trim())) {
         return json({ error: "Invalid LinkedIn URL. Must be an https://linkedin.com/... URL." }, 400);
@@ -95,35 +118,28 @@ Deno.serve(async (req) => {
     }
 
     // Call Lovable AI Gateway
-    const aiPayload = {
-      model: "google/gemini-3-flash-preview",
-      messages: [
-        { role: "system", content: SYSTEM + "\n\n" + SCHEMA_HINT },
-        {
-          role: "user",
-          content: `LinkedIn URL: ${linkedinUrl || "n/a"}\n\nProfile text:\n${profileText}`,
-        },
-      ],
-      response_format: { type: "json_object" },
-    };
-
-    const aiRes = await fetch("https://ai.gateway.lovable.dev/v1/chat/completions", {
-      method: "POST",
-      headers: {
-        "Content-Type": "application/json",
-        "Lovable-API-Key": LOVABLE_API_KEY,
+    const result = await callAIGatewayWithFallback(
+      LOVABLE_API_KEY,
+      ["google/gemini-2.5-flash", "google/gemini-3-flash-preview"],
+      {
+        messages: [
+          { role: "system", content: SYSTEM + "\n\n" + SCHEMA_HINT },
+          {
+            role: "user",
+            content: `LinkedIn URL: ${linkedinUrl || "n/a"}\n\nProfile text:\n${profileText}`,
+          },
+        ],
+        response_format: { type: "json_object" },
       },
-      body: JSON.stringify(aiPayload),
-    });
+    );
 
-    if (!aiRes.ok) {
-      const errText = await aiRes.text();
-      console.error("AI gateway error", aiRes.status, errText);
-      if (aiRes.status === 429) return json({ error: "Rate limited. Try again shortly." }, 429);
-      if (aiRes.status === 402) return json({ error: "AI credits exhausted." }, 402);
+    if (!result.ok) {
+      console.error("AI gateway error", result.status, result.errText);
+      if (result.status === 429) return json({ error: "Rate limited. Try again shortly." }, 429);
+      if (result.status === 402) return json({ error: "AI credits exhausted." }, 402);
       return json({ error: "AI extraction failed" }, 502);
     }
-    const aiJson = await aiRes.json();
+    const aiJson = result.data;
     const content: string = aiJson?.choices?.[0]?.message?.content || "{}";
     let extracted: any = {};
     try { extracted = JSON.parse(content); } catch { extracted = {}; }
@@ -143,13 +159,29 @@ Deno.serve(async (req) => {
       certifications: Array.isArray(extracted.certifications) ? extracted.certifications : [],
     };
 
+    // Every write below used to be a bare `await` with the returned `error`
+    // discarded, so a failed upsert, a broken constraint or an RLS denial
+    // still produced `{ ok: true, counts: {...} }` and the UI cheerfully
+    // reported "Imported N items" for data that never landed. Writes are now
+    // collected and a failure is reported honestly.
+    const writeErrors: string[] = [];
+    const track = (label: string, error: { message?: string } | null) => {
+      if (error) {
+        console.error(`linkedin-extract write failed: ${label}`, error);
+        writeErrors.push(label);
+      }
+    };
+
     // Save canonical extracted profile
-    await sb.from("profile_extracted_data").upsert({
-      user_id: user.id,
-      data: normalized,
-      source: "linkedin",
-      updated_at: new Date().toISOString(),
-    }, { onConflict: "user_id" });
+    {
+      const { error } = await sb.from("profile_extracted_data").upsert({
+        user_id: user.id,
+        data: normalized,
+        source: "linkedin",
+        updated_at: new Date().toISOString(),
+      }, { onConflict: "user_id" });
+      track("extracted profile", error);
+    }
 
     // ---- Merge into outcomes_data (append only, dedupe) ----
     const { data: outcomes } = await sb.from("outcomes_data").select("*").eq("user_id", user.id).maybeSingle();
@@ -246,7 +278,7 @@ Deno.serve(async (req) => {
       }));
 
     if (outcomes) {
-      await sb.from("outcomes_data").update({
+      const { error } = await sb.from("outcomes_data").update({
         projects: [...existingProjects, ...newProjects],
         leadership_roles: [...existingLeadership, ...newLeadership],
         competitions: [...existingCompetitions, ...newCompetitions],
@@ -254,8 +286,9 @@ Deno.serve(async (req) => {
         service_roles: [...existingService, ...newService],
         research_outputs: [...existingResearch, ...newResearch],
       }).eq("user_id", user.id);
+      track("activities", error);
     } else {
-      await sb.from("outcomes_data").insert({
+      const { error } = await sb.from("outcomes_data").insert({
         user_id: user.id,
         grade_level: "11",
         target_tier: "top-20",
@@ -271,6 +304,7 @@ Deno.serve(async (req) => {
         task_states: {},
         follow_pathforge: true,
       });
+      track("activities", error);
     }
 
     // ---- Merge into admissions_data (only fill blanks) ----
@@ -295,7 +329,10 @@ Deno.serve(async (req) => {
           const hasNational = normalized.competitions.some((c: any) => c.level === "national" || c.level === "international");
           upd.extracurricular_level = hasNational ? "national" : (normalized.leadership.length ? "regional" : "school");
         }
-        if (Object.keys(upd).length) await sb.from("admissions_data").update(upd).eq("id", existingAdm.id);
+        if (Object.keys(upd).length) {
+          const { error } = await sb.from("admissions_data").update(upd).eq("id", existingAdm.id);
+          track("admissions profile", error);
+        }
       }
     }
 
@@ -334,16 +371,28 @@ Deno.serve(async (req) => {
       const { data: existing } = await sb.from("application_entries")
         .select("id, input_text").eq("user_id", user.id).eq("section_id", s.id).maybeSingle();
       if (!existing) {
-        await sb.from("application_entries").insert({
+        const { error } = await sb.from("application_entries").insert({
           user_id: user.id, section_id: s.id, input_text: s.text,
         });
+        track(`application section "${s.id}"`, error);
       } else if (!existing.input_text?.trim()) {
-        await sb.from("application_entries").update({ input_text: s.text }).eq("id", existing.id);
+        const { error } = await sb.from("application_entries")
+          .update({ input_text: s.text }).eq("id", existing.id);
+        track(`application section "${s.id}"`, error);
       }
+    }
+
+    // A failure to persist the activities themselves is the difference
+    // between "we auto-filled your profile" and a lie, so it is a hard error.
+    if (writeErrors.includes("activities")) {
+      return json({
+        error: `We read your LinkedIn but couldn't save your activities. Please try again. (failed: ${writeErrors.join(", ")})`,
+      }, 500);
     }
 
     return json({
       ok: true,
+      partial_failures: writeErrors.length ? writeErrors : undefined,
       counts: {
         projects_added: newProjects.length,
         leadership_added: newLeadership.length,

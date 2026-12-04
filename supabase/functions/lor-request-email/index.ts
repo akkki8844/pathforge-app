@@ -2,6 +2,7 @@
 // Costs 1 credit. Returns { subject, body }. Strict no-hallucination prompt.
 
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2.45.0";
+import { callAIGatewayWithFallback } from "../_shared/aiGateway.ts";
 
 const corsHeaders = {
   "Access-Control-Allow-Origin": "*",
@@ -49,7 +50,10 @@ Deno.serve(async (req) => {
     if (!rec || rec.user_id !== userId) return json({ error: "Not found" }, 404);
 
     const [{ data: profile }, { data: ob }] = await Promise.all([
-      admin.from("profiles").select("display_name,full_name").eq("id", userId).maybeSingle(),
+      // profiles is keyed by user_id (id is a separate surrogate PK) and has no
+      // display_name column — selecting it errored out, so the student's name
+      // silently fell back to "the student" on every draft.
+      admin.from("profiles").select("full_name").eq("user_id", userId).maybeSingle(),
       admin.from("onboarding_data")
         .select("grade,intended_major,country,application_year,target_universities,career_direction")
         .eq("user_id", userId).maybeSingle(),
@@ -59,7 +63,7 @@ Deno.serve(async (req) => {
     if (!ok) return json({ error: "Out of credits" }, 402);
 
     const student = {
-      name: profile?.display_name || profile?.full_name || "the student",
+      name: profile?.full_name || "the student",
       grade: ob?.grade ?? null,
       major: ob?.intended_major ?? null,
       country: ob?.country ?? null,
@@ -84,11 +88,10 @@ ${JSON.stringify(student, null, 2)}
 
 Deadline: ${deadline || "not specified"}`;
 
-    const aiResp = await fetch("https://ai.gateway.lovable.dev/v1/chat/completions", {
-      method: "POST",
-      headers: { Authorization: `Bearer ${LOVABLE_API_KEY}`, "Content-Type": "application/json" },
-      body: JSON.stringify({
-        model: "google/gemini-3-flash-preview",
+    const result = await callAIGatewayWithFallback(
+      LOVABLE_API_KEY,
+      ["google/gemini-2.5-flash", "google/gemini-3-flash-preview"],
+      {
         messages: [
           { role: "system", content: systemPrompt },
           { role: "user", content: userPrompt },
@@ -110,18 +113,17 @@ Deadline: ${deadline || "not specified"}`;
           },
         }],
         tool_choice: { type: "function", function: { name: "draft_email" } },
-      }),
-    });
+      },
+    );
 
-    if (!aiResp.ok) {
-      const t = await aiResp.text();
-      console.error("AI gateway error", aiResp.status, t);
-      if (aiResp.status === 429) return json({ error: "Rate limited, try again shortly." }, 429);
-      if (aiResp.status === 402) return json({ error: "AI credits exhausted on the workspace." }, 402);
+    if (!result.ok) {
+      console.error("AI gateway error", result.status, result.errText);
+      if (result.status === 429) return json({ error: "Rate limited, try again shortly." }, 429);
+      if (result.status === 402) return json({ error: "AI credits exhausted on the workspace." }, 402);
       return json({ error: "AI service error" }, 500);
     }
 
-    const aiJson = await aiResp.json();
+    const aiJson = result.data;
     const call = aiJson?.choices?.[0]?.message?.tool_calls?.[0];
     let parsed: { subject: string; body: string } = { subject: "", body: "" };
     try { parsed = JSON.parse(call?.function?.arguments ?? "{}"); }

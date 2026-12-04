@@ -14,9 +14,7 @@ import { MultiCountryCombobox } from "@/components/MultiCountryCombobox";
 import { MultiUniversityCombobox } from "@/components/UniversityCombobox";
 import { SchoolPicker } from "@/components/SchoolPicker";
 import { SettingsSection, SettingsCard } from "../SettingsShell";
-import { PathforgeAvatar } from "@/components/avatar/PathforgeAvatar";
-import { AvatarPicker } from "@/components/avatar/AvatarPicker";
-import { resolveAvatar, serializeAvatar, type AvatarId } from "@/lib/avatars";
+import { ProfilePhotoPicker } from "@/components/avatar/ProfilePhotoPicker";
 import { useSettingsForm } from "../SettingsFormContext";
 import { cn } from "@/lib/utils";
 
@@ -26,34 +24,22 @@ export function GeneralSection() {
   const { user } = useAuth();
   const { draft, set, isDirty, school, setSchool, loading } = useSettingsForm();
 
-  // Falls back to a stable per-user default so the picker always opens on the
-  // avatar the rest of the app is already showing.
-  const selectedAvatar: AvatarId = resolveAvatar(draft.avatar_url, user?.id ?? "");
-
   return (
     <SettingsSection
       title="General"
       description="Your profile basics flow into recommendations across the app. Changes are staged here and committed with the Save button at the bottom of the page."
     >
       <SettingsCard
-        title="Your avatar"
-        description="Pick a Pathforge character. We don't host profile photos — most of our users are under 18, so there's nothing to leak and nothing to moderate."
+        title="Profile picture"
+        description="A photo of you or a Pathforge avatar. Until you pick one, your initials show on a colour chosen for you. It shows up everywhere you do: chats, the message dock and your profile."
       >
-        <div className="flex flex-col gap-5 sm:flex-row sm:items-start">
-          <div className="shrink-0">
-            <PathforgeAvatar
-              avatar={selectedAvatar}
-              className="h-20 w-20"
-              cutout="hsl(var(--card))"
-            />
-          </div>
-          <div className="min-w-0 flex-1">
-            <AvatarPicker
-              value={selectedAvatar}
-              onChange={(next) => set("avatar_url", serializeAvatar(next))}
-            />
-          </div>
-        </div>
+        <ProfilePhotoPicker
+          value={draft.avatar_url}
+          onChange={(next) => set("avatar_url", next)}
+          userId={user?.id ?? ""}
+          name={draft.full_name || user?.email}
+          disabled={loading || !user}
+        />
       </SettingsCard>
 
       <SettingsCard title="Identity">

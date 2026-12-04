@@ -24,6 +24,7 @@ import pathforgeLogo from "@/assets/pathforge-logo.webp";
 const MARKETING_LINKS = [
   { to: "/about", label: "About" },
   { to: "/pricing", label: "Pricing" },
+  { to: "/download", label: "Download" },
   { to: "/faq", label: "FAQ" },
   { to: "/contact", label: "Contact" },
 ];
@@ -35,24 +36,25 @@ export function BackNav() {
 
   return (
     <motion.header
-      className="sticky top-0 z-50 border-b border-border/50 bg-background/80 backdrop-blur-md"
+      className="pointer-events-none sticky top-0 z-50 pad-safe-top"
       initial={{ y: -100 }}
       animate={{ y: 0 }}
       transition={{ duration: 0.28, ease: [0.22, 1, 0.36, 1] }}
     >
       <nav className="section-container" aria-label="Site navigation">
-        <div className="flex h-16 items-center justify-between gap-2">
-          <Link to="/" className="flex flex-shrink-0 items-center gap-2" aria-label="Pathforge home">
+        <div className="flex h-[4.5rem] items-center justify-between gap-2">
+          <Link to="/" className="lg-bar pointer-events-auto flex flex-shrink-0 items-center gap-2.5 py-1 pl-1 pr-1 sm:pr-4" aria-label="Pathforge home">
             <img
               src={pathforgeLogo}
               alt="Pathforge logo"
               width={96}
               height={96}
-              className="h-10 w-auto object-contain"
+              className="h-9 w-auto object-contain"
             />
+            <span className="hidden text-[17px] font-medium leading-none tracking-[-0.5px] text-foreground sm:inline">pathforge</span>
           </Link>
 
-          <div className="flex items-center gap-1 sm:gap-2">
+          <div className="lg-bar pointer-events-auto flex items-center gap-0.5 p-1">
             {/* Below `sm` the row cannot hold four links plus a CTA without
                 wrapping; the footer carries all of them on every one of these
                 pages, so hiding them here loses no destination. */}

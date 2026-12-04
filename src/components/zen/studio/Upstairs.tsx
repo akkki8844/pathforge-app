@@ -34,17 +34,17 @@ const LOFT_LIBRARY: CaseSpec = {
 };
 
 /** A private copy of a cached model, so it can stand in more than one place. */
-function useCopy(name: string) {
+export function useCopy(name: string) {
   const src = useModel(name);
   return useMemo(() => src.clone(true), [src]);
 }
 
 /** Height of a model's top above its own floor, for setting things on it. */
-function heightOf(o: THREE.Object3D) {
+export function heightOf(o: THREE.Object3D) {
   return new THREE.Box3().setFromObject(o).max.y;
 }
 
-function Prop({
+export function Prop({
   object,
   pos,
   rot = 0,
@@ -104,7 +104,7 @@ function paintLoftRug(ctx: CanvasRenderingContext2D, w: number, h: number) {
   }
 }
 
-function Rug({ pos, size, seedRot = 0 }: { pos: Vec3; size: [number, number]; seedRot?: number }) {
+export function Rug({ pos, size, seedRot = 0 }: { pos: Vec3; size: [number, number]; seedRot?: number }) {
   const mat = useMemo(() => {
     const t = makeCanvasTexture(768, 512);
     paintLoftRug(t.ctx, 768, 512);
@@ -120,7 +120,7 @@ function Rug({ pos, size, seedRot = 0 }: { pos: Vec3; size: [number, number]; se
 }
 
 /** The fan turns slowly and steadily, the loft's one thing that moves on its own. */
-function Fan({ anim, pos }: { anim: Anim; pos: Vec3 }) {
+export function Fan({ anim, pos }: { anim: Anim; pos: Vec3 }) {
   const fan = useCopy("ceiling_fan");
   const blades = useMemo(() => fan.getObjectByName("ceiling_fan_blades") ?? null, [fan]);
   useMemo(() => {
@@ -134,7 +134,7 @@ function Fan({ anim, pos }: { anim: Anim; pos: Vec3 }) {
 }
 
 /** A pipe lamp whose bulb takes the light of the room, on and off with the lights. */
-function PipeLamp({ anim, pos, rot = 0 }: { anim: Anim; pos: Vec3; rot?: number }) {
+export function PipeLamp({ anim, pos, rot = 0 }: { anim: Anim; pos: Vec3; rot?: number }) {
   const lamp = useCopy("industrial_pipe_lamp");
   const glow = useMemo(() => {
     // The bulb is the mesh whose material (or node) is named for it; a node
@@ -174,9 +174,7 @@ export const Upstairs = memo(function Upstairs({ anim }: { anim: Anim }) {
   const micro = useCopy("vintage_microscope");
   const bunsen = useCopy("bunsen_burner");
   const projector = useCopy("filmstrip_projector_8mm");
-  const clock = useCopy("vintage_grandfather_clock_01");
   const paint = useCopy("fancy_picture_frame_01");
-  const mirror = useCopy("ornate_mirror_01");
   const pendantA = useCopy("modern_ceiling_lamp_01");
   const pendantB = useCopy("modern_ceiling_lamp_01");
   const vase = useCopy("ceramic_vase_02");
@@ -208,9 +206,7 @@ export const Upstairs = memo(function Upstairs({ anim }: { anim: Anim }) {
       <Prop object={bunsen} pos={[-1.85, Y + table, z1 - 0.4]} rot={0.4} />
       <Prop object={tableC} pos={[3.1, Y, z1 - 0.55]} />
       <Prop object={projector} pos={[3.1, Y + table, z1 - 0.55]} rot={-2.3} scale={0.9} />
-      <Prop object={clock} pos={[4.3, Y, 5.2]} rot={-Math.PI / 2} />
       <Prop object={paint} pos={[4.47, Y + 1.3, 6.0]} rot={-Math.PI / 2} scale={1.1} />
-      <Prop object={mirror} pos={[4.47, Y + 1.15, 4.3]} rot={-Math.PI / 2} scale={0.55} />
       <Fan anim={anim} pos={[0.6, ceil, 5.2]} />
       <Prop object={pendantA} pos={[-1.6, ceil, 4.95]} hang />
       <Prop object={vase} pos={[-3.6, Y, 4.0]} scale={0.9} />
@@ -221,7 +217,7 @@ export const Upstairs = memo(function Upstairs({ anim }: { anim: Anim }) {
           <primitive object={shelfPlant} position={[0.9, 0.3 + 0.015, -0.17]} scale={0.8} />
         </Bookcase>
       </group>
-      <Prop object={plantA} pos={[3.7, Y, 4.15]} scale={1.05} rot={0.9} />
+      <Prop object={plantA} pos={[2.75, Y, 4.15]} scale={1.05} rot={0.9} />
       <Prop object={plantB} pos={[-3.75, Y, z1 - 0.45]} scale={1.15} rot={2.1} />
       <Prop object={photoA} pos={[1.7 - 0.3, Y + table, 4.75 + 0.05]} rot={0.3} scale={0.9} />
 

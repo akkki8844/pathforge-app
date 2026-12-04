@@ -851,7 +851,7 @@ export default function StudyPlanner() {
                           onClick={() => toggleKind(k)}
                           aria-pressed={on}
                           className={cn(
-                            "inline-flex min-h-[32px] items-center gap-1.5 rounded-full border px-2.5 text-xs transition-colors",
+                            "aq-btn aq-gloss aq-white inline-flex min-h-[32px] items-center gap-1.5 rounded-full px-2.5 text-xs",
                             on
                               ? "border-accent/50 bg-accent/5 font-medium text-foreground"
                               : "border-dashed border-border text-muted-foreground line-through",
@@ -1685,7 +1685,7 @@ function MonthView({
               type="button"
               onClick={() => onSelectDay(day)}
               className={cn(
-                "flex min-h-[64px] flex-col rounded-lg border p-1 text-left transition-colors sm:min-h-[104px]",
+                "aq-row flex min-h-[64px] flex-col rounded-xl border p-1 text-left transition-colors sm:min-h-[104px]",
                 outside ? "border-transparent opacity-40" : "border-border/60 hover:border-accent/50",
                 today && "border-accent bg-accent/5",
               )}

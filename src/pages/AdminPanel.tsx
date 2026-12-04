@@ -29,6 +29,7 @@ import { AdminChatbotMonitor } from '@/components/admin/AdminChatbotMonitor';
 import { AdminSystemLogs } from '@/components/admin/AdminSystemLogs';
 import { AdminPlatformAnalytics } from '@/components/admin/AdminPlatformAnalytics';
 import { AdminSettings } from '@/components/admin/AdminSettings';
+import { AdminBans } from '@/components/admin/AdminBans';
 import { AdminEmails } from '@/components/admin/AdminEmails';
 import { AuroraBackdrop } from '@/components/visual/AuroraBackdrop';
 import { PageSkeleton } from "@/components/PageSkeletons";
@@ -93,7 +94,10 @@ export default function AdminPanel() {
       case 'system-logs':
         return <AdminSystemLogs />;
       case 'emails':
-        return <AdminEmails />;
+      case 'invite-students':
+        return <AdminEmails initialTab={activeSection === 'invite-students' ? 'invite-students' : 'compose'} />;
+      case 'bans':
+        return <AdminBans />;
       case 'settings':
         return <AdminSettings onNavigate={setActiveSection} />;
       default:
@@ -112,21 +116,22 @@ export default function AdminPanel() {
     moderation: "Moderation", feedback: "Feedback", announcements: "Announcements",
     "proof-review": "Proof Review", coupons: "Coupons", credits: "Credits Control",
     schools: "Schools", "ai-control": "AI Control", "ai-usage-control": "Usage Control",
-    "chatbot-monitor": "Chatbot Monitor", "system-logs": "System Logs", emails: "Emails", settings: "Settings",
+    "chatbot-monitor": "Chatbot Monitor", "system-logs": "System Logs", emails: "Emails", "invite-students": "Invite students", bans: "Bans", settings: "Settings",
   };
 
   return (
     <div className="relative min-h-[100svh] flex">
       <AuroraBackdrop />
       {/* Desktop Sidebar */}
-      <div className="hidden lg:flex relative z-10">
-        <AdminSidebar activeSection={activeSection} onSectionChange={setActiveSection} />
+      <div className="hidden lg:block relative z-10 self-start">
+        <AdminSidebar activeSection={activeSection} onSectionChange={setActiveSection} floating />
       </div>
 
       {/* Main Content */}
       <div className="relative z-10 flex-1 flex flex-col min-w-0">
         {/* Top Bar */}
-        <header className="h-14 border-b border-border/60 bg-card/60 backdrop-blur px-3 sm:px-6 flex items-center justify-between gap-2 sticky top-0 z-30">
+        <header className="pointer-events-none sticky top-0 z-30 px-3 pt-3 sm:px-6 lg:pl-0">
+          <div className="lg-bar pointer-events-auto flex h-14 items-center justify-between gap-2 px-2 sm:px-3">
           <div className="flex items-center gap-2 min-w-0">
             <Sheet open={mobileNavOpen} onOpenChange={setMobileNavOpen}>
               <SheetTrigger asChild>
@@ -139,13 +144,14 @@ export default function AdminPanel() {
                 <AdminSidebar activeSection={activeSection} onSectionChange={handleSectionChange} />
               </SheetContent>
             </Sheet>
-            <div className="hidden md:flex items-center gap-2 text-sm text-muted-foreground ml-2 pl-3 border-l border-border/60">
+            <div className="hidden md:flex items-center gap-2 text-sm text-muted-foreground ml-1 pl-3">
               <span>Admin</span>
               <span className="text-muted-foreground">/</span>
               <span className="text-foreground font-medium">{sectionLabels[activeSection]}</span>
             </div>
           </div>
           <AdminProfileMenu />
+          </div>
         </header>
 
         {/* Content Area */}
@@ -165,7 +171,7 @@ function AdminProfileMenu() {
     <DropdownMenu>
       <DropdownMenuTrigger asChild>
         <button
-          className="flex items-center gap-2 rounded-full pl-1 pr-2 py-1 hover:bg-muted transition-colors"
+          className="lg-icon flex items-center gap-2 rounded-full pl-1 pr-2.5 py-1 transition-colors"
           aria-label="Open profile menu"
         >
           <span className="flex h-7 w-7 items-center justify-center rounded-full bg-accent/10 text-accent text-xs font-semibold">

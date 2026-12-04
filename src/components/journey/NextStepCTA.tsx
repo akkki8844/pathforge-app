@@ -40,7 +40,7 @@ export function NextStepCTA({ task, onAction }: Props) {
 
         <button
           onClick={() => onAction(task)}
-          className="shrink-0 inline-flex items-center gap-2 bg-primary text-primary-foreground hover:bg-primary/90 font-semibold text-sm px-5 py-2.5 rounded-xl shadow-lg transition-all hover:shadow-xl hover:-translate-y-0.5 w-full sm:w-auto justify-center"
+          className="aq-btn aq-gloss aq-blue shrink-0 inline-flex items-center gap-2 font-semibold text-sm px-5 py-2.5 w-full sm:w-auto justify-center"
         >
           Start now
           {isExternal ? <ExternalLink className="w-4 h-4" /> : <ArrowRight className="w-4 h-4" />}

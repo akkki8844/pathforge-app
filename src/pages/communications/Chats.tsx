@@ -1,23 +1,25 @@
-import { useCallback, useEffect, useMemo, useState } from "react";
-import { useSearchParams } from "react-router-dom";
-import { AnimatePresence, motion, useReducedMotion } from "framer-motion";
-import { MessageSquare, PenSquare } from "lucide-react";
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
+import { useLocation, useNavigate, useSearchParams } from "react-router-dom";
+import { AnimatePresence, motion } from "framer-motion";
+import { useReducedMotion } from "@/hooks/useReducedMotion";
+import { Lock, MessageSquarePlus } from "lucide-react";
 import { toast } from "sonner";
+import { Seo } from "@/components/Seo";
 import { Button } from "@/components/ui/button";
-import {
-  ResizableHandle,
-  ResizablePanel,
-  ResizablePanelGroup,
-} from "@/components/ui/resizable";
 import { Sheet, SheetContent, SheetTitle } from "@/components/ui/sheet";
-import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
-import { CommsEmpty, CommsShell } from "@/components/comms/CommsShell";
 import { ChatThread } from "@/components/comms/chat/ChatThread";
 import { ConversationDetails } from "@/components/comms/chat/ConversationDetails";
-import { ConversationList } from "@/components/comms/chat/ConversationList";
 import { NewChatDialog } from "@/components/comms/chat/NewChatDialog";
+import { ChatList, PATHBOT_CHAT_ID, type ChatListView } from "@/components/comms/messenger/ChatList";
+import { ChatSky } from "@/components/comms/messenger/ChatSky";
+import { PathbotChat } from "@/components/comms/pathbot/PathbotChat";
+import { PathbotAvatar } from "@/components/comms/pathbot/PathbotAvatar";
 import { useIsMobile } from "@/hooks/use-mobile";
+import { useCommsRealtime } from "@/hooks/comms/useCommsRealtime";
 import { usePeople } from "@/hooks/comms/usePeople";
+import { usePresence } from "@/hooks/comms/usePresence";
+import { useArchived, useStarred } from "@/hooks/comms/useChatExtras";
+import { usePathbotChat } from "@/hooks/comms/usePathbot";
 import { transition } from "@/lib/motion";
 import {
   useConversationActions,
@@ -26,54 +28,61 @@ import {
 } from "@/hooks/comms/useConversations";
 
 /**
- * Chats.
+ * Chats, as a messenger: WhatsApp and Telegram on the web.
  *
- * Three panes on a desktop — list, thread, details — and on a phone the same
- * three as a stack: the list, then the thread with a back button, then details
- * in a sheet. The panes are not separate implementations; the layout decides
- * which of them is on screen, so a fix to the thread is a fix everywhere.
+ * Two panes and nothing else: the chat list on the left, the open chat on
+ * the right (on a phone, one at a time, sliding). Contact or group info opens
+ * as a third column on wide screens and a sheet below that. Teams, Tasks and
+ * Updates are in the list's menu; the old section sidebar is gone.
  *
- * The open conversation lives in the URL (`?c=<id>`) rather than in component
- * state, which is what makes a conversation linkable, survivable across a
- * refresh, and correct when the browser Back button is pressed on a phone.
+ * Pathbot lives inside it, the way Meta AI lives inside WhatsApp: pinned as a
+ * contact at the top of the list (its own chat, where it does what you ask),
+ * behind the search box ("Ask Pathbot or search"), and in every chat as
+ * @Pathbot, answering there for everyone to see.
  *
- * **On the chrome.** This page runs in `bare` shell mode, which drops the page
- * title block every other Communications page carries. That block was costing
- * roughly a sixth of the viewport above a pane that then had to fit a header, a
- * scrolling thread and a composer inside what was left — which is most of why
- * the page read as congested. A messenger says what it is by looking like one;
- * the sub-nav stays because it is how you leave, and "Chats" now titles the
- * list pane where it also does a job.
+ * The open chat lives in the URL (`?c=<id>`, `?c=pathbot`), so it is
+ * linkable, survives a refresh and works with Back. `?new=1` opens New chat.
  */
 export default function Chats() {
+  useCommsRealtime();
   const [params, setParams] = useSearchParams();
+  const location = useLocation();
+  const navigate = useNavigate();
   const selectedId = params.get("c") ?? undefined;
   const isMobile = useIsMobile();
   const reduced = useReducedMotion();
+  const wide = useMediaQuery("(min-width: 1280px)");
+  const frameRef = useRef<HTMLDivElement>(null);
+  useFillHeight(frameRef);
 
-  /*
-   * `?new=1` opens the New chat dialog on arrival, so "start a chat" can be a
-   * link from anywhere - the dock, an empty state, a notification - instead of
-   * landing the user on this page to hunt for the button themselves. The
-   * parameter is consumed immediately so a refresh, or a Back to this page,
-   * does not reopen a dialog the user has already dismissed.
-   */
+  // The page's composer owns the bottom corner: the floating support and
+  // feedback buttons step aside while Chats is open (see index.css).
+  useEffect(() => {
+    const root = document.documentElement;
+    root.setAttribute("data-chats", "");
+    return () => root.removeAttribute("data-chats");
+  }, []);
+
   const [newChatOpen, setNewChatOpen] = useState(() => params.get("new") === "1");
-  const [detailsOpen, setDetailsOpen] = useState(false);
+  const [newChatTab, setNewChatTab] = useState<"dm" | "group">("dm");
+  const [view, setView] = useState<ChatListView>("chats");
+  const [infoOpen, setInfoOpen] = useState(false);
   const [jumpTo, setJumpTo] = useState<string | null>(null);
 
   const { conversations, referencedUserIds, isLoading } = useConversations();
   const { people } = usePeople(referencedUserIds);
-  const { markRead, markUnread, setFlag, leaveConversation } = useConversationActions();
+  const online = usePresence();
+  const { markRead, markManyRead, markUnread, setFlag, leaveConversation } = useConversationActions();
+  const { archivedIds, supported: archiveSupported, setArchived } = useArchived();
+  const { items: starred, supported: starSupported } = useStarred();
+  const bot = usePathbotChat();
 
-  // On a desktop the details pane is a third column the Info button toggles; on
-  // a phone the same state drives a sheet instead.
-  const showDetailsColumn = !isMobile && detailsOpen && !!selectedId;
-
+  const isPathbot = selectedId === PATHBOT_CHAT_ID;
   const selected = useMemo(
-    () => conversations.find((c) => c.id === selectedId),
-    [conversations, selectedId],
+    () => (isPathbot ? undefined : conversations.find((c) => c.id === selectedId)),
+    [conversations, selectedId, isPathbot],
   );
+  const hasOpen = isPathbot || !!selected;
 
   // Consume `?new=1`, so the dialog opens once rather than on every return.
   useEffect(() => {
@@ -88,8 +97,24 @@ export default function Chats() {
     );
   }, [params, setParams]);
 
+  /**
+   * Open a chat, or go back to the list.
+   *
+   * History gets one entry for "a chat is open", not one per tap: opening a
+   * chat from the list adds an entry (so Back on a phone returns to the list),
+   * moving from one chat to another replaces it, and closing a chat that was
+   * opened from the list goes back instead of stacking another list entry on
+   * top (which Back would then step through).
+   */
+  const fromList = (location.state as { pfFromList?: boolean } | null)?.pfFromList === true;
   const select = useCallback(
     (id: string | undefined) => {
+      setInfoOpen(false);
+      const open = !!selectedId;
+      if (!id && open && fromList) {
+        navigate(-1);
+        return;
+      }
       setParams(
         (prev) => {
           const next = new URLSearchParams(prev);
@@ -97,45 +122,67 @@ export default function Chats() {
           else next.delete("c");
           return next;
         },
-        { replace: false },
+        id
+          ? open
+            ? { replace: true, state: location.state }
+            : { replace: false, state: { pfFromList: true } }
+          : { replace: true },
       );
-      setDetailsOpen(false);
     },
-    [setParams],
+    [setParams, navigate, selectedId, fromList, location.state],
   );
 
-  /**
-   * Clear the unread marker for whatever is open.
-   *
-   * Keyed on the unread count as well as the id, so a message arriving while the
-   * thread is already on screen is marked read too — otherwise the badge would
-   * reappear for a conversation the user is actively looking at.
-   */
+  // Clear the unread marker for whatever is open, including messages that
+  // arrive while it is on screen.
   const unreadHere = selected?.unread_count ?? 0;
   useEffect(() => {
-    if (selectedId && unreadHere > 0) markRead.mutate(selectedId);
-    // `markRead` is a stable mutation object; including it would re-fire on
-    // every render of the parent.
+    if (selected && unreadHere > 0) markRead.mutate(selected.id);
+    // `markRead` is a stable mutation object.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [selectedId, unreadHere]);
+  }, [selected?.id, unreadHere]);
 
-  // A conversation the user just left (or was removed from) must not stay open
-  // as a dead pane pointing at rows they can no longer read.
+  // A chat the user just left (or was removed from) must not stay open.
   useEffect(() => {
-    if (!selectedId || isLoading) return;
+    if (!selectedId || isPathbot || isLoading) return;
     if (!conversations.some((c) => c.id === selectedId)) select(undefined);
-  }, [selectedId, conversations, isLoading, select]);
+  }, [selectedId, isPathbot, conversations, isLoading, select]);
+
+  // Escape closes the open chat on a wide screen, as WhatsApp Web does.
+  useEffect(() => {
+    if (isMobile) return;
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key !== "Escape" || !hasOpen) return;
+      const t = e.target as HTMLElement | null;
+      if (t?.closest("input, textarea, [role=dialog], [role=menu]")) return;
+      if (infoOpen) setInfoOpen(false);
+      else select(undefined);
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [isMobile, hasOpen, infoOpen, select]);
 
   const togglePin = (c: ConversationListItem) =>
     setFlag.mutate({ conversationId: c.id, pinned: !c.pinned });
   const toggleMute = (c: ConversationListItem) =>
     setFlag.mutate({ conversationId: c.id, muted: !c.muted });
-
-  /**
-   * Marking the open conversation unread and leaving it open would be undone
-   * immediately by the mark-read effect above, so this closes the thread — which
-   * is also what the gesture means: put this back on the pile for later.
-   */
+  const toggleArchive = (c: ConversationListItem) => {
+    const archiving = !archivedIds.has(c.id);
+    setArchived.mutate(
+      { conversationId: c.id, archived: archiving },
+      {
+        onSuccess: () => {
+          if (archiving && c.id === selectedId && view !== "archived") select(undefined);
+          toast.success(archiving ? "Chat archived" : "Chat unarchived", {
+            action: {
+              label: "Undo",
+              onClick: () => setArchived.mutate({ conversationId: c.id, archived: !archiving }),
+            },
+          });
+        },
+      },
+    );
+  };
+  /** Marking the open chat unread closes it, or the mark-read effect would undo it. */
   const handleMarkUnread = (c: ConversationListItem) => {
     if (c.id === selectedId) select(undefined);
     markUnread.mutate(
@@ -143,94 +190,110 @@ export default function Chats() {
       { onError: () => toast.error("Could not mark that as unread.") },
     );
   };
-
+  const handleMarkRead = (c: ConversationListItem) =>
+    markRead.mutate(c.id, { onError: () => toast.error("Could not mark that as read.") });
+  const handleMarkAllRead = () => {
+    const ids = conversations.filter((c) => c.unread_count > 0).map((c) => c.id);
+    if (!ids.length) return;
+    markManyRead.mutate(ids, {
+      onSuccess: () => toast.success("All chats marked as read."),
+      onError: () => toast.error("Could not mark everything as read."),
+    });
+  };
   const handleLeave = (c: ConversationListItem) => {
     leaveConversation.mutate(c.id, {
-      onSuccess: () => select(undefined),
+      onSuccess: () => {
+        if (c.id === selectedId) select(undefined);
+        toast.success("You left the group.");
+      },
       onError: () => toast.error("Could not leave that group."),
     });
   };
 
-  /** The compose control, as an icon in the list header and a button elsewhere. */
-  const newChatIcon = (
-    <Tooltip>
-      <TooltipTrigger asChild>
-        <Button
-          variant="ghost"
-          size="icon"
-          onClick={() => setNewChatOpen(true)}
-          aria-label="New chat"
-          className="h-10 w-10 shrink-0 rounded-full text-muted-foreground hover:bg-accent/10 hover:text-accent"
-        >
-          <PenSquare className="h-[1.1rem] w-[1.1rem]" />
-        </Button>
-      </TooltipTrigger>
-      <TooltipContent side="bottom">New chat</TooltipContent>
-    </Tooltip>
-  );
+  const openNewChat = (tab: "dm" | "group") => {
+    setNewChatTab(tab);
+    setNewChatOpen(true);
+  };
 
-  const newChatButton = (
-    <Button onClick={() => setNewChatOpen(true)} className="rounded-xl">
-      <PenSquare className="mr-2 h-4 w-4" />
-      New chat
-    </Button>
-  );
+  const askPathbot = (question: string) => {
+    select(PATHBOT_CHAT_ID);
+    if (question.trim()) bot.ask.mutate(question.trim());
+  };
 
-  const listPane = (
-    <ConversationList
+  const list = (
+    <ChatList
       conversations={conversations}
       people={people}
+      onlineIds={online}
       selectedId={selectedId}
       onSelect={select}
+      isLoading={isLoading}
+      view={view}
+      onViewChange={setView}
+      archivedIds={archivedIds}
+      archiveSupported={archiveSupported}
+      starred={starred}
+      starSupported={starSupported}
+      onOpenStarred={(s) => {
+        select(s.conversation_id);
+        setJumpTo(s.message_id);
+      }}
+      pathbotLast={bot.lastEntry}
+      pathbotThinking={bot.thinking}
+      onAskPathbot={askPathbot}
+      onNewChat={openNewChat}
+      onOpenMessage={(m) => {
+        select(m.conversation_id);
+        setJumpTo(m.id);
+      }}
+      onMarkAllRead={handleMarkAllRead}
       onTogglePin={togglePin}
       onToggleMute={toggleMute}
+      onToggleArchive={toggleArchive}
       onMarkUnread={handleMarkUnread}
-      isLoading={isLoading}
-      emptyAction={newChatButton}
-      header={
-        <div className="flex shrink-0 items-center justify-between gap-2 px-4 pb-1 pt-4">
-          <h1 className="font-display text-xl font-bold tracking-tight text-foreground">
-            Chats
-          </h1>
-          {newChatIcon}
-        </div>
-      }
+      onMarkRead={handleMarkRead}
+      onLeave={handleLeave}
     />
   );
 
-  const threadPane = selected ? (
+  const thread = isPathbot ? (
+    <PathbotChat
+      bot={bot}
+      onBack={() => select(undefined)}
+      showBackButton={isMobile}
+      onOpenChat={(id) => select(id)}
+    />
+  ) : selected ? (
     <ChatThread
       key={selected.id}
       conversation={selected}
       listPeople={people}
       onBack={() => select(undefined)}
-      onOpenDetails={() => setDetailsOpen((v) => !v)}
+      onOpenDetails={() => setInfoOpen((v) => !v)}
       showBackButton={isMobile}
       jumpToMessageId={jumpTo}
       onJumpHandled={() => setJumpTo(null)}
       onTogglePin={() => togglePin(selected)}
       onToggleMute={() => toggleMute(selected)}
       onLeave={() => handleLeave(selected)}
+      messenger
+      isArchived={archivedIds.has(selected.id)}
+      onToggleArchive={archiveSupported ? () => toggleArchive(selected) : undefined}
+      onMarkUnread={() => handleMarkUnread(selected)}
+      onOpenChat={(id) => select(id)}
     />
   ) : (
-    <div className="flex h-full items-center justify-center bg-chat-canvas">
-      <CommsEmpty
-        icon={MessageSquare}
-        title="Pick a conversation"
-        description="Choose someone from the list, or start a new chat with a classmate, a teammate or your counsellor."
-        action={newChatButton}
-      />
-    </div>
+    <Welcome onNewChat={() => openNewChat("dm")} onPathbot={() => select(PATHBOT_CHAT_ID)} />
   );
 
-  const detailsPane = selected ? (
+  const details = selected ? (
     <ConversationDetails
       key={selected.id}
       conversation={selected}
       listPeople={people}
       onJumpToMessage={(id) => {
         setJumpTo(id);
-        setDetailsOpen(false);
+        if (!wide) setInfoOpen(false);
       }}
       onTogglePin={() => togglePin(selected)}
       onToggleMute={() => toggleMute(selected)}
@@ -238,78 +301,153 @@ export default function Chats() {
     />
   ) : null;
 
+  const infoAsColumn = wide && infoOpen && !!selected;
+
   return (
-    <CommsShell
-      title="Chats"
-      purpose="Direct messages, group chats and team conversations."
-      icon={MessageSquare}
-      path="/communications/chats"
-      fill
-      bare
-    >
-      <div className="min-h-0 flex-1 overflow-hidden rounded-2xl border border-border bg-card shadow-sm">
-        {isMobile ? (
-          /*
-           * One pane at a time, sliding. The direction carries the hierarchy —
-           * the thread comes in from the right and leaves to the right — which
-           * is the same gesture language as the phone's own back swipe, so the
-           * layout never contradicts what the user just did.
-           */
-          <div className="relative h-full overflow-hidden">
-            <AnimatePresence initial={false} mode="popLayout">
-              <motion.div
-                key={selected ? selected.id : "list"}
-                initial={reduced ? false : { x: selected ? "100%" : "-35%", opacity: 0.6 }}
-                animate={{ x: 0, opacity: 1 }}
-                exit={reduced ? undefined : { x: selected ? "-35%" : "100%", opacity: 0.6 }}
-                transition={transition.base}
-                className="absolute inset-0"
-              >
-                {selected ? threadPane : listPane}
-              </motion.div>
-            </AnimatePresence>
-          </div>
-        ) : (
-          <ResizablePanelGroup
-            // react-resizable-panels keys its saved layout to the set of panels
-            // present, so the group is remounted when the details column
-            // appears or disappears rather than resizing into a stale layout.
-            key={showDetailsColumn ? "with-details" : "no-details"}
-            direction="horizontal"
-            className="h-full"
-          >
-            <ResizablePanel defaultSize={27} minSize={20} maxSize={40}>
-              {listPane}
-            </ResizablePanel>
-            <ResizableHandle withHandle />
-            <ResizablePanel defaultSize={showDetailsColumn ? 49 : 73} minSize={35}>
-              {threadPane}
-            </ResizablePanel>
-            {showDetailsColumn && (
-              <>
-                <ResizableHandle withHandle />
-                <ResizablePanel defaultSize={24} minSize={18} maxSize={34}>
-                  {detailsPane}
-                </ResizablePanel>
-              </>
-            )}
-          </ResizablePanelGroup>
-        )}
+    <>
+      <Seo
+        title="Chats"
+        description="Direct messages, group chats and team chats, with Pathbot, your AI assistant, inside them."
+        path="/communications/chats"
+        noindex
+      />
+      {/* The whole viewport under the app bar: the list and the open chat
+          scroll inside themselves, never the page (svh so the composer sits
+          above a phone's browser chrome). */}
+      <ChatSky />
+      <div
+        ref={frameRef}
+        className="mx-auto flex h-[calc(100svh-7rem)] min-h-[26rem] w-full max-w-[110rem] px-0 pb-0 sm:px-5 sm:pb-5 lg:px-8"
+      >
+        <div className="flex min-h-0 min-w-0 flex-1 overflow-hidden border-border bg-background sm:rounded-lg sm:border sm:shadow-lg">
+          {isMobile ? (
+            <div className="relative h-full w-full overflow-hidden">
+              <AnimatePresence initial={false} mode="popLayout">
+                <motion.div
+                  key={hasOpen ? (selectedId ?? "open") : "list"}
+                  initial={reduced ? false : { x: hasOpen ? "100%" : "-30%", opacity: 0.6 }}
+                  animate={{ x: 0, opacity: 1 }}
+                  exit={reduced ? undefined : { x: hasOpen ? "-30%" : "100%", opacity: 0.6 }}
+                  transition={transition.base}
+                  className="absolute inset-0"
+                >
+                  {hasOpen ? thread : list}
+                </motion.div>
+              </AnimatePresence>
+            </div>
+          ) : (
+            <>
+              <div className="h-full w-[clamp(19rem,32%,26.5rem)] shrink-0 border-r border-border">
+                {list}
+              </div>
+              <div className="h-full min-w-0 flex-1">{thread}</div>
+              <AnimatePresence initial={false}>
+                {infoAsColumn && (
+                  <motion.div
+                    key="info"
+                    initial={reduced ? false : { width: 0, opacity: 0 }}
+                    animate={{ width: "22rem", opacity: 1 }}
+                    exit={reduced ? undefined : { width: 0, opacity: 0 }}
+                    transition={transition.base}
+                    className="h-full shrink-0 overflow-hidden border-l border-border"
+                  >
+                    <div className="h-full w-[22rem]">{details}</div>
+                  </motion.div>
+                )}
+              </AnimatePresence>
+            </>
+          )}
+        </div>
       </div>
 
-      {/* On a phone the details pane is a sheet rather than a third column. */}
-      <Sheet open={isMobile && detailsOpen} onOpenChange={setDetailsOpen}>
-        <SheetContent side="right" className="w-full max-w-[35rem] p-0">
-          <SheetTitle className="sr-only">Conversation details</SheetTitle>
-          {detailsPane}
+      {/* Contact / group info below the wide breakpoint. */}
+      <Sheet open={!wide && infoOpen && !!selected} onOpenChange={setInfoOpen}>
+        <SheetContent side="right" className="w-full max-w-[26rem] p-0">
+          <SheetTitle className="sr-only">
+            {selected?.kind === "dm" ? "Contact info" : "Group info"}
+          </SheetTitle>
+          {details}
         </SheetContent>
       </Sheet>
 
       <NewChatDialog
         open={newChatOpen}
         onOpenChange={setNewChatOpen}
+        initialTab={newChatTab}
         onCreated={(id) => select(id)}
       />
-    </CommsShell>
+    </>
   );
+}
+
+/** The right pane with nothing open (WhatsApp Web's intro panel). */
+function Welcome({ onNewChat, onPathbot }: { onNewChat: () => void; onPathbot: () => void }) {
+  return (
+    <div className="chat-wall relative flex h-full flex-col items-center justify-center px-8 text-center">
+      <div className="max-w-sm">
+        <PathbotAvatar className="mx-auto size-16" />
+        <h2 className="mt-5 text-xl font-semibold tracking-tight text-foreground">Pathforge Chats</h2>
+        <p className="mt-2 text-sm text-muted-foreground">
+          Message classmates, teammates and your counsellor. Pathbot lives here too: open its chat
+          to ask anything or have it do things for you, or type @Pathbot in any chat.
+        </p>
+        <div className="mt-5 flex flex-wrap justify-center gap-2">
+          <Button onClick={onNewChat}>
+            <MessageSquarePlus className="mr-2 h-4 w-4" /> New chat
+          </Button>
+          <Button variant="outline" onClick={onPathbot}>
+            Chat with Pathbot
+          </Button>
+        </div>
+      </div>
+      <p className="absolute bottom-5 flex items-center gap-1.5 text-[0.6875rem] text-muted-foreground">
+        <Lock className="h-3 w-3" /> Only the people in a chat can read it. Pathbot reads one only when someone there asks it to.
+      </p>
+    </div>
+  );
+}
+
+/**
+ * Fit the frame exactly from where it starts down to the bottom of the
+ * visible viewport, whatever height the app bar above it has at this width
+ * (and above a phone's on-screen keyboard, via visualViewport). The CSS
+ * height on the element is the first-paint fallback.
+ */
+function useFillHeight(ref: React.RefObject<HTMLDivElement>) {
+  useLayoutEffect(() => {
+    const el = ref.current;
+    if (!el) return;
+    const fit = () => {
+      const top = el.getBoundingClientRect().top + window.scrollY;
+      const vh = window.visualViewport?.height ?? window.innerHeight;
+      el.style.height = `${Math.max(416, Math.floor(vh - top))}px`;
+    };
+    fit();
+    // Fonts and the app bar settle after first paint.
+    const late = window.setTimeout(fit, 400);
+    window.addEventListener("resize", fit);
+    window.visualViewport?.addEventListener("resize", fit);
+    return () => {
+      window.clearTimeout(late);
+      window.removeEventListener("resize", fit);
+      window.visualViewport?.removeEventListener("resize", fit);
+    };
+  }, [ref]);
+}
+
+function useMediaQuery(query: string) {
+  const [match, setMatch] = useState(() =>
+    typeof window !== "undefined" && typeof window.matchMedia === "function"
+      ? window.matchMedia(query).matches
+      : true,
+  );
+  useEffect(() => {
+    if (typeof window.matchMedia !== "function") return;
+    const mq = window.matchMedia(query);
+    const on = () => setMatch(mq.matches);
+    on();
+    mq.addEventListener("change", on);
+    return () => mq.removeEventListener("change", on);
+  }, [query]);
+  return match;
 }

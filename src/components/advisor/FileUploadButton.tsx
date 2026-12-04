@@ -1,6 +1,5 @@
 import { useRef } from "react";
-import { Plus } from "lucide-react";
-import { Button } from "@/components/ui/button";
+import { Paperclip } from "lucide-react";
 
 const ACCEPT = [
   "image/png", "image/jpeg", "image/webp", "image/gif",
@@ -35,21 +34,17 @@ export function FileUploadButton({
           if (ref.current) ref.current.value = "";
         }}
       />
-      {/* A `+` rather than a paperclip. It leads the composer's control row,
-          where it reads as "add something to this message" — which is what it
-          does, and what a first-time user is looking for there. */}
-      <Button
+      {/* The paperclip in a grey circle, as in the landing page's composer. */}
+      <button
         type="button"
-        size="icon"
-        variant="ghost"
-        className="h-8 w-8 rounded-full"
         disabled={disabled}
         onClick={() => ref.current?.click()}
-        aria-label="Attach files"
-        title="Attach files"
+        aria-label="Add photos and files"
+        title="Add photos and files"
+        className="aq-btn aq-gloss aq-raise flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-[hsl(var(--adv-active))] text-[hsl(var(--adv-ink-2))] duration-100 hover:bg-[hsl(var(--adv-line-strong))] hover:text-[hsl(var(--adv-ink))] disabled:pointer-events-none disabled:opacity-40 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[hsl(var(--adv-accent))]"
       >
-        <Plus className="h-4 w-4" />
-      </Button>
+        <Paperclip size={17} strokeWidth={2} />
+      </button>
     </>
   );
 }

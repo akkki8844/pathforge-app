@@ -22,30 +22,34 @@ import pathforgeLogo from "@/assets/pathforge-logo.webp";
 export function GuestNavbar() {
   return (
     <motion.header
-      className="sticky top-0 z-50 border-b border-border/50 bg-background/80 backdrop-blur-md"
+      className="pointer-events-none sticky top-0 z-50 pad-safe-top"
       initial={{ y: -100 }}
       animate={{ y: 0 }}
       transition={{ duration: 0.28, ease: [0.22, 1, 0.36, 1] }}
     >
       <nav className="section-container">
-        <div className="flex h-16 items-center justify-between">
-          <Link to="/" className="flex items-center gap-2 flex-shrink-0">
+        <div className="flex h-[4.5rem] items-center justify-between gap-2">
+          <Link to="/" className="lg-bar pointer-events-auto flex flex-shrink-0 items-center gap-2.5 py-1 pl-1 pr-1 sm:pr-4" aria-label="Pathforge home">
             <img
               src={pathforgeLogo}
               alt="Pathforge logo"
               width={96}
               height={96}
-              className="h-10 w-auto object-contain"
+              className="h-9 w-auto object-contain"
             />
+            <span className="hidden text-[17px] font-medium leading-none tracking-[-0.5px] text-foreground sm:inline">pathforge</span>
           </Link>
 
-          <div className="flex items-center gap-2">
+          <div className="lg-bar pointer-events-auto flex items-center gap-0.5 p-1">
             
             <Button asChild size="sm" variant="ghost" className="hidden sm:inline-flex">
               <Link to="/about">About</Link>
             </Button>
             <Button asChild size="sm" variant="ghost" className="hidden sm:inline-flex">
               <Link to="/pricing">Pricing</Link>
+            </Button>
+            <Button asChild size="sm" variant="ghost" className="hidden md:inline-flex">
+              <Link to="/download">Download</Link>
             </Button>
             <Button asChild size="sm" variant="ghost">
               <Link to="/#departments">Explore platform</Link>

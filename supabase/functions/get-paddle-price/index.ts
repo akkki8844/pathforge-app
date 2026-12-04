@@ -1,6 +1,6 @@
 import { serve } from "https://deno.land/std@0.168.0/http/server.ts";
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
-import { gatewayFetch, type PaddleEnv } from '../_shared/paddle.ts';
+import { gatewayFetch, isPaddleEnv, type PaddleEnv } from '../_shared/paddle.ts';
 
 const responseHeaders = {
   headers: {
@@ -37,8 +37,17 @@ serve(async (req) => {
       return new Response(JSON.stringify({ error: "priceId required" }), { status: 400, ...responseHeaders });
     }
 
-    const env = (environment || 'sandbox') as PaddleEnv;
+    const candidate = environment ?? 'sandbox';
+    if (!isPaddleEnv(candidate)) {
+      return new Response(JSON.stringify({ error: "Invalid environment" }), { status: 400, ...responseHeaders });
+    }
+    const env: PaddleEnv = candidate;
+
     const response = await gatewayFetch(env, `/prices?external_id=${encodeURIComponent(priceId)}`);
+    if (!response.ok) {
+      console.error('paddle gateway /prices failed', response.status, await response.text());
+      return new Response(JSON.stringify({ error: "Price lookup failed" }), { status: 502, ...responseHeaders });
+    }
     const data = await response.json();
 
     if (!data.data?.length) {

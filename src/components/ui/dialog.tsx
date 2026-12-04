@@ -37,7 +37,7 @@ const DialogContent = React.forwardRef<
       ref={ref}
       className={cn(
         // Default width, ~45% over the max-w-2xl baseline. Pages can still override via className.
-        "fixed left-[50%] top-[50%] z-50 grid w-full max-w-[61rem] max-h-[90dvh] overflow-y-auto translate-x-[-50%] translate-y-[-50%] gap-4 border bg-background p-6 sm:p-7 shadow-2xl",
+        "fixed left-[50%] top-[50%] z-50 grid w-full max-w-[61rem] max-h-[90dvh] overflow-y-auto translate-x-[-50%] translate-y-[-50%] gap-4 aq-sheet p-6 sm:p-7",
         // A dialog is the loudest interruption in the product, so it gets the
         // most visible entrance: a real pop (90% -> 100%, not the barely-there
         // 95% shadcn ships by default) on the house expo-out curve, landing in
@@ -50,13 +50,13 @@ const DialogContent = React.forwardRef<
         "data-[state=open]:duration-250 data-[state=open]:ease-entrance",
         "data-[state=closed]:duration-150 data-[state=closed]:ease-exit",
         "motion-reduce:animate-none motion-reduce:transition-none",
-        "sm:rounded-lg",
+        "sm:rounded-[1.375rem]",
         className,
       )}
       {...props}
     >
       {children}
-      <DialogPrimitive.Close className="absolute right-4 top-4 rounded-sm opacity-70 ring-offset-background transition-all duration-150 hover:opacity-100 hover:scale-110 focus:outline-none focus:ring-2 focus:ring-ring focus:ring-offset-2 disabled:pointer-events-none data-[state=open]:bg-accent data-[state=open]:text-muted-foreground">
+      <DialogPrimitive.Close className="absolute right-4 top-4 rounded-full p-1 opacity-70 ring-offset-background transition-all duration-150 hover:opacity-100 hover:scale-110 focus:outline-none focus:ring-2 focus:ring-ring focus:ring-offset-2 disabled:pointer-events-none data-[state=open]:bg-accent data-[state=open]:text-muted-foreground">
         <X className="h-4 w-4" />
         <span className="sr-only">Close</span>
       </DialogPrimitive.Close>

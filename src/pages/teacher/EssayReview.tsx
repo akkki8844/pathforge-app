@@ -32,6 +32,7 @@ import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useToast } from "@/hooks/use-toast";
 import { BellPlus, Loader2 } from "lucide-react";
 import { useAuth } from "@/contexts/AuthContext";
+import { studentName } from "@/lib/teacher/format";
 
 
 const statusConfig = {
@@ -61,7 +62,7 @@ export default function TeacherEssayReview() {
   const [comment, setComment] = useState("");
 
   const nameMap = useMemo(
-    () => new Map(students.map((s) => [s.user_id, s.full_name || s.email || "Student"])),
+    () => new Map(students.map((s) => [s.user_id, studentName(s)])),
     [students],
   );
 

@@ -1,4 +1,5 @@
-import { motion, AnimatePresence, useReducedMotion } from "framer-motion";
+import { motion, AnimatePresence } from "framer-motion";
+import { useReducedMotion } from "@/hooks/useReducedMotion";
 import { useLocation } from "react-router-dom";
 import { ReactNode } from "react";
 import { EASE_OUT_EXPO } from "@/lib/motion";

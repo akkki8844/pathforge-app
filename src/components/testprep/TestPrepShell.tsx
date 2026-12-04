@@ -1,6 +1,7 @@
 import { type ReactNode, useState } from "react";
 import { Link, useLocation } from "react-router-dom";
-import { motion, useReducedMotion } from "framer-motion";
+import { motion } from "framer-motion";
+import { useReducedMotion } from "@/hooks/useReducedMotion";
 import { cn } from "@/lib/utils";
 import { Seo } from "@/components/Seo";
 import { DURATION, EASE_OUT_EXPO } from "@/lib/motion";
@@ -177,10 +178,10 @@ function TestPrepSidebar({ testId, testName }: { testId: string; testName: strin
                       aria-current={isActive ? "page" : undefined}
                       title={!expanded ? item.label : undefined}
                       className={cn(
-                        "relative flex items-center gap-3 rounded-md py-2 pl-2 pr-3 text-sm transition-colors",
+                        "relative isolate flex items-center gap-3 rounded-xl py-2 pl-2 pr-3 text-sm transition-colors",
                         FOCUS,
                         isActive
-                          ? "bg-muted/70 font-semibold text-foreground"
+                          ? "font-semibold text-foreground"
                           : "text-muted-foreground hover:bg-muted/40 hover:text-foreground",
                       )}
                     >
@@ -188,7 +189,7 @@ function TestPrepSidebar({ testId, testName }: { testId: string; testName: strin
                         <motion.span
                           layoutId={reduced ? undefined : "testprep-rail"}
                           aria-hidden="true"
-                          className="absolute inset-y-1.5 left-0 w-[2px] rounded-full bg-[hsl(var(--bb-blue))]"
+                          className="aq-pill-on absolute inset-0 -z-10 rounded-xl"
                           transition={{ type: "spring", stiffness: 520, damping: 40 }}
                         />
                       )}
@@ -236,7 +237,7 @@ function TestPrepSidebar({ testId, testName }: { testId: string; testName: strin
                     <motion.span
                       layoutId={reduced ? undefined : "testprep-pill"}
                       aria-hidden="true"
-                      className="absolute inset-0 rounded-full bg-[hsl(var(--bb-blue))]"
+                      className="aq-blue absolute inset-0 rounded-full bg-[hsl(var(--bb-blue))]"
                       transition={{ type: "spring", stiffness: 520, damping: 40 }}
                     />
                   )}

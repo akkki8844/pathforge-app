@@ -2,14 +2,14 @@
 // Uses Gemini 3.1 Pro Preview for highest-quality reasoning.
 import { serve } from "https://deno.land/std@0.168.0/http/server.ts";
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2.39.3";
+import { callAIGatewayWithFallback } from "../_shared/aiGateway.ts";
 
 const corsHeaders = {
   "Access-Control-Allow-Origin": "*",
   "Access-Control-Allow-Headers": "authorization, x-client-info, apikey, content-type",
 };
 
-const AI_GATEWAY = "https://ai.gateway.lovable.dev/v1/chat/completions";
-const MODEL = "google/gemini-3.1-pro-preview";
+const MODELS = ["google/gemini-2.5-pro", "google/gemini-3.1-pro-preview"];
 
 interface Body {
   professor: {
@@ -39,7 +39,8 @@ async function verifyAuth(req: Request): Promise<string | null> {
   if (!url || !anon) return null;
   const sb = createClient(url, anon, { global: { headers: { Authorization: auth } } });
   const { data: { user } } = await sb.auth.getUser(auth.replace("Bearer ", ""));
-  return user?.id ?? null;
+  if (!user || user.is_anonymous === true) return null;
+  return user.id;
 }
 
 serve(async (req) => {
@@ -90,29 +91,20 @@ Do not include preambles like "Here is the brag sheet". Output the document dire
 
     const user = `PROFESSOR:\n${JSON.stringify(prof, null, 2)}\n\nSTUDENT ANSWERS:\n${JSON.stringify(ans, null, 2)}`;
 
-    const r = await fetch(AI_GATEWAY, {
-      method: "POST",
-      headers: {
-        Authorization: `Bearer ${lovableKey}`,
-        "Content-Type": "application/json",
-      },
-      body: JSON.stringify({
-        model: MODEL,
-        messages: [
-          { role: "system", content: system },
-          { role: "user", content: user },
-        ],
-      }),
+    const result = await callAIGatewayWithFallback(lovableKey, MODELS, {
+      messages: [
+        { role: "system", content: system },
+        { role: "user", content: user },
+      ],
     });
-    if (!r.ok) {
-      const txt = await r.text();
-      console.error("AI failure", r.status, txt);
-      if (r.status === 429)
+    if (!result.ok) {
+      console.error("AI failure", result.status, result.errText);
+      if (result.status === 429)
         return new Response(JSON.stringify({ error: "Rate limit hit. Try again shortly." }), {
           status: 429,
           headers: { ...corsHeaders, "Content-Type": "application/json" },
         });
-      if (r.status === 402)
+      if (result.status === 402)
         return new Response(JSON.stringify({ error: "AI credits exhausted. Add credits in Settings." }), {
           status: 402,
           headers: { ...corsHeaders, "Content-Type": "application/json" },
@@ -122,31 +114,22 @@ Do not include preambles like "Here is the brag sheet". Output the document dire
         headers: { ...corsHeaders, "Content-Type": "application/json" },
       });
     }
-    const data = await r.json();
+    const data = result.data;
     const markdown = String(data?.choices?.[0]?.message?.content ?? "").trim();
 
     // Also produce a short cold-email draft for convenience
     const emailPrompt = `Using the same student answers and professor info, write a single 120-160 word cold email from the student to Prof. ${prof.name}.
 Plain text, no markdown, no preamble. Subject line on first line as "Subject: ...". Then a blank line, then the body.
 Reference one specific aspect of the professor's research. End with a clear ask matching the student's contact_goal.`;
-    const r2 = await fetch(AI_GATEWAY, {
-      method: "POST",
-      headers: {
-        Authorization: `Bearer ${lovableKey}`,
-        "Content-Type": "application/json",
-      },
-      body: JSON.stringify({
-        model: MODEL,
-        messages: [
-          { role: "system", content: "You write concise, professional cold emails. Never fabricate facts." },
-          { role: "user", content: `${emailPrompt}\n\nPROFESSOR:\n${JSON.stringify(prof)}\n\nSTUDENT ANSWERS:\n${JSON.stringify(ans)}` },
-        ],
-      }),
+    const result2 = await callAIGatewayWithFallback(lovableKey, MODELS, {
+      messages: [
+        { role: "system", content: "You write concise, professional cold emails. Never fabricate facts." },
+        { role: "user", content: `${emailPrompt}\n\nPROFESSOR:\n${JSON.stringify(prof)}\n\nSTUDENT ANSWERS:\n${JSON.stringify(ans)}` },
+      ],
     });
     let email = "";
-    if (r2.ok) {
-      const d2 = await r2.json();
-      email = String(d2?.choices?.[0]?.message?.content ?? "").trim();
+    if (result2.ok) {
+      email = String(result2.data?.choices?.[0]?.message?.content ?? "").trim();
     }
 
     return new Response(JSON.stringify({ success: true, markdown, email }), {

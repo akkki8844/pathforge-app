@@ -1,4 +1,5 @@
-import { motion } from "framer-motion";
+import { AnimatePresence, motion } from "framer-motion";
+import { useReducedMotion } from "@/hooks/useReducedMotion";
 import {
   ArrowRight,
   Check,
@@ -9,11 +10,9 @@ import {
   ListPlus,
   Puzzle,
   SquareCheck,
-  X,
 } from "lucide-react";
-import { Button } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
-import { transition } from "@/lib/motion";
+import { EASE, SPRING_POP } from "@/components/landing/motion";
 import {
   describeCall,
   TOOL_SPECS,
@@ -21,12 +20,16 @@ import {
 } from "@/lib/advisorTools";
 
 /**
- * The receipt for anything the advisor did to the app.
+ * The card for anything the advisor offers to do in the app, drawn like the
+ * quest and deadline cards in the landing page's chat: a small capitals line
+ * saying what it is, the thing itself in bold, and the choice as a black pill
+ * beside a quiet "Not now".
  *
- * Every tool call renders one of these, including the ones that were rejected
- * — a silent side effect and a silently-dropped action are both worse than a
- * small card saying what happened. Calls that need confirmation sit here with
- * their buttons until the user decides; nothing runs behind the card.
+ * Every tool call renders one of these, including the ones that were
+ * rejected: a silent side effect and a silently dropped action are both worse
+ * than a small card saying what happened. Calls that need confirmation sit
+ * here with their buttons until the student decides; nothing runs behind the
+ * card. Once decided, the card stays as the receipt.
  */
 
 const ICONS = {
@@ -39,12 +42,12 @@ const ICONS = {
   remove_skill: Puzzle,
 } as const;
 
-/** Confirmation verb. "Do it" is fine for navigation and wrong for everything else. */
+/** The confirming verb, saying exactly what the click does. */
 const CONFIRM_LABEL: Partial<Record<AdvisorToolCall["name"], string>> = {
-  add_outcome_item: "Add it",
-  add_task: "Add the task",
+  add_outcome_item: "Add to outcomes",
+  add_task: "Add task",
   schedule_event: "Add to calendar",
-  add_application: "Add it to the list",
+  add_application: "Add to my list",
   install_skill: "Install it",
   remove_skill: "Remove it",
 };
@@ -56,6 +59,7 @@ export interface ToolActionCardProps {
 }
 
 export function ToolActionCard({ call, onConfirm, onDismiss }: ToolActionCardProps) {
+  const reduce = useReducedMotion();
   const spec = TOOL_SPECS[call.name];
   const Icon = ICONS[call.name] ?? ArrowRight;
   const detail = describeCall(call.call);
@@ -66,76 +70,108 @@ export function ToolActionCard({ call, onConfirm, onDismiss }: ToolActionCardPro
   const isPending = call.status === "pending";
   const isRunning = call.status === "running";
   const isDone = call.status === "done";
+  const asking = isPending && spec.requiresConfirmation;
 
-  const tone = isFailed || isRejected ? "destructive" : isDone ? "accent" : "neutral";
+  const kicker = isRejected
+    ? "Not allowed"
+    : isFailed
+      ? "That didn't work"
+      : isDismissed
+        ? "Not added"
+        : isDone
+          ? spec.doneLabel
+          : isRunning
+            ? `${spec.pendingLabel}...`
+            : spec.pendingLabel;
+
+  // While it is waiting on the student, the buttons say what happens next; a
+  // line repeating "waiting for you" under them is noise.
+  const note = call.error || (asking ? "" : call.summary);
 
   return (
     <motion.div
-      initial={{ opacity: 0, y: 4 }}
-      animate={{ opacity: 1, y: 0 }}
-      transition={transition.fast}
+      layout={reduce ? false : "position"}
+      initial={reduce ? { opacity: 0 } : { opacity: 0, y: 10, scale: 0.97 }}
+      animate={{ opacity: 1, y: 0, scale: 1 }}
+      transition={{ ...SPRING_POP, opacity: { duration: 0.22 } }}
+      style={{ transformOrigin: "0% 0%" }}
+      role={asking ? "group" : undefined}
+      aria-label={asking ? `${spec.pendingLabel}: ${detail}` : undefined}
       className={cn(
-        "not-prose mt-2 flex items-start gap-3 rounded-xl border px-3 py-2.5",
-        tone === "destructive" && "border-destructive/40 bg-destructive/5",
-        tone === "accent" && "border-accent/40 bg-accent/5",
-        tone === "neutral" && "border-border bg-card",
+        "w-full max-w-[24rem] overflow-hidden rounded-[18px] border p-3.5",
+        isFailed || isRejected
+          ? "border-destructive/25 bg-destructive/[0.04]"
+          : asking
+            ? "border-[hsl(var(--adv-line))] bg-[hsl(var(--adv-field))] shadow-[0_8px_24px_-14px_hsl(var(--adv-shadow)/0.35)]"
+            : "border-[hsl(var(--adv-line))] bg-[hsl(var(--adv-card))]",
       )}
     >
-      <div
-        className={cn(
-          "mt-0.5 flex h-7 w-7 shrink-0 items-center justify-center rounded-lg",
-          tone === "destructive" && "bg-destructive/15 text-destructive",
-          tone === "accent" && "bg-accent/15 text-accent",
-          tone === "neutral" && "bg-muted text-muted-foreground",
-        )}
-      >
-        {isRunning ? (
-          <Loader2 className="h-3.5 w-3.5 animate-spin" />
-        ) : isFailed || isRejected ? (
-          <CircleAlert className="h-3.5 w-3.5" />
-        ) : isDone ? (
-          <Check className="h-3.5 w-3.5" />
-        ) : (
-          <Icon className="h-3.5 w-3.5" />
-        )}
-      </div>
+      <div className="flex items-start gap-3">
+        <span
+          aria-hidden
+          className={cn(
+            "flex h-8 w-8 shrink-0 items-center justify-center rounded-full",
+            isFailed || isRejected
+              ? "bg-destructive/10 text-destructive"
+              : isDone
+                ? "bg-[hsl(var(--adv-ok-soft))] text-[hsl(var(--adv-ok-ink))]"
+                : isRunning
+                  ? "bg-[hsl(var(--adv-accent-soft))] text-[hsl(var(--adv-accent))]"
+                  : "bg-[hsl(var(--adv-active))] text-[hsl(var(--adv-ink-2))]",
+          )}
+        >
+          {isRunning ? (
+            <Loader2 className="h-4 w-4 animate-spin motion-reduce:animate-none" />
+          ) : isFailed || isRejected ? (
+            <CircleAlert className="h-4 w-4" />
+          ) : isDone ? (
+            <Check className="h-4 w-4" strokeWidth={2.4} />
+          ) : (
+            <Icon className="h-4 w-4" />
+          )}
+        </span>
 
-      <div className="min-w-0 flex-1">
-        <div className="font-display text-[11px] font-bold uppercase tracking-[0.12em] text-muted-foreground">
-          {isRejected
-            ? "Action blocked"
-            : isFailed
-              ? "Action failed"
-              : isDismissed
-                ? "Action dismissed"
-                : isDone
-                  ? spec.doneLabel
-                  : isRunning
-                    ? `${spec.pendingLabel}…`
-                    : spec.pendingLabel}
+        <div className="min-w-0 flex-1">
+          <p className="text-[11px] font-semibold uppercase tracking-[0.06em] text-[hsl(var(--adv-ink-3))]">{kicker}</p>
+          <p
+            className={cn(
+              "mt-0.5 break-words text-[14.5px] font-semibold leading-[1.3] text-[hsl(var(--adv-ink))]",
+              isDismissed && "text-[hsl(var(--adv-ink-3))] line-through decoration-[hsl(var(--adv-ink-3)/0.5)]",
+            )}
+          >
+            {detail}
+          </p>
+          {note && <p className="mt-1 text-[13px] leading-[1.45] text-[hsl(var(--adv-ink-3))]">{note}</p>}
         </div>
-        <div className="mt-0.5 truncate text-sm text-foreground">{detail}</div>
-        {(call.error || call.summary) && (
-          <div className="mt-0.5 text-xs text-muted-foreground">{call.error || call.summary}</div>
-        )}
-
-        {isPending && spec.requiresConfirmation && (
-          <div className="mt-2 flex items-center gap-2">
-            <Button size="sm" className="h-7 px-3 text-xs" onClick={() => onConfirm(call.id)}>
-              {CONFIRM_LABEL[call.name] ?? "Do it"}
-            </Button>
-            <Button
-              size="sm"
-              variant="ghost"
-              className="h-7 px-2 text-xs text-muted-foreground"
-              onClick={() => onDismiss(call.id)}
-            >
-              <X className="mr-1 h-3 w-3" />
-              No thanks
-            </Button>
-          </div>
-        )}
       </div>
+
+      <AnimatePresence initial={false}>
+        {asking && (
+          <motion.div
+            key="ask"
+            initial={reduce ? { opacity: 0 } : { opacity: 0, x: -8 }}
+            animate={{ opacity: 1, x: 0 }}
+            exit={{ opacity: 0, transition: { duration: 0.12 } }}
+            transition={{ duration: 0.4, delay: 0.18, ease: EASE }}
+            className="mt-3 flex items-center gap-2 pl-11"
+          >
+            <button
+              type="button"
+              onClick={() => onConfirm(call.id)}
+              className="aq-btn aq-gloss aq-raise inline-flex h-8 items-center rounded-full bg-[hsl(var(--adv-ink))] px-3.5 text-[13px] font-semibold text-[hsl(var(--adv-canvas))] transition-opacity hover:opacity-90 active:opacity-80 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[hsl(var(--adv-accent))] focus-visible:ring-offset-2"
+            >
+              {CONFIRM_LABEL[call.name] ?? "Continue"}
+            </button>
+            <button
+              type="button"
+              onClick={() => onDismiss(call.id)}
+              className="inline-flex h-8 items-center rounded-full px-3 text-[13px] font-medium text-[hsl(var(--adv-ink-2))] transition-colors hover:bg-[hsl(var(--adv-hover))] hover:text-[hsl(var(--adv-ink))] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[hsl(var(--adv-accent))]"
+            >
+              Not now
+            </button>
+          </motion.div>
+        )}
+      </AnimatePresence>
     </motion.div>
   );
 }

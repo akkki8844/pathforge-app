@@ -1,5 +1,6 @@
 import type { ReactNode } from "react";
-import { motion, useReducedMotion } from "framer-motion";
+import { motion } from "framer-motion";
+import { useReducedMotion } from "@/hooks/useReducedMotion";
 import { cn } from "@/lib/utils";
 import { EASE_OUT_EXPO } from "@/lib/motion";
 
@@ -15,6 +16,57 @@ import { EASE_OUT_EXPO } from "@/lib/motion";
  * `src/components/outcomes/primitives.tsx` re-exports this module so
  * existing Outcomes imports keep working unchanged.
  */
+
+// ─── Zones ───────────────────────────────────────────────────────────────
+
+/**
+ * Where a reading sits against its bar, in the four steps the readiness band
+ * already uses. The thresholds are `bandOf`'s, applied to a percentage of the
+ * bar, so a standings row and the headline index can never disagree about
+ * what colour "below the bar" is. The tokens are `--zone-*` in `index.css`.
+ */
+export type Zone = "far" | "below" | "near" | "at";
+
+export function zoneOf(pctOfBar: number): Zone {
+  if (pctOfBar >= 100) return "at";
+  if (pctOfBar >= 88) return "near";
+  if (pctOfBar >= 68) return "below";
+  return "far";
+}
+
+/** A solid zone fill, for bars, dots and the scale. */
+export const ZONE_FILL: Record<Zone, string> = {
+  far: "bg-[hsl(var(--zone-far))]",
+  below: "bg-[hsl(var(--zone-below))]",
+  near: "bg-[hsl(var(--zone-near))]",
+  at: "bg-[hsl(var(--zone-at))]",
+};
+
+/** The faint track a zone occupies on a scale. */
+export const ZONE_TRACK: Record<Zone, string> = {
+  far: "bg-[hsl(var(--zone-far)/0.16)]",
+  below: "bg-[hsl(var(--zone-below)/0.18)]",
+  near: "bg-[hsl(var(--zone-near)/0.16)]",
+  at: "bg-[hsl(var(--zone-at)/0.16)]",
+};
+
+/** Text and a tinted ground for a zone label. */
+export const ZONE_CHIP: Record<Zone, string> = {
+  far: "bg-[hsl(var(--zone-far)/0.12)] text-[hsl(var(--zone-far-ink))]",
+  below: "bg-[hsl(var(--zone-below)/0.14)] text-[hsl(var(--zone-below-ink))]",
+  near: "bg-[hsl(var(--zone-near)/0.12)] text-[hsl(var(--zone-near-ink))]",
+  at: "bg-[hsl(var(--zone-at)/0.12)] text-[hsl(var(--zone-at-ink))]",
+};
+
+/** A small round marker in a zone's colour. Decorative; the words carry it. */
+export function ZoneDot({ zone, className }: { zone: Zone; className?: string }) {
+  return (
+    <span
+      className={cn("inline-block h-2 w-2 shrink-0 rounded-full", ZONE_FILL[zone], className)}
+      aria-hidden
+    />
+  );
+}
 
 // ─── Type ────────────────────────────────────────────────────────────────
 
@@ -82,7 +134,7 @@ export function Title({ children, className }: { children: ReactNode; className?
   return (
     <h2
       className={cn(
-        "font-cluely text-[17px] font-semibold leading-[1.2] tracking-[-0.02em] text-foreground",
+        "font-cluely text-[17px] font-semibold leading-[1.25] tracking-[-0.012em] text-foreground",
         className
       )}
     >
@@ -118,9 +170,18 @@ export function Reveal({
 // ─── Surface ─────────────────────────────────────────────────────────────
 
 /**
- * The card. One hairline, one radius, no shadow — except `lead`, which is a
- * page's single elevated surface and is defined in `index.css` so it can
- * carry a gradient and a dark-mode variant.
+ * The card. One hairline, one radius, and the faintest material: a soft
+ * ambient shadow in light, a one-pixel top highlight in dark. Both are defined
+ * on `.cly-panel` in `index.css`.
+ *
+ * It carried no shadow at all before, on a page whose background was the same
+ * white as the cards. Nine hairline rectangles on a ground they do not sit
+ * above is the flattest a page can be, and flat is what reads as unfinished
+ * rather than as restrained. The ground is a half step off white now and the
+ * cards sit on it; the shadow is there to seat them, not to lift them.
+ *
+ * `lead` is still the page's single elevated surface and is defined in
+ * `index.css` so it can carry a gradient and a dark-mode variant.
  */
 export function Panel({
   children,
@@ -138,7 +199,7 @@ export function Panel({
       className={cn(
         "rounded-[0.875rem] border",
         flush ? "overflow-hidden p-0" : "p-5 sm:p-6",
-        tone === "lead" ? "cly-lead" : "border-border bg-card",
+        tone === "lead" ? "cly-lead" : "cly-panel border-border bg-card",
         className
       )}
     >
@@ -178,18 +239,24 @@ export function Stat({
   label,
   value,
   hint,
+  marker,
   className,
 }: {
   label: string;
   value: ReactNode;
   hint?: string;
+  /** Drawn before the value - a zone dot, where the value is a reading. */
+  marker?: ReactNode;
   className?: string;
 }) {
   return (
     <div className={cn("min-w-0", className)}>
       <ColumnHead>{label}</ColumnHead>
-      <div className="mt-1.5 font-cluely text-[15px] font-semibold tracking-[-0.01em] text-foreground">
-        {value}
+      <div className="mt-1.5 flex items-start gap-2 font-cluely text-[15px] font-semibold leading-snug tracking-[-0.005em] text-foreground">
+        {/* One line tall, so the marker sits on the first line of a value
+            that wraps instead of floating between two. */}
+        {marker && <span className="flex h-[1.375em] shrink-0 items-center">{marker}</span>}
+        <span className="min-w-0">{value}</span>
       </div>
       {hint && (
         <p className="mt-0.5 text-[12.5px] leading-snug text-muted-foreground">{hint}</p>
@@ -285,6 +352,14 @@ export function StepRail({
 /** The index runs to 115 because the overshoot cap lets a profile pass the bar. */
 const SCALE_MAX = 115;
 
+/** Where each zone starts on the 0-115 index, from `bandOf`. */
+const ZONE_SPANS: { zone: Zone; from: number; to: number }[] = [
+  { zone: "far", from: 0, to: 68 },
+  { zone: "below", from: 68, to: 88 },
+  { zone: "near", from: 88, to: 100 },
+  { zone: "at", from: 100, to: SCALE_MAX },
+];
+
 /**
  * A reading against a fixed bar.
  *
@@ -292,44 +367,65 @@ const SCALE_MAX = 115;
  * against, so this draws the bar as a fixed notch at 100 and puts the
  * reading on the same rule. A profile at 62 reads as "well short of the mark",
  * which a 62% progress bar never does.
+ *
+ * The track is the four zones laid end to end in their own faint tints, so
+ * the scale says where "within reach" starts before the student has to ask,
+ * and the fill takes the colour of the zone the reading lands in. A knob
+ * marks the reading itself; the notch is the bar.
  */
-export function IndexScale({
-  value,
-  barLabel,
-  toneClass,
-}: {
-  value: number;
-  barLabel: string;
-  toneClass: string;
-}) {
+export function IndexScale({ value, barLabel }: { value: number; barLabel: string }) {
   const reduced = useReducedMotion();
   const pct = Math.max(0, Math.min(100, (value / SCALE_MAX) * 100));
   const barPct = (100 / SCALE_MAX) * 100;
+  const zone = zoneOf(value);
+  const move = { duration: reduced ? 0 : 0.9, ease: EASE_OUT_EXPO };
 
   return (
     <div className="w-full">
-      <div className="relative h-[6px] w-full overflow-hidden rounded-full bg-muted">
+      <div className="relative h-[10px] w-full">
+        <div className="absolute inset-0 flex gap-[2px] overflow-hidden rounded-full">
+          {ZONE_SPANS.map((z) => (
+            <span
+              key={z.zone}
+              className={cn("h-full", ZONE_TRACK[z.zone])}
+              style={{ width: `${((z.to - z.from) / SCALE_MAX) * 100}%` }}
+            />
+          ))}
+        </div>
         <motion.div
-          className={cn("absolute inset-y-0 left-0 rounded-full bg-current", toneClass)}
+          className={cn("absolute inset-y-0 left-0 rounded-full", ZONE_FILL[zone])}
           initial={reduced ? false : { width: 0 }}
           animate={{ width: `${pct}%` }}
-          transition={{ duration: reduced ? 0 : 0.8, ease: EASE_OUT_EXPO }}
+          transition={move}
         />
-        {/* The bar, drawn over the fill so passing it stays visible. */}
+        {/* The bar, standing proud of the track so passing it stays visible. */}
         <span
-          className="absolute inset-y-0 w-[2px] bg-foreground/45"
+          className="absolute -top-[4px] h-[18px] w-[2px] -translate-x-1/2 rounded-full bg-foreground"
           style={{ left: `${barPct}%` }}
+          aria-hidden
+        />
+        <motion.span
+          className={cn(
+            "absolute top-1/2 h-[16px] w-[16px] -translate-x-1/2 -translate-y-1/2 rounded-full border-[3px] border-card shadow-[0_1px_3px_hsl(240_11%_4%/0.25)]",
+            ZONE_FILL[zone]
+          )}
+          initial={reduced ? false : { left: "0%" }}
+          animate={{ left: `${pct}%` }}
+          transition={move}
           aria-hidden
         />
       </div>
 
-      <div className="relative mt-2 h-4">
+      <div className="relative mt-2.5 h-4">
         <span className="absolute left-0 font-cluely text-[11px] font-medium tabular-nums text-muted-foreground">
           0
         </span>
+        {/* Ends at the notch rather than centring on it: the notch sits
+            near the right end, and a long tier name centred there ran off
+            the end of the scale. */}
         <span
-          className="absolute -translate-x-1/2 whitespace-nowrap font-cluely text-[11px] font-semibold uppercase tracking-[0.08em] text-foreground/70"
-          style={{ left: `${barPct}%` }}
+          className="absolute whitespace-nowrap font-cluely text-[11px] font-semibold uppercase tracking-[0.08em] text-foreground/70"
+          style={{ right: `calc(${100 - barPct}% - 1px)` }}
         >
           {barLabel}
         </span>
@@ -372,21 +468,29 @@ export function MeasuredRow({
   const barPct = (bar / track) * 100;
 
   return (
+    /*
+     * Three columns from sm up, two on a phone with the bar wrapped onto its
+     * own line beneath them. The fixed 16rem name column does not fit beside
+     * a bar and a figure at 390px: it squeezed the track to nothing, so the
+     * measurement - the entire point of the row - was the one thing a phone
+     * could not see.
+     */
     <div
       className={cn(
-        "grid grid-cols-[minmax(0,16rem)_minmax(0,1fr)_3rem] items-center gap-x-3 px-5 py-2.5 sm:gap-x-4 sm:px-6",
+        "grid grid-cols-[minmax(0,1fr)_3rem] items-center gap-x-3 gap-y-2 px-5 py-3",
+        "sm:grid-cols-[minmax(0,16rem)_minmax(0,1fr)_3rem] sm:gap-x-4 sm:gap-y-0 sm:px-6 sm:py-2.5",
         muted && "opacity-50"
       )}
     >
-      <span className="min-w-0 truncate font-cluely text-[14px] font-medium tracking-[-0.01em]">
+      <span className="order-1 min-w-0 truncate font-cluely text-[14px] font-medium tracking-[-0.005em]">
         {label}
       </span>
 
-      <div className="relative h-[5px] w-full overflow-hidden rounded-full bg-muted">
+      <div className="relative order-3 col-span-2 h-[6px] w-full overflow-hidden rounded-full bg-muted sm:order-2 sm:col-span-1">
         <motion.div
           className={cn(
             "absolute inset-y-0 left-0 rounded-full",
-            at ? "bg-foreground" : score > 0 ? "bg-primary" : "bg-transparent"
+            score > 0 ? ZONE_FILL[zoneOf(attainment)] : "bg-transparent"
           )}
           initial={reduced ? false : { width: 0 }}
           animate={{ width: `${fillPct}%` }}
@@ -405,7 +509,7 @@ export function MeasuredRow({
 
       <span
         className={cn(
-          "text-right font-cluely text-[13px] font-semibold tabular-nums tracking-[-0.01em]",
+          "order-2 text-right font-cluely text-[13px] font-semibold tabular-nums tracking-[-0.01em] sm:order-3",
           at ? "text-foreground" : "text-muted-foreground"
         )}
       >

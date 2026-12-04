@@ -1,5 +1,7 @@
 import { serve } from "https://deno.land/std@0.168.0/http/server.ts";
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
+import { fetchAIGateway } from "../_shared/aiGateway.ts";
+import { reportClock, timeContextBlock, REPORT_STYLE_CONTRACT } from "../_shared/reportContext.ts";
 
 const corsHeaders = {
   "Access-Control-Allow-Origin": "*",
@@ -168,7 +170,22 @@ serve(async (req) => {
       essaySamples,
     };
 
-    const systemPrompt = `You are the world's most respected admissions strategist. You have personally advised thousands of admits to the top 50 universities globally. You write with the precision of an MIT admissions reader, the candor of an experienced college counsellor, and the strategic depth of a partner at a top admissions consultancy.
+    /*
+     * The clock the report is written against.
+     *
+     * Rule 9 below has always demanded a roadmap "CALENDAR-ANCHORED to the
+     * student's grade and application year", and the prompt never said what
+     * year that was. The model filled the gap from its training data, which is
+     * why reports described a cycle two years gone and pointed students at
+     * deadlines that had already closed.
+     */
+    const clock = reportClock();
+
+    const systemPrompt = `${timeContextBlock(clock)}
+
+${REPORT_STYLE_CONTRACT}
+
+You are the world's most respected admissions strategist. You have personally advised thousands of admits to the top 50 universities globally. You write with the precision of an MIT admissions reader, the candor of an experienced college counsellor, and the strategic depth of a partner at a top admissions consultancy.
 
 Your job: produce the single best, most personalized admissions requirements report on the internet for ONE specific university, written FOR ONE specific student whose full dossier is provided.
 
@@ -181,7 +198,7 @@ NON-NEGOTIABLE RULES:
 6. The fitAssessment.verdict must be BRUTALLY HONEST. If this is a reach with low fit, say so plainly and explain why.
 7. Output ONLY valid JSON matching the schema below. No code fences. No prose outside JSON.
 8. Every "studentStanding" / "studentECReview" / "notesForStudent" field MUST quote at least one specific dossier value.
-9. The roadmap must be CALENDAR-ANCHORED to the student's grade and application year, not generic "first semester" advice.
+9. The roadmap must be CALENDAR-ANCHORED to real dates, not generic "first semester" advice. The live cycle is entry in autumn ${clock.entryYear}; every milestone must carry a month and a year, and every one of them must fall after ${clock.today}.
 
 ═══ STRICTNESS DIAL: 8/10 (HIGH) ═══
 You are a notoriously tough grader. Apply these hard rules:
@@ -336,7 +353,7 @@ Produce the report as a JSON object EXACTLY matching this schema (all fields req
 Return ONLY the JSON. No code fences. No preamble.`;
 
     // Use Gemini Flash for fast, reliable JSON generation.
-    const callAI = (model: string) => fetch("https://ai.gateway.lovable.dev/v1/chat/completions", {
+    const callAI = (model: string) => fetchAIGateway({
       method: "POST",
       headers: {
         "Content-Type": "application/json",

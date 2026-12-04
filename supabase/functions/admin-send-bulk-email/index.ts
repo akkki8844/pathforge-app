@@ -1,14 +1,15 @@
 // admin-send-bulk-email
 // Validates the caller is an authenticated admin, resolves the recipient list
-// from the targeting filter, and fans out send-transactional-email invocations
-// using the service role. Each recipient gets a unique idempotency key derived
-// from the campaign id, so retries are safe.
+// from the targeting filter, and sends each recipient their copy through the
+// managed email API. Each recipient gets a unique idempotency key derived from
+// the campaign id, so retries are safe.
 import { createClient } from 'npm:@supabase/supabase-js@2'
+import { sendAppEmail } from '../_shared/send-app-email.ts'
 
 const corsHeaders = {
   'Access-Control-Allow-Origin': '*',
   'Access-Control-Allow-Headers':
-    'authorization, x-client-info, apikey, content-type',
+    'authorization, x-client-info, apikey, content-type, x-supabase-client-platform, x-supabase-client-platform-version, x-supabase-client-runtime, x-supabase-client-runtime-version',
 }
 
 const TEMPLATE_NAME = 'admin-broadcast'
@@ -57,12 +58,14 @@ Deno.serve(async (req) => {
   if (userErr || !userRes?.user) return json(401, { error: 'Unauthorized' })
 
   const admin = createClient(supabaseUrl, serviceKey)
-  const { data: isAdminRow, error: adminErr } = await admin.rpc('is_admin', {
-    _user_id: userRes.user.id,
-  } as any)
-  // Also tolerate the no-arg form
-  let isAdmin = !!isAdminRow
+
+  // public.is_admin() takes no arguments and reads auth.uid(), so it has to be
+  // called on the caller-scoped client. Fall back to a direct role lookup only
+  // if the RPC itself is unavailable — never on a plain `false`.
+  const { data: isAdminRow, error: adminErr } = await userClient.rpc('is_admin')
+  let isAdmin = isAdminRow === true
   if (adminErr) {
+    console.error('is_admin rpc failed, falling back to user_roles', adminErr.message)
     const fallback = await admin
       .from('user_roles')
       .select('role')
@@ -140,50 +143,28 @@ Deno.serve(async (req) => {
   }
 
   const campaignId = campaign.id as string
-  const sendUrl = `${supabaseUrl}/functions/v1/send-transactional-email`
 
   let queued = 0
   let skipped = 0
   const recipientRows: any[] = []
 
-  // Sequential dispatch keeps load predictable; the queue handles real send rate.
+  // Sequential dispatch keeps load predictable; managed delivery handles rate limits.
   for (const r of recipients) {
     const idempotencyKey = `admin-broadcast-${campaignId}-${r.user_id ?? r.email}`
     try {
-      const res = await fetch(sendUrl, {
-        method: 'POST',
-        headers: {
-          'Content-Type': 'application/json',
-          Authorization: `Bearer ${serviceKey}`,
+      const result = await sendAppEmail(TEMPLATE_NAME, r.email, {
+        idempotencyKey,
+        templateData: {
+          subject: body.subject,
+          heading: body.heading || body.subject,
+          preview: body.preview || body.subject,
+          body: body.body,
+          ctaLabel: body.ctaLabel || undefined,
+          ctaUrl: body.ctaUrl || undefined,
+          footerNote: body.footerNote || undefined,
         },
-        body: JSON.stringify({
-          templateName: TEMPLATE_NAME,
-          recipientEmail: r.email,
-          idempotencyKey,
-          templateData: {
-            subject: body.subject,
-            heading: body.heading || body.subject,
-            preview: body.preview || body.subject,
-            body: body.body,
-            ctaLabel: body.ctaLabel || undefined,
-            ctaUrl: body.ctaUrl || undefined,
-            footerNote: body.footerNote || undefined,
-          },
-        }),
       })
-      const data = await res.json().catch(() => ({}))
-      if (!res.ok) {
-        skipped++
-        recipientRows.push({
-          campaign_id: campaignId,
-          user_id: r.user_id,
-          recipient_email: r.email,
-          status: 'failed',
-          error_message: typeof data?.error === 'string' ? data.error : `HTTP ${res.status}`,
-        })
-        continue
-      }
-      if (data?.reason === 'email_suppressed') {
+      if (!result.sent) {
         skipped++
         recipientRows.push({
           campaign_id: campaignId,
@@ -202,6 +183,12 @@ Deno.serve(async (req) => {
         status: 'queued',
       })
     } catch (e) {
+      // A 429 means the workspace is sending faster than its allowance; wait
+      // the advertised cooldown before letting the loop continue.
+      const retryAfter = (e as { retryAfterSeconds?: number | null })?.retryAfterSeconds
+      if ((e as { status?: number })?.status === 429) {
+        await new Promise((r) => setTimeout(r, (retryAfter ?? 60) * 1000))
+      }
       skipped++
       recipientRows.push({
         campaign_id: campaignId,

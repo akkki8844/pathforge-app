@@ -26,6 +26,7 @@ export function LiveCaption({
   line,
   transcript,
   interim,
+  typing = false,
   className,
 }: {
   phase: InterviewPhase;
@@ -36,6 +37,11 @@ export function LiveCaption({
   transcript: string;
   /** The in-flight guess at the words being said right now. */
   interim: string;
+  /**
+   * They are typing rather than speaking. Keep the question on screen while
+   * they write, instead of a "Listening" that is not listening to anything.
+   */
+  typing?: boolean;
   className?: string;
 }) {
   const [revealed, setRevealed] = useState("");
@@ -63,12 +69,14 @@ export function LiveCaption({
   }, [line]);
 
   const candidateText = [transcript, interim].filter(Boolean).join(" ").trim();
-  const showingCandidate = phase === "listening" || phase === "thinking";
+  const showingCandidate = typing
+    ? Boolean(candidateText)
+    : phase === "listening" || phase === "thinking" || (phase === "waiting" && Boolean(candidateText));
   const body = showingCandidate ? candidateText : revealed;
   const speaker = showingCandidate ? "You" : interviewerName;
 
   const placeholder =
-    phase === "listening" && !candidateText
+    phase === "listening" && !candidateText && !typing
       ? "Listening…"
       : phase === "thinking" && !candidateText
         ? "…"

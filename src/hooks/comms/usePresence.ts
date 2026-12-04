@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { supabase } from "@/integrations/supabase/client";
 import { useAuth } from "@/contexts/AuthContext";
 
@@ -66,5 +66,5 @@ export function usePresence(): Set<string> {
     };
   }, [user?.id]);
 
-  return new Set(ids);
+  return useMemo(() => new Set(ids), [ids]);
 }

@@ -9,12 +9,13 @@ import { Progress } from "@/components/ui/progress";
 import { Badge } from "@/components/ui/badge";
 import { cn } from "@/lib/utils";
 import { TONE_BADGE, TONE_TEXT } from "@/lib/teacher/status";
+import { studentName } from "@/lib/teacher/format";
 
 export default function TeacherAnalytics() {
   const { students, loading } = useTeacherRoster();
   const studentIds = useMemo(() => students.map((s) => s.user_id), [students]);
   const nameMap = useMemo(
-    () => new Map(students.map((s) => [s.user_id, s.full_name || s.email || "Student"])),
+    () => new Map(students.map((s) => [s.user_id, studentName(s)])),
     [students],
   );
   const scoreMap = useMemo(
@@ -79,12 +80,12 @@ export default function TeacherAnalytics() {
         <div className="grid grid-cols-2 lg:grid-cols-5 gap-3">
           {[
             { label: "Total Students", value: stats.total, icon: Users, color: "text-accent" },
-            { label: "Avg Score", value: stats.avgScore, suffix: "/100", icon: Target, color: TONE_TEXT.progress },
+            { label: "Avg Score", value: stats.avgScore, suffix: "/100", ratio: true, icon: Target, color: TONE_TEXT.progress },
             // Not TrendingUp. A rising-arrow icon on the count of students who are
             // behind reads as good news about a bad number.
             { label: "At Risk", value: stats.atRisk, icon: AlertTriangle, color: TONE_TEXT.bad },
             { label: "Strong", value: stats.strong, icon: GraduationCap, color: TONE_TEXT.good },
-            { label: "Engagement", value: stats.engagementRate, suffix: "%", icon: BarChart3, color: TONE_TEXT.neutral },
+            { label: "Engagement", value: stats.engagementRate, suffix: "%", ratio: true, icon: BarChart3, color: TONE_TEXT.neutral },
           ].map((kpi) => (
             /* Four numbers arriving one after another is not an event worth
                animating; it just makes the figures land late. */
@@ -94,7 +95,15 @@ export default function TeacherAnalytics() {
                 <p className="text-xs text-muted-foreground font-medium uppercase tracking-wider">{kpi.label}</p>
               </div>
               <p className="text-2xl font-semibold tracking-tight text-foreground">
-                {kpi.value}<span className="text-sm font-normal text-muted-foreground">{kpi.suffix || ""}</span>
+                {/* An average of nobody is not 0/100. Show a dash while loading,
+                    and for the ratios when there is no roster to average. */}
+                {loading || ("ratio" in kpi && kpi.ratio && stats.total === 0) ? (
+                  <span className="text-muted-foreground">&mdash;</span>
+                ) : (
+                  <>
+                    {kpi.value}<span className="text-sm font-normal text-muted-foreground">{kpi.suffix || ""}</span>
+                  </>
+                )}
               </p>
             </div>
           ))}
@@ -173,7 +182,9 @@ export default function TeacherAnalytics() {
             </CardHeader>
             <CardContent>
               {inactive.length === 0 ? (
-                <p className="text-sm text-muted-foreground text-center py-4">All students active</p>
+                <p className="text-sm text-muted-foreground text-center py-4">
+                  {stats.total === 0 ? "No students yet" : "All students active"}
+                </p>
               ) : (
                 <div className="space-y-2">
                   {inactive.slice(0, 6).map((s) => (

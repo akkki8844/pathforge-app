@@ -13,10 +13,12 @@ import { COMMUNICATIONS_DESTINATIONS } from "@/lib/comms/nav";
 import { TEST_PREP_TESTS } from "@/lib/testprep/nav";
 import { plan, usePlan, PLAN_LINES } from "./plan";
 import { sound, useSound, type SoundKind } from "./audio";
+import { REST_PRESETS, rest, useRest } from "./rest";
 import { daysUntil, useLive } from "./live";
 import { canSpeak, desk, hasLocalVoice, useDesk } from "./newsdesk";
 import { PAGES, stationOfPage, type PageLink } from "./pages";
 import { STATIONS, ZONES, type StationId } from "./stage";
+import { AtlasPanel, FundingPanel, MirrorPanel } from "./panelsHouse";
 
 /*
  * The app, one panel per station.
@@ -33,7 +35,7 @@ import { STATIONS, ZONES, type StationId } from "./stage";
 const station = (id: StationId) => STATIONS.find((s) => s.id === id)!;
 const zoneTitle = (id: StationId) => ZONES.find((z) => z.id === station(id).zone)?.title ?? "";
 
-function Panel({
+export function Panel({
   id,
   meta,
   children,
@@ -74,7 +76,7 @@ function Panel({
   );
 }
 
-function Label({ children, right }: { children: ReactNode; right?: ReactNode }) {
+export function Label({ children, right }: { children: ReactNode; right?: ReactNode }) {
   return (
     <div className="zen-label mb-2.5 flex items-center justify-between gap-3">
       <span>{children}</span>
@@ -83,7 +85,7 @@ function Label({ children, right }: { children: ReactNode; right?: ReactNode }) 
   );
 }
 
-function Bar({ value, tall }: { value: number; tall?: boolean }) {
+export function Bar({ value, tall }: { value: number; tall?: boolean }) {
   return (
     <span className={`block w-full overflow-hidden rounded-full bg-[color:var(--zen-line)] ${tall ? "h-2" : "h-1.5"}`}>
       <span
@@ -94,7 +96,7 @@ function Bar({ value, tall }: { value: number; tall?: boolean }) {
   );
 }
 
-function Big({ children, unit, xl }: { children: ReactNode; unit?: string; xl?: boolean }) {
+export function Big({ children, unit, xl }: { children: ReactNode; unit?: string; xl?: boolean }) {
   return (
     <div className={`zen-big ${xl ? "zen-big-xl" : ""}`}>
       {children}
@@ -103,7 +105,7 @@ function Big({ children, unit, xl }: { children: ReactNode; unit?: string; xl?: 
   );
 }
 
-function Stat({ value, name, to }: { value: ReactNode; name: string; to?: string }) {
+export function Stat({ value, name, to }: { value: ReactNode; name: string; to?: string }) {
   const leave = useContext(LeaveContext);
   const body = (
     <>
@@ -120,12 +122,12 @@ function Stat({ value, name, to }: { value: ReactNode; name: string; to?: string
   );
 }
 
-function Quiet({ children }: { children: ReactNode }) {
+export function Quiet({ children }: { children: ReactNode }) {
   return <p className="max-w-[48ch] text-[13px] leading-[1.6] text-[color:var(--zen-mute)]">{children}</p>;
 }
 
 /** A way out of Zen to the page that owns the data. */
-function Go({ to, children, primary }: { to: string; children: ReactNode; primary?: boolean }) {
+export function Go({ to, children, primary }: { to: string; children: ReactNode; primary?: boolean }) {
   const leave = useContext(LeaveContext);
   return (
     <button type="button" className={`zen-btn ${primary ? "zen-btn-primary" : ""}`} onClick={() => leave(to)}>
@@ -136,7 +138,7 @@ function Go({ to, children, primary }: { to: string; children: ReactNode; primar
 }
 
 /** The pages that live at a station. */
-function Pages({ title, links }: { title: string; links: PageLink[] }) {
+export function Pages({ title, links }: { title: string; links: PageLink[] }) {
   const leave = useContext(LeaveContext);
   return (
     <div>
@@ -160,7 +162,7 @@ function Pages({ title, links }: { title: string; links: PageLink[] }) {
   );
 }
 
-function Loading() {
+export function Loading() {
   return (
     <div className="space-y-3" aria-busy="true">
       {[0, 1, 2].map((i) => (
@@ -655,7 +657,13 @@ function usePrepRows(): PrepRow[] | null {
   const [rows, setRows] = useState<PrepRow[] | null>(null);
   useEffect(() => {
     let live = true;
-    void Promise.all([import("@/lib/testprep/stats"), import("@/lib/testprep/store"), import("@/lib/testprep/blueprints")]).then(
+    void Promise.all([
+      import("@/lib/testprep/stats"),
+      import("@/lib/testprep/store"),
+      import("@/lib/testprep/blueprints"),
+      // Questions now load from the database; stats need them for counts.
+      import("@/lib/testprep/questions").then((m) => m.loadQuestionBank()),
+    ]).then(
       ([stats, store, bp]) => {
         if (!live) return;
         const profile = store.readProfile();
@@ -1087,6 +1095,9 @@ function CheckInForm({ w }: { w: WeeklyCheckinsData }) {
 
 const SOUNDS: Array<{ kind: SoundKind; name: string; note: string }> = [
   { kind: "rain", name: "Rain", note: "On the window, in gusts" },
+  { kind: "fire", name: "Fireside", note: "A low roar and the odd snap; lights the hearth" },
+  { kind: "waves", name: "Waves", note: "A shore, two swells out of step" },
+  { kind: "wind", name: "Wind in leaves", note: "Rising and falling, never quite still" },
   { kind: "brown", name: "Brown noise", note: "Low and even, shuts a room out" },
   { kind: "off", name: "Silence", note: "Just the clock" },
 ];
@@ -1105,7 +1116,7 @@ export function SoundPanel() {
                 role="radio"
                 aria-checked={on}
                 onClick={() => sound.play(o.kind)}
-                className="zen-row flex w-full items-center gap-3 border px-3.5 py-3 text-left"
+                className="aq-row zen-row flex w-full items-center gap-3 border px-3.5 py-3 text-left"
                 style={{
                   borderColor: on ? "var(--zen-blue)" : "var(--zen-line)",
                   background: on ? "var(--zen-soft)" : "var(--zen-well)",
@@ -1326,9 +1337,119 @@ export function DirectoryPanel() {
   );
 }
 
+/* --------------------------------------------------------------- progress */
+
+function Trend({ points }: { points: Array<{ score: number; label: string }> }) {
+  const w = 360;
+  const h = 84;
+  const lo = Math.min(...points.map((p) => p.score));
+  const hi = Math.max(...points.map((p) => p.score));
+  const span = Math.max(8, hi - lo);
+  const xy = points.map((p, i) => [(w * i) / (points.length - 1), h - 8 - ((p.score - lo) / span) * (h - 20)] as const);
+  const [lx, ly] = xy[xy.length - 1];
+  return (
+    <svg viewBox={`0 0 ${w} ${h}`} className="h-[84px] w-full overflow-visible" role="img" aria-label={`Readiness across ${points.length} check-ins, now ${Math.round(points[points.length - 1].score)}.`}>
+      <line x1="0" x2={w} y1={h - 1} y2={h - 1} stroke="var(--zen-line)" strokeWidth="2" />
+      <polyline fill="none" stroke="var(--zen-blue)" strokeWidth="3" strokeLinejoin="round" strokeLinecap="round" points={xy.map(([x, y]) => `${x},${y}`).join(" ")} />
+      <circle cx={lx} cy={ly} r="5" fill="var(--zen-blue)" />
+    </svg>
+  );
+}
+
+export function ProgressPanel() {
+  const { ready, d } = useLive();
+  const t = useFocusTimer();
+  if (!ready || !d)
+    return (
+      <Panel id="progress">
+        <Loading />
+      </Panel>
+    );
+  const trend = d.readinessTrend.slice(-12);
+  const total = d.momentum.reduce((n, w) => n + w.count, 0);
+  return (
+    <Panel id="progress" meta={`${d.currentStreak} day streak`} wide>
+      <div className="grid grid-cols-3 gap-2">
+        <Stat value={d.currentStreak} name={d.currentStreak === 1 ? "Day in a row" : "Days in a row"} to="/journey" />
+        <Stat value={d.activeDays} name="Active days, 12 weeks" to="/journey" />
+        <Stat value={total} name="Things done, 12 weeks" to="/journey" />
+      </div>
+      <div>
+        <Label right={`${Math.round(d.overall)} / 100 now`}>Readiness over time</Label>
+        {trend.length >= 2 ? (
+          <>
+            <Trend points={trend} />
+            <div className="mt-1.5 flex justify-between text-[11.5px] font-medium text-[color:var(--zen-mute)]">
+              <span>{trend[0].label}</span>
+              <span>{trend[trend.length - 1].label}</span>
+            </div>
+          </>
+        ) : (
+          <Quiet>A line appears here after two check-ins of your profile.</Quiet>
+        )}
+      </div>
+      {d.latestVerdict && (
+        <div>
+          <Label>Where you stand</Label>
+          <Quiet>{d.latestVerdict}</Quiet>
+        </div>
+      )}
+      <div>
+        <Label right={`${t.sessionsToday * t.minutes} min`}>Focus today</Label>
+        <Quiet>
+          {t.sessionsToday === 0
+            ? "No focus sessions finished yet today."
+            : `${t.sessionsToday} ${t.sessionsToday === 1 ? "session" : "sessions"} finished today.`}
+        </Quiet>
+      </div>
+      <Quiet>The three frames on the wall are painted from these same figures.</Quiet>
+    </Panel>
+  );
+}
+
+/* ------------------------------------------------------------------ break */
+
+export function BreakPanel() {
+  const r = useRest();
+  const running = r.state === "running";
+  return (
+    <Panel id="kitchen" meta={`${r.breaksToday} ${r.breaksToday === 1 ? "break" : "breaks"} today`} pages={false}>
+      <div>
+        <Big xl>{r.state === "done" ? "Done" : mmss(r.remaining)}</Big>
+        <div className="mt-4">
+          <Bar value={r.progress * 100} tall />
+        </div>
+      </div>
+      <div className="flex flex-wrap items-center gap-2">
+        <button type="button" className="zen-btn zen-btn-primary" onClick={() => (running ? rest.stop() : rest.start())}>
+          {running ? <Pause aria-hidden /> : <Play aria-hidden />}
+          {running ? "End the break" : r.state === "done" ? "Another break" : "Start a break"}
+        </button>
+        <span className="mx-1 h-5 w-px bg-[color:var(--zen-line)]" aria-hidden />
+        {REST_PRESETS.map((m) => (
+          <button key={m} type="button" className="zen-btn zen-btn-sm" aria-pressed={r.minutes === m} onClick={() => rest.setMinutes(m)}>
+            {m} min
+          </button>
+        ))}
+      </div>
+      <Quiet>
+        {r.state === "done"
+          ? "Break over. The tea has gone cold; the work will keep."
+          : "Get up, drink some water, look at something far away. The tea steams while the break runs and the room chimes when it is over."}
+      </Quiet>
+    </Panel>
+  );
+}
+
 /** Which panel belongs to which station. The window's is drawn centred, over the view. */
 export function StationPanel({ id }: { id: StationId }) {
   switch (id) {
+    case "mirror":
+      return <MirrorPanel />;
+    case "globe":
+      return <AtlasPanel />;
+    case "telescope":
+      return <FundingPanel />;
     case "laptop":
       return <FocusPanel />;
     case "board":
@@ -1359,5 +1480,9 @@ export function StationPanel({ id }: { id: StationId }) {
       return <BreathGuide />;
     case "door":
       return <DirectoryPanel />;
+    case "progress":
+      return <ProgressPanel />;
+    case "kitchen":
+      return <BreakPanel />;
   }
 }

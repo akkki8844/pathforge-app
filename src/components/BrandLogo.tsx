@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useState } from "react";
 import { cn } from "@/lib/utils";
+import { useSiteLogo } from "@/lib/siteLogo";
 import { resolveCompanyDomain } from "@/lib/companyDomains";
 
 /**
@@ -15,22 +16,6 @@ import { resolveCompanyDomain } from "@/lib/companyDomains";
  * draws a monogram tile, because guessing a domain from free text would sooner
  * or later put one company's logo against another company's name.
  */
-
-/**
- * Logo sources for a domain, in the order they are tried.
- *
- * unavatar aggregates real brand marks and is asked to 404 rather than return a
- * generic avatar, so a miss falls through instead of rendering a grey silhouette.
- * Google's favicon service is the reliable-but-small fallback, DuckDuckGo last.
- * Same chain the scholarship provider logos already use.
- */
-export function logoSourcesForDomain(domain: string): string[] {
-  return [
-    `https://unavatar.io/${domain}?fallback=false`,
-    `https://www.google.com/s2/favicons?domain=${domain}&sz=128`,
-    `https://icons.duckduckgo.com/ip3/${domain}.ico`,
-  ];
-}
 
 /** The bare host of a URL, or null if it is not one. */
 export function domainFromUrl(url: string | null | undefined): string | null {
@@ -78,24 +63,24 @@ export function BrandLogo({
     () => domain || domainFromUrl(url) || resolveCompanyDomain(name),
     [domain, url, name],
   );
-  const sources = useMemo(
-    () => (resolved ? logoSourcesForDomain(resolved) : []),
-    [resolved],
-  );
-
-  const [idx, setIdx] = useState(0);
+  // Found and size-checked by the shared resolver, which also remembers the
+  // answer, so the same company down a long list costs one lookup.
+  const logo = useSiteLogo(resolved);
   const [failed, setFailed] = useState(false);
 
-  // Restart the fallback chain when the subject changes — these components are
-  // recycled down lists and a stale index would keep an old failure.
+  // These components are recycled down lists; a stale failure must not stick.
   useEffect(() => {
-    setIdx(0);
     setFailed(false);
   }, [resolved]);
 
   const dim = { width: size, height: size };
 
-  if (!resolved || failed || sources.length === 0) {
+  if (resolved && logo.status === "loading") {
+    if (hideWhenUnknown) return null;
+    return <span style={dim} className={cn("inline-flex shrink-0 rounded-md bg-muted/70", className)} aria-hidden />;
+  }
+
+  if (!resolved || failed || !logo.src) {
     if (hideWhenUnknown) return null;
     return (
       <span
@@ -114,19 +99,14 @@ export function BrandLogo({
 
   return (
     <img
-      key={sources[idx]}
-      src={sources[idx]}
+      src={logo.src}
       alt=""
       aria-hidden
       width={size}
       height={size}
-      loading="lazy"
       decoding="async"
       referrerPolicy="no-referrer"
-      onError={() => {
-        if (idx + 1 < sources.length) setIdx(idx + 1);
-        else setFailed(true);
-      }}
+      onError={() => setFailed(true)}
       style={dim}
       className={cn("shrink-0 rounded-md object-contain", className)}
     />

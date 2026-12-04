@@ -9,6 +9,7 @@ import { useCounsellorInteractions } from "@/hooks/useCounsellorInteractions";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { cn } from "@/lib/utils";
+import { studentName } from "@/lib/teacher/format";
 
 type ViewMode = "week" | "month";
 
@@ -42,7 +43,7 @@ export default function TeacherMeetings() {
   };
 
   const nameMap = useMemo(
-    () => new Map(students.map((s) => [s.user_id, s.full_name || s.email || "Student"])),
+    () => new Map(students.map((s) => [s.user_id, studentName(s)])),
     [students],
   );
 

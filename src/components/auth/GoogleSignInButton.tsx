@@ -1,4 +1,5 @@
 import { useState } from "react";
+import { isBannedError, setBanNotice } from "@/lib/banNotice";
 import { Loader2 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { lovable } from "@/integrations/lovable";
@@ -39,6 +40,11 @@ export function GoogleSignInButton({
 
       if (result.error) {
         forgetPendingOAuth();
+        if (isBannedError(result.error)) {
+          setBanNotice({ reason: null });
+          setLoading(false);
+          return;
+        }
         toast.error("Google sign-in failed", {
           description: result.error.message || "Please try again.",
         });

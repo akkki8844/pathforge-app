@@ -15,6 +15,7 @@ const importers: Record<string, Importer> = {
   "/outcomes": () => import("@/pages/Outcomes"),
   "/admissions-probability": () => import("@/pages/AdmissionsProbability"),
   "/essays": () => import("@/pages/Essays"),
+  "/universities": () => import("@/pages/Universities"),
   "/scholarships": () => import("@/pages/Scholarships"),
   "/college-readiness": () => import("@/pages/CollegeReadiness"),
   "/routine/calendar": () => import("@/pages/routine/Calendar"),

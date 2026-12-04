@@ -232,7 +232,7 @@ const ALL_STEPS: PathforgeTourStep[] = [
     placement: "bottom",
     title: "Your account and settings",
     content:
-      "Profile, connectors and billing live here. Settings › Usage shows what is left of your plan allowance as a percentage — free plans refill daily, paid plans monthly.",
+      "Profile, notifications and billing live here. Settings › Usage shows what is left of your plan allowance as a percentage — free plans refill daily, paid plans monthly.",
   },
   {
     route: "/profile",

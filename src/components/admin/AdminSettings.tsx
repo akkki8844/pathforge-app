@@ -196,7 +196,7 @@ export function AdminSettings({ onNavigate }: Props) {
               <button
                 key={link.id}
                 onClick={() => onNavigate(link.id)}
-                className="text-left p-4 rounded-lg border border-border hover:border-accent hover:bg-muted/40 transition-colors group"
+                className="aq-row text-left p-4 rounded-xl border border-border hover:border-accent hover:bg-muted/40 transition-colors group"
               >
                 <div className="flex items-start gap-3">
                   <div className="h-9 w-9 rounded-md bg-accent/10 text-accent flex items-center justify-center flex-shrink-0">

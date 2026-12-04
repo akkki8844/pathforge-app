@@ -2,6 +2,10 @@
 // Cached per (user, major) in public.journey_personalizations.
 
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2.45.0";
+// Relative + `.ts` because Deno resolves specifiers literally, and because the
+// real template libraries live under `src/` which an edge function cannot reach.
+import { buildFallbackTasks } from "./fallbackTemplates.ts";
+import { fetchAIGateway } from "../_shared/aiGateway.ts";
 
 const corsHeaders = {
   "Access-Control-Allow-Origin": "*",
@@ -34,7 +38,7 @@ Deno.serve(async (req) => {
       global: { headers: { Authorization: authHeader } },
     });
     const { data: userData, error: userErr } = await userClient.auth.getUser();
-    if (userErr || !userData.user) return json({ error: "Invalid auth" }, 401);
+    if (userErr || !userData.user || userData.user.is_anonymous === true) return json({ error: "Invalid auth" }, 401);
     const userId = userData.user.id;
 
     // Sanitize all user-controlled inputs before interpolating into AI prompt:
@@ -66,10 +70,33 @@ Deno.serve(async (req) => {
         .eq("user_id", userId)
         .eq("major", major)
         .maybeSingle();
-      if (cached?.tasks && Array.isArray(cached.tasks) && cached.tasks.length > 0) {
+      // Never serve a cached fallback set. Fallbacks are no longer persisted at
+      // all (see `fallbackResponse` below), but rows written before that change
+      // are still in the table and would otherwise be served forever — every
+      // fallback task id starts with `fallback-`, so this heals them on the
+      // next load by falling through to a fresh generation.
+      const isFallbackSet = Array.isArray(cached?.tasks) &&
+        cached!.tasks.some((t: any) => String(t?.id ?? "").startsWith("fallback-"));
+      if (cached?.tasks && Array.isArray(cached.tasks) && cached.tasks.length > 0 && !isFallbackSet) {
         return json({ tasks: cached.tasks, cached: true });
       }
     }
+
+    // A fallback roadmap is a degraded result and is deliberately NEVER written
+    // to journey_personalizations. The alternative — persist it with a flag —
+    // needs a new column, and the client reads this table directly
+    // (`useJourneyData.ts` returns any non-empty `tasks` row before it ever
+    // calls this function), so a flag would have to be honoured in two places
+    // to work at all. Not writing means a transient 429 costs one extra gateway
+    // call on the next page load and then heals itself, instead of pinning the
+    // student to the fallback forever. The success path below still caches
+    // exactly as it did, so the happy path is untouched.
+    const fallbackResponse = () =>
+      json({
+        tasks: buildFallbackTasks({ major, country, curriculum, grade, targetUniversity }),
+        cached: false,
+        fallback: true,
+      });
 
     const system = `You are a senior college-admissions strategist for high-school students aiming at top universities.
 You output a 25-task, 5-level personalized Journey roadmap tailored to ONE specific intended major and student context.
@@ -102,10 +129,13 @@ Return exactly this JSON shape:
 {"tasks":[{"id":"level-1-task-1","level":1,"category":"academics","title":"...","why":"...","outcome":"...","timeEstimate":"...","microSteps":[{"label":"...","detail":"..."},{"label":"...","detail":"..."},{"label":"...","detail":"..."},{"label":"...","detail":"..."}],"link":"https://official-site.example","linkLabel":"Official site"}]}`;
 
     const controller = new AbortController();
-    const timeout = setTimeout(() => controller.abort(), 12000);
+    // 25 tasks x 4 micro-steps at 8000 max_tokens does not finish in 12s, so
+    // the old budget aborted essentially every real generation and silently
+    // served the static fallback instead.
+    const timeout = setTimeout(() => controller.abort(), 90_000);
     let aiRes: Response;
     try {
-      aiRes = await fetch("https://ai.gateway.lovable.dev/v1/chat/completions", {
+      aiRes = await fetchAIGateway({
         method: "POST",
         signal: controller.signal,
         headers: {
@@ -113,7 +143,10 @@ Return exactly this JSON shape:
           "Content-Type": "application/json",
         },
         body: JSON.stringify({
-          model: "google/gemini-3-flash-preview",
+          // GA model — this used to be a preview id with no fallback, which
+          // meant every call silently degraded to the static template below
+          // once that preview model was retired, with no error surfaced.
+          model: "google/gemini-2.5-flash",
           max_tokens: 8000,
           response_format: { type: "json_object" },
           messages: [
@@ -124,41 +157,47 @@ Return exactly this JSON shape:
       });
     } catch (e) {
       console.warn("AI generation timed out/unreachable; using fallback", e);
-      const tasks = buildFallbackTasks(major, country, curriculum, grade, targetUniversity);
-      await cacheTasks(admin, userId, major, country, curriculum, grade, tasks);
-      return json({ tasks, cached: false, fallback: true });
+      return fallbackResponse();
     } finally {
       clearTimeout(timeout);
     }
 
     if (aiRes.status === 429 || aiRes.status === 402) {
-      const tasks = buildFallbackTasks(major, country, curriculum, grade, targetUniversity);
-      await cacheTasks(admin, userId, major, country, curriculum, grade, tasks);
-      return json({ tasks, cached: false, fallback: true });
+      console.warn("AI gateway rate-limited/out of credit", aiRes.status);
+      return fallbackResponse();
     }
     if (!aiRes.ok) {
       const t = await aiRes.text();
       console.error("AI gateway error", aiRes.status, t);
-      const tasks = buildFallbackTasks(major, country, curriculum, grade, targetUniversity);
-      await cacheTasks(admin, userId, major, country, curriculum, grade, tasks);
-      return json({ tasks, cached: false, fallback: true });
+      return fallbackResponse();
     }
 
     let parsed: { tasks: any[] };
     try {
       const aiJson = await aiRes.json();
       const raw = aiJson.choices?.[0]?.message?.content;
-      if (!raw || typeof raw !== "string") return json({ error: "Empty AI response" }, 500);
+      // An empty completion used to 500 here, which left the client with no
+      // tasks at all. It is the same class of failure as unparseable JSON, so
+      // it takes the same route.
+      if (!raw || typeof raw !== "string") {
+        console.error("AI returned an empty completion");
+        return fallbackResponse();
+      }
       parsed = JSON.parse(extractJson(raw));
     }
     catch {
-      const tasks = buildFallbackTasks(major, country, curriculum, grade, targetUniversity);
-      await cacheTasks(admin, userId, major, country, curriculum, grade, tasks);
-      return json({ tasks, cached: false, fallback: true });
+      console.error("AI returned unparseable JSON");
+      return fallbackResponse();
     }
 
     const tasks = Array.isArray(parsed.tasks) ? parsed.tasks.slice(0, 25) : [];
-    if (tasks.length < 25) return json({ tasks: buildFallbackTasks(major, country, curriculum, grade, targetUniversity), cached: false, fallback: true });
+    // A truncated generation (max_tokens hit mid-array) is worse than the
+    // fallback: the client filters by level, so a 19-task response leaves the
+    // upper levels blank.
+    if (tasks.length < 25) {
+      console.warn("AI returned", tasks.length, "tasks; expected 25");
+      return fallbackResponse();
+    }
 
     // Persist cache
     await cacheTasks(admin, userId, major, country, curriculum, grade, tasks);
@@ -197,31 +236,4 @@ async function cacheTasks(admin: any, userId: string, major: string, country: st
     generated_at: new Date().toISOString(),
     updated_at: new Date().toISOString(),
   }, { onConflict: "user_id,major" });
-}
-
-function buildFallbackTasks(major: string, country: string, curriculum: string, grade: string, targetUniversity: string) {
-  const cats = ["academics", "activities", "leadership", "competitions", "test_prep", "research", "application"];
-  const levelNames = ["Foundation", "Exploration", "Building", "Differentiation", "Elite"];
-  return Array.from({ length: 25 }, (_, i) => {
-    const level = Math.floor(i / 5) + 1;
-    const slot = (i % 5) + 1;
-    const category = cats[i % cats.length];
-    return {
-      id: `fallback-${major.toLowerCase().replace(/[^a-z0-9]+/g, "-")}-l${level}-${slot}`,
-      level,
-      category,
-      title: `${levelNames[level - 1]} ${major} task ${slot}`,
-      why: `This creates a verifiable ${major} signal appropriate for grade ${grade || "your grade"}${targetUniversity ? ` and ${targetUniversity}` : ""}.`,
-      outcome: `A concrete ${major} deliverable with proof uploaded to Pathforge.`,
-      timeEstimate: level <= 2 ? "2-4 weeks" : level <= 4 ? "6-10 weeks" : "8-12 weeks",
-      microSteps: [
-        { label: "Research", detail: `Find one credible ${major} course, project, competition, or mentor relevant to ${country || "your region"}.` },
-        { label: "Select", detail: `Choose the option that fits your ${curriculum || "school"} workload and weekly availability.` },
-        { label: "Execute", detail: "Complete the work with screenshots, certificates, notes, or a public artifact as evidence." },
-        { label: "Present", detail: "Upload proof, summarize what changed, and add the result to your profile narrative." },
-      ],
-      link: slot === 1 ? "/activities" : undefined,
-      linkLabel: slot === 1 ? "Find activities" : undefined,
-    };
-  });
 }

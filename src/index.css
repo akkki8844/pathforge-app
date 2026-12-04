@@ -1,8 +1,42 @@
+@import "./theme/aqua.css";
+@import "./components/comms/messenger/chats-shadcn.css";
 @tailwind base;
 @tailwind components;
 @tailwind utilities;
 
 /* Pathforge Design System - Premium College Application Platform */
+
+@font-face {
+  font-family: 'Averia Serif Libre';
+  font-style: normal;
+  font-display: swap;
+  font-weight: 700;
+  src: url('/fonts/averia-serif-libre-latin-700-normal.woff2') format('woff2');
+}
+
+@font-face {
+  font-family: 'Geist Mono Variable';
+  font-style: normal;
+  font-display: swap;
+  font-weight: 100 900;
+  src: url('/fonts/geist-mono-latin-wght-normal.woff2') format('woff2-variations');
+}
+
+@font-face {
+  font-family: 'Instrument Serif';
+  font-style: normal;
+  font-display: swap;
+  font-weight: 400;
+  src: url('/fonts/instrument-serif-latin-400-normal.woff2') format('woff2');
+}
+
+@font-face {
+  font-family: 'Instrument Serif';
+  font-style: italic;
+  font-display: swap;
+  font-weight: 400;
+  src: url('/fonts/instrument-serif-latin-400-italic.woff2') format('woff2');
+}
 
 @font-face {
   font-family: 'Geist Variable';
@@ -578,9 +612,9 @@
    * back up from wherever you were — on a long page, most of a second of
    * nothing happening, stacked on top of the route transition itself. The
    * landing page is the only place with in-page anchors (#departments,
-   * #atlas-main), so it is the only place that needs the smooth behaviour.
+   * #lp-main), so it is the only place that needs the smooth behaviour.
    */
-  html:has(.atlas-page) {
+  html:has(.lp) {
     scroll-behavior: smooth;
   }
 
@@ -836,9 +870,12 @@
     font-family: "Sora", "Plus Jakarta Sans", system-ui, sans-serif;
   }
 
+  /* The ground is a half step off white and the cards are pure white, so a
+     panel is a surface rather than an outline drawn on the page. Same
+     neutral, no hue introduced. */
   [data-cluely],
   .cly-scope {
-    --background: 0 0% 100%;
+    --background: 240 6% 98%;
     --card: 0 0% 100%;
     --popover: 0 0% 100%;
     --foreground: 240 11% 4%;
@@ -877,6 +914,155 @@
     --ring: 226 65% 56%;
     --destructive: 359 100% 70%;
     --destructive-foreground: 240 11% 4%;
+    --zone-far: 8 82% 66%;
+    --zone-below: 38 92% 58%;
+    --zone-near: 226 80% 70%;
+    --zone-at: 152 52% 52%;
+    --zone-far-ink: 8 82% 72%;
+    --zone-below-ink: 38 92% 64%;
+    --zone-near-ink: 226 80% 76%;
+    --zone-at-ink: 152 52% 60%;
+  }
+
+  /*
+   * Zones: the page's one colour language.
+   *
+   * The page had a single accent and spent it on everything that was a
+   * measurement, so a 13% signal and an 83% one were drawn in the same blue
+   * and the only way to tell them apart was to read the figure. Bland, and
+   * worse, uninformative. Colour now means exactly one thing on this route:
+   * where a reading sits against its bar, in the same four steps `bandOf`
+   * already names (far / below / near / at). Clay, ochre, the house blue,
+   * green - desaturated so a weak file reads as honest rather than alarming.
+   *
+   * Fills use the zone; text uses the `-ink` step, which is darkened in
+   * light mode so an 11px label on a tint still clears contrast.
+   * Never a gradient, never a hue that is not one of these four.
+   */
+  [data-cluely],
+  .cly-scope {
+    --zone-far: 6 82% 58%;
+    --zone-below: 36 96% 52%;
+    --zone-near: 222 84% 58%;
+    --zone-at: 152 64% 40%;
+    --zone-far-ink: 6 72% 42%;
+    --zone-below-ink: 28 90% 34%;
+    --zone-near-ink: 224 70% 46%;
+    --zone-at-ink: 154 66% 26%;
+  }
+
+  /*
+   * The Outcomes profile.
+   *
+   * Laid out like a LinkedIn profile, set like Apple's own pages: the system
+   * face on Apple devices (SF Pro, which picks its Display cut at large sizes
+   * by itself) and Inter with optical sizing everywhere else, the closest open
+   * face to it. Colours are the app's own tokens. The body's character
+   * variants (single-storey a, open digits) are switched off here because SF
+   * has neither. `.rec-scope` carries this into the sheets, menus and dialogs
+   * that portal out of the page.
+   */
+  /* Tripled :root to outrank aqua.css, which sets every scoped page in the
+     landing's face with :root:root. */
+  :root:root:root :is([data-record], .rec-scope) {
+    font-family: -apple-system, BlinkMacSystemFont, "Inter Variable", "Segoe UI", system-ui, sans-serif;
+    font-feature-settings: "kern" 1;
+    font-optical-sizing: auto;
+    -webkit-font-smoothing: antialiased;
+    -moz-osx-font-smoothing: grayscale;
+    text-rendering: optimizeLegibility;
+  }
+
+  /* The app sets headings and controls in its own faces; here they take the
+     page's, sized and tracked by the classes on them. */
+  :root:root:root :is([data-record], .rec-scope) :is(h1, h2, h3, h4, h5, h6, button, input, textarea, select) {
+    font-family: inherit;
+    font-feature-settings: inherit;
+  }
+
+  /* Buttons on the profile are flat, the way LinkedIn's are: no lens gloss,
+     no gradient, no lift. */
+  :root:root:root :is([data-record], .rec-scope) .aq-btn {
+    background-image: none;
+    box-shadow: none;
+  }
+  :root:root:root :is([data-record], .rec-scope) .aq-btn::before {
+    display: none;
+  }
+  :root:root:root :is([data-record], .rec-scope) .aq-btn:hover:not(:disabled) {
+    transform: none;
+  }
+
+  /*
+   * Pathbot, the assistant docked beside a chat.
+   *
+   * Its own colour, a deep teal, so the assistant reads as distinct from the
+   * people in the conversation. Scoped like [data-record]: buttons and focus
+   * rings inside the Pathbot pane (and its header button) pick the teal up
+   * through --primary and --accent; the chat around it is untouched.
+   */
+  [data-pathbot] {
+    --pb-brand: 172 70% 29%;
+    --pb-brand-foreground: 0 0% 100%;
+    --pb-brand-ink: 172 76% 25%;
+    --pb-status-unread: 172 70% 33%;
+    --pb-status-active: 222 14% 38%;
+    --pb-status-quiet: 220 10% 72%;
+    --primary: 172 70% 29%;
+    --primary-foreground: 0 0% 100%;
+    --accent: 172 70% 29%;
+    --accent-foreground: 0 0% 100%;
+    --ring: 172 70% 33%;
+  }
+
+  .dark [data-pathbot] {
+    --pb-brand: 170 58% 46%;
+    --pb-brand-foreground: 172 60% 7%;
+    --pb-brand-ink: 168 66% 62%;
+    --pb-status-unread: 170 58% 50%;
+    --pb-status-active: 220 12% 70%;
+    --pb-status-quiet: 220 8% 40%;
+    --primary: 170 58% 46%;
+    --primary-foreground: 172 60% 7%;
+    --accent: 170 58% 46%;
+    --accent-foreground: 172 60% 7%;
+    --ring: 170 58% 50%;
+  }
+
+  /*
+   * The verdict ground.
+   *
+   * One solid cobalt surface at the top of Outcomes - the page's single loud
+   * colour, flat, never a gradient. It works by re-pointing the tokens inside
+   * it, so every primitive in the verdict (the scale, the stats, the chip)
+   * redraws itself in light-on-cobalt without a second set of components.
+   * The accent turns butter yellow here, because blue on blue says nothing.
+   */
+  [data-cluely] section.cly-hero {
+    --card: 229 76% 50%;
+    --background: 229 76% 50%;
+    --foreground: 0 0% 100%;
+    --muted: 229 70% 58%;
+    --muted-foreground: 226 100% 90%;
+    --border: 228 76% 62%;
+    --primary: 46 100% 68%;
+    --zone-far: 8 100% 72%;
+    --zone-below: 40 100% 64%;
+    --zone-near: 190 95% 72%;
+    --zone-at: 150 72% 62%;
+    border-color: hsl(229 76% 46%);
+    background: hsl(var(--card));
+    color: hsl(var(--foreground));
+    box-shadow: 0 1px 2px hsl(229 76% 30% / 0.2), 0 18px 40px -22px hsl(229 76% 40% / 0.65);
+  }
+
+  .dark [data-cluely] section.cly-hero {
+    --card: 229 58% 36%;
+    --background: 229 58% 36%;
+    --muted: 229 50% 44%;
+    --border: 229 48% 48%;
+    border-color: hsl(229 50% 44%);
+    box-shadow: none;
   }
 
   /*
@@ -885,6 +1071,26 @@
    * plays — this is that spec on the Cluely neutrals, plus the faint blue
    * wash the app uses behind its own primary panel.
    */
+  /*
+   * The material every flat panel wears.
+   *
+   * Light: one soft ambient shadow, short and tight, to seat the card on the
+   * ground - not to float it. Dark: no shadow (there is nothing for it to
+   * fall on) and a single pixel of light along the top edge instead, which is
+   * how a raised surface reads when the page is nearly black.
+   */
+  [data-cluely] .cly-panel,
+  .cly-scope .cly-panel {
+    box-shadow:
+      0 1px 2px -1px hsl(240 11% 4% / 0.06),
+      0 2px 6px -4px hsl(240 11% 4% / 0.08);
+  }
+
+  .dark [data-cluely] .cly-panel,
+  .dark .cly-scope .cly-panel {
+    box-shadow: inset 0 1px 0 0 hsl(0 0% 100% / 0.04);
+  }
+
   [data-cluely] .cly-lead {
     border-color: hsl(var(--foreground) / 0.1);
     background:
@@ -1076,22 +1282,6 @@
     50%      { transform: translateY(-6px); }
   }
 
-  @media (prefers-reduced-motion: reduce) {
-    *, *::before, *::after {
-      animation-duration: 0.01ms !important;
-      animation-iteration-count: 1 !important;
-      transition-duration: 0.01ms !important;
-      scroll-behavior: auto !important;
-    }
-    .reveal, .reveal-fade { opacity: 1 !important; transform: none !important; }
-    /* Keep the college marquee running at all times (per product intent) */
-    .animate-marquee {
-      animation: marquee 50s linear infinite !important;
-      animation-duration: 50s !important;
-      animation-iteration-count: infinite !important;
-    }
-  }
-
 }
 
 /* ──────────────────────────────────────────────────────────────────────
@@ -1111,6 +1301,28 @@
     --aurora-1: 221 60% 55%;
     --aurora-2: 258 55% 58%;
     --aurora-3: 199 55% 52%;
+  }
+}
+
+/*
+ * Reduced motion. Kept outside `@layer utilities`: inside it Tailwind treats
+ * `.reveal` and `.animate-marquee` as utilities, and an important-modified
+ * use of one copied the whole rule with its selectors stripped, which is what
+ * produced the empty `{` blocks the CSS minifier warned about.
+ */
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
+  }
+  .reveal, .reveal-fade { opacity: 1 !important; transform: none !important; }
+  /* Keep the college marquee running at all times (per product intent) */
+  .animate-marquee {
+    animation: marquee 50s linear infinite !important;
+    animation-duration: 50s !important;
+    animation-iteration-count: infinite !important;
   }
 }
 
@@ -1272,359 +1484,583 @@
   .animate-levitate { animation: levitate 6s ease-in-out infinite; }
 }
 
-/* ──────────────────────────────────────────────────────────────────────
-   ATLAS EDITORIAL LANDING SYSTEM — exact spec from user-provided atlas.css
-   ────────────────────────────────────────────────────────────────────── */
+/* ---------------------------------------------------------------------------
+   Landing page (src/pages/Index.tsx and src/components/landing).
 
-.atlas-page {
-  --bg: #f7f5ef;
-  --surface: #fffefa;
-  --surface-soft: #eeebe3;
-  --surface-blue: #e8eeff;
-  --ink: #172033;
-  --ink-soft: #46516a;
-  --muted: #687086;
-  --line: rgba(23, 32, 51, 0.14);
-  --line-strong: rgba(23, 32, 51, 0.3);
-  --accent: #4465d8;
-  --accent-deep: #29439c;
-  --accent-soft: #dce5ff;
-  --display: "Sora", "Work Sans", "Plus Jakarta Sans", "Aptos", "Segoe UI", system-ui, sans-serif;
-  --sans: "Plus Jakarta Sans", "Aptos", "Segoe UI", system-ui, sans-serif;
-  --mono: ui-monospace, "Cascadia Code", "SFMono-Regular", Consolas, monospace;
-  --text-xs: 0.72rem;
-  --text-sm: 0.88rem;
-  --text-md: 1rem;
-  --text-lg: 1.15rem;
-  --lh-tight: 0.9;
-  --lh-body: 1.65;
-  --dur-1: 130ms;
-  --dur-2: 220ms;
-  --dur-3: 360ms;
-  --ease-out: cubic-bezier(0.22, 1, 0.36, 1);
-  color: var(--ink);
-  background: var(--bg);
-  font-family: var(--sans);
+   The page is drawn in the light palette only, so the tokens are pinned on its
+   wrapper. A visitor whose app theme is dark still gets the page as designed,
+   and the shadcn components inside it resolve to the same values. The mobile
+   menu renders in a portal outside the wrapper, so it carries this class too.
+   --------------------------------------------------------------------------- */
+.lp {
+  /* Ink that is nearly black on a page that runs from a pale sky blue at the
+     top to white through the middle and back to a faint blue at the foot.
+     Buttons are black pills; the only colour beyond that lives in the chat
+     bubbles and the stickers. */
+  --background: 0 0% 100%;
+  --foreground: 300 100% 0.6%;
+  --card: 0 0% 100%;
+  --card-foreground: 300 100% 0.6%;
+  --popover: 0 0% 100%;
+  --popover-foreground: 300 100% 0.6%;
+  --primary: 300 100% 0.6%;
+  --primary-foreground: 0 0% 100%;
+  --secondary: 0 0% 96%;
+  --secondary-foreground: 300 100% 0.6%;
+  --muted: 0 0% 96%;
+  --muted-foreground: 0 0% 35%;
+  --accent: 0 0% 96%;
+  --accent-foreground: 300 100% 0.6%;
+  --border: 220 13% 91%;
+  --input: 220 13% 91%;
+  --ring: 211 100% 50%;
+  --lp-serif: "Averia Serif Libre", Georgia, "Times New Roman", serif;
+  --lp-sans: -apple-system, BlinkMacSystemFont, "SF Pro Text", "SF Pro Display", system-ui, "Segoe UI",
+    Roboto, "Helvetica Neue", Arial, sans-serif;
+  color: hsl(var(--foreground));
+  /* A light grey desk, the same from top to foot. */
+  background-color: #f4f4f4;
+  font-family: var(--lp-sans);
+  font-feature-settings: normal;
 }
+.lp ::selection { color: #fff; background: #0b84ff; }
+/* Small looping meme clips in mac windows (src/components/landing/memes.tsx). */
+.lp .lp-meme-wrap { display: inline-flex; flex-direction: column; align-items: center; gap: 6px; }
+.lp .lp-meme-win {
+  display: block; padding: 5px; border-radius: 9px; background: linear-gradient(#f4f4f6, #e6e6ea);
+  border: 1px solid rgba(0, 0, 0, 0.14);
+  box-shadow: 0 0.9rem 1.8rem -1.1rem rgba(15, 23, 42, 0.55);
+}
+.lp .lp-meme-bar { display: flex; gap: 4px; padding: 0 2px 5px; }
+.lp .lp-meme-bar i { display: block; width: 7px; height: 7px; border-radius: 9999px; }
+.lp .lp-meme-screen { position: relative; display: block; overflow: hidden; border-radius: 4px; background: #111; }
+.lp .lp-meme-cap {
+  position: absolute; left: 5px; right: 5px; bottom: 5px; z-index: 1; pointer-events: none;
+  font: 400 12px/1.05 Impact, "Arial Black", "Helvetica Neue", sans-serif; letter-spacing: 0.01em;
+  text-transform: uppercase; text-align: center; color: #fff; text-wrap: balance;
+  text-shadow: 1px 1px 0 #000, -1px -1px 0 #000, 1px -1px 0 #000, -1px 1px 0 #000, 0 1px 3px rgba(0, 0, 0, 0.6);
+}
+.lp .lp-meme-file { font: 400 12px/1.3 var(--lp-sans); color: #8a8a8e; }
+.lp #pricing .lp-meme-file { color: rgba(255, 255, 255, 0.9); text-shadow: 0 1px 2px rgba(0, 0, 0, 0.25); }
+/* One face for the whole page, as on heyclicky: headings and buttons too. */
+.lp :is(h1, h2, h3, h4, h5, h6, button) { font-family: var(--lp-sans); }
 
-.atlas-page * { box-sizing: border-box; }
-/* NOTE: no `color` here. Tailwind's preflight already gives every anchor
-   `color: inherit`, and declaring it again at (0,1,1) out-specified every
-   single-class rule below that colours a link - `.atlas-skip`,
-   `.atlas-primary`, `.atlas-secondary` - so the skip link and the primary
-   call to action rendered ink-navy on accent blue (3.2:1) instead of white.
-   Decoration is all this rule needs to do. */
-.atlas-page a { text-decoration: none; }
-.atlas-page button, .atlas-page input { font: inherit; }
-.atlas-page img { display: block; max-width: 100%; }
-.atlas-page ::selection { color: #fff; background: var(--accent); }
-.atlas-page :focus-visible { outline: 3px solid var(--accent); outline-offset: 4px; }
-
-.atlas-skip { position: fixed; z-index: 100; top: 0.75rem; left: 50%; padding: 0.78rem 1rem; color: #fff; border-radius: 999px; background: var(--accent); transform: translate(-50%, -180%); transition: transform var(--dur-1) var(--ease-out); }
-.atlas-skip:focus { transform: translate(-50%, 0); }
-.atlas-progress { position: fixed; z-index: 90; inset: 0 auto auto 0; width: 100%; height: 3px; pointer-events: none; }
-.atlas-progress span { display: block; width: var(--atlas-progress, 0%); height: 100%; background: var(--accent); transition: width 100ms linear; }
-.atlas-wrap { width: min(100% - 3rem, 75rem); margin-inline: auto; }
-
-.atlas-header { position: absolute; z-index: 103; top: 0; width: 100%; padding: 0.9rem 1.5rem; }
-.atlas-header-inner { position: relative; isolation: isolate; display: flex; width: min(100%, 75rem); min-height: 3.4rem; align-items: center; justify-content: space-between; gap: 1rem; margin-inline: auto; padding: 0.38rem 0.55rem 0.38rem 0.85rem; color: #fff; border: 1px solid rgba(255, 255, 255, 0.3); border-radius: 1rem; background: rgba(11, 21, 43, 0.36); box-shadow: 0 10px 30px rgba(5, 11, 27, 0.18); -webkit-backdrop-filter: blur(8px) saturate(120%); backdrop-filter: blur(8px) saturate(120%); }
-/* The refracting layer of the header glass.
-
-   Sits under the header's own translucent fill (z-index: -1 within the header's
-   stacking context) so the warped photo shows *through* that fill rather than
-   over the links. It is inert: no pointer events, no content, and where the SVG
-   filter is unsupported it contributes nothing and the CSS glass above renders
-   unchanged. See src/components/GlassFilter.tsx. */
-.atlas-header-inner::before {
+/* -- Landing: the desk, the name, the aqua buttons, the video frame ------- */
+.lp .lp-desk {
+  background-image: radial-gradient(circle at 1px 1px, rgba(0, 0, 0, 0.13) 1px, transparent 1.3px);
+  background-size: 22px 22px;
+  background-position: 11px 11px;
+}
+.lp .lp-wordmark {
+  font-size: clamp(4.25rem, 1.4rem + 9.5vw, 9.25rem);
+  font-weight: 500;
+  line-height: 0.95;
+  letter-spacing: -0.055em;
+}
+.lp .lp-aqua {
+  position: relative;
+  display: inline-flex;
+  height: 3.25rem;
+  align-items: center;
+  gap: 0.65rem;
+  border-radius: 9999px;
+  padding: 0 1.6rem 0 0.75rem;
+  font-size: 1.15rem;
+  font-weight: 500;
+  color: #fff;
+  border: 1px solid #1d5fc9;
+  background: linear-gradient(180deg, #8ec1ff 0%, #3d8bf5 48%, #1f6fe8 52%, #4fa3ff 100%);
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.75),
+    inset 0 -0.35rem 0.7rem rgba(255, 255, 255, 0.25),
+    0 0.5rem 1.1rem -0.5rem rgba(20, 90, 210, 0.75);
+  text-shadow: 0 1px 1px rgba(0, 40, 120, 0.35);
+  outline: none;
+  transition: transform 0.18s cubic-bezier(0.2, 0.7, 0.1, 1), box-shadow 0.18s ease, filter 0.18s ease;
+}
+.lp .lp-aqua::before {
+  /* The glass highlight across the top half. */
   content: "";
   position: absolute;
-  z-index: -1;
-  inset: 0;
-  border-radius: inherit;
+  left: 0.9rem;
+  right: 0.9rem;
+  top: 2px;
+  height: 45%;
+  border-radius: 9999px;
+  background: linear-gradient(180deg, rgba(255, 255, 255, 0.85), rgba(255, 255, 255, 0.1));
   pointer-events: none;
-  -webkit-backdrop-filter: blur(2px);
-  backdrop-filter: blur(2px);
-  filter: url(#atlas-glass-refract);
 }
-
-/* Someone who has asked their system to reduce transparency is asking not to
-   have to read text through a moving photograph. Drop the refraction and give
-   the bar a solid ground. */
-@media (prefers-reduced-transparency: reduce) {
-  .atlas-header-inner { background: rgba(11, 21, 43, 0.92); }
-  .atlas-header-inner::before { display: none; }
+.lp .lp-aqua > * { position: relative; }
+.lp .lp-aqua:hover { filter: brightness(1.05); transform: translateY(-1px); }
+.lp .lp-aqua:active { transform: translateY(1px) scale(0.985); }
+.lp .lp-aqua:focus-visible { box-shadow: 0 0 0 3px #f4f4f4, 0 0 0 5px #0b84ff; }
+.lp .lp-aqua-white {
+  padding-left: 1.1rem;
+  color: #111;
+  border-color: #c9c9cc;
+  background: linear-gradient(180deg, #ffffff 0%, #f6f6f7 48%, #ececee 52%, #fafafa 100%);
+  box-shadow:
+    inset 0 1px 0 #fff,
+    0 0.5rem 1.1rem -0.6rem rgba(15, 23, 42, 0.45);
+  text-shadow: none;
 }
-
-.atlas-brand { display: inline-flex; align-items: center; gap: 0.55rem; min-height: 2.5rem; padding: 0 0.25rem; font-family: "Work Sans", "Plus Jakarta Sans", "Aptos", "Segoe UI", system-ui, sans-serif; font-size: 1.28rem; font-weight: 400; letter-spacing: -0.05em; color: #fff; }
-.atlas-brand img { width: 1.65rem; height: 1.65rem; object-fit: contain; }
-.atlas-nav { display: flex; align-items: center; gap: 0.15rem; font-size: var(--text-sm); font-weight: 620; }
-.atlas-nav > a { min-height: 2.5rem; display: inline-flex; align-items: center; white-space: nowrap; padding: 0 0.75rem; color: rgba(255, 255, 255, 0.84); border-radius: 0.68rem; transition: color var(--dur-1) var(--ease-out), background var(--dur-1) var(--ease-out); }
-.atlas-nav > a:hover { color: #fff; background: rgba(255, 255, 255, 0.12); }
-.atlas-nav .atlas-signin { gap: 0.4rem; color: var(--accent-deep); background: #fff; }
-.atlas-nav .atlas-signin:hover { color: #fff; background: var(--accent); }
-
-.atlas-hero { position: relative; display: grid; min-height: min(54rem, 100svh); align-items: center; padding: clamp(10rem, 16vw, 13rem) 0 clamp(5rem, 9vw, 8rem); overflow: hidden; overflow: clip; isolation: isolate; background: #101a34; }
-.atlas-hero::before { position: absolute; z-index: 101; inset: 0; background: linear-gradient(100deg, rgba(6, 15, 34, 0.38) 0%, rgba(8, 18, 42, 0.17) 44%, rgba(8, 18, 42, 0.04) 100%); content: ""; pointer-events: none; }
-.atlas-hero::after { display: none; }
-/*
- * This used to animate `background-position` AND `filter` (saturate/contrast/
- * brightness) on a full-viewport cover image, forever. Both are repaint
- * properties: every frame the browser re-decoded and re-painted ~2 megapixels
- * and then ran a colour filter over the result, on the first screen the user
- * ever sees. It was the single most expensive thing on the site.
- *
- * Now fully static — no animation, no per-frame repaint. The grade below is
- * a fixed filter, which is what the animated version looked like anyway at
- * any given instant.
- */
-.atlas-hero-photo { position: absolute; z-index: 100; inset: 0; margin: 0; overflow: hidden; background: #101a34 url("/assets/hero-campus-cinematic-v1.webp") 53% 62% / cover no-repeat; filter: saturate(0.96) contrast(1.03) brightness(1.05); }
-.atlas-hero-photo img { display: none; }
-/* Scrim.
-
-   The hero copy is white and sat directly on the photograph, carrying nothing
-   but a soft text-shadow. Where the picture is bright - the sunlit path, the
-   autumn foliage on the right - white-on-photo fell well under the 4.5:1 that
-   WCAG 1.4.3 asks of body text, and the sub-headline was genuinely hard to
-   read. The `brightness(1.05)` grade above made it worse.
-
-   A scrim fixes it without touching the photograph or the type: the image is
-   still fully visible, it is just held down far enough behind the text to be a
-   dependable background. Slightly stronger at the top and bottom, where the
-   nav and the buttons sit. */
-.atlas-hero-photo::after { content: ""; position: absolute; inset: 0; background: linear-gradient(180deg, rgba(3, 9, 23, 0.54) 0%, rgba(3, 9, 23, 0.34) 40%, rgba(3, 9, 23, 0.48) 100%); pointer-events: none; }
-.atlas-hero-inner { position: relative; z-index: 102; display: grid; }
-.atlas-hero-copy { max-width: 55rem; margin-inline: auto; text-align: center; }
-.atlas-hero h1 { max-width: 11.3ch; margin: 0 auto; color: #fff; font-family: "Fraunces Variable", Fraunces, "Iowan Old Style", "Palatino Linotype", Georgia, serif; font-size: clamp(4.2rem, 9.8vw, 8.9rem); font-weight: 400; letter-spacing: -0.077em; line-height: var(--lh-tight); text-shadow: 0 4px 28px rgba(3, 9, 23, 0.28); text-wrap: balance; }
-.atlas-hero h1 em { color: #b9caff; font-weight: inherit; }
-.atlas-hero h1 em .standout { color: #c4b9ff; }
-.atlas-hero-copy > p { max-width: 43rem; margin: 1.8rem auto 0; color: rgba(255, 255, 255, 0.95); font-size: clamp(var(--text-md), 1.55vw, var(--text-lg)); line-height: var(--lh-body); text-shadow: 0 1px 3px rgba(3, 9, 23, 0.55), 0 2px 16px rgba(3, 9, 23, 0.4); text-wrap: balance; }
-.atlas-hero-actions { display: flex; flex-wrap: wrap; justify-content: center; gap: 0.7rem 1.15rem; margin-top: 1.8rem; }
-.atlas-primary { display: inline-flex; min-height: 3.15rem; align-items: center; justify-content: center; gap: 0.55rem; padding: 0.8rem 1.05rem 0.8rem 1.18rem; color: #fff; border: 1px solid var(--accent); border-radius: 0.75rem; background: var(--accent); box-shadow: 0 10px 21px rgba(68, 101, 216, 0.2); font-size: var(--text-sm); font-weight: 700; transition: transform var(--dur-2) var(--ease-out), background var(--dur-2) var(--ease-out), box-shadow var(--dur-2) var(--ease-out); }
-.atlas-primary:hover { background: var(--accent-deep); box-shadow: 0 15px 28px rgba(68, 101, 216, 0.27); transform: translateY(-2px); }
-.atlas-secondary { display: inline-flex; min-height: 3.15rem; align-items: center; justify-content: center; gap: 0.45rem; padding: 0.8rem 0.2rem; color: rgba(255, 255, 255, 0.86); border-bottom: 1px solid rgba(255, 255, 255, 0.62); font-size: var(--text-sm); font-weight: 630; transition: color var(--dur-1) var(--ease-out), border-color var(--dur-1) var(--ease-out); }
-.atlas-secondary:hover { color: #fff; border-color: #fff; }
-/* Liquid glass: translucent, blurred, lit by a soft inner highlight rather
-   than a flat fill — matches the hero's own glass surfaces instead of
-   sitting on it as an opaque navy slab. */
-.atlas-download-win {
-  display: inline-flex;
-  min-height: 3.15rem;
-  align-items: center;
-  justify-content: center;
-  gap: 0.55rem;
-  padding: 0.8rem 1.15rem;
-  color: #fff;
-  border: 1px solid rgba(255, 255, 255, 0.28);
-  border-radius: 0.75rem;
-  background: rgba(255, 255, 255, 0.1);
-  backdrop-filter: blur(20px) saturate(180%);
-  -webkit-backdrop-filter: blur(20px) saturate(180%);
-  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.35), inset 0 0 0 1px rgba(255, 255, 255, 0.05), 0 8px 20px -10px rgba(0, 0, 0, 0.35);
-  font-size: var(--text-sm);
-  font-weight: 630;
-  transition: background var(--dur-2) var(--ease-out), border-color var(--dur-2) var(--ease-out), transform var(--dur-2) var(--ease-out);
+.lp .lp-aqua-white::before { background: linear-gradient(180deg, rgba(255, 255, 255, 0.95), rgba(255, 255, 255, 0)); }
+.lp .lp-video {
+  border: 1px solid rgba(0, 0, 0, 0.55);
+  box-shadow: 0 2rem 4rem -2rem rgba(15, 23, 42, 0.45), 0 0.2rem 0.6rem rgba(15, 23, 42, 0.12);
 }
-.atlas-download-win:hover {
+.lp .lp-video-ph {
+  background:
+    radial-gradient(60% 70% at 25% 30%, rgba(95, 168, 245, 0.55), transparent 70%),
+    radial-gradient(55% 60% at 80% 75%, rgba(11, 63, 207, 0.65), transparent 70%),
+    linear-gradient(135deg, #142a5c, #0b3fcf);
+}
+.lp .lp-play {
   background: rgba(255, 255, 255, 0.18);
-  border-color: rgba(255, 255, 255, 0.4);
-  transform: translateY(-2px);
+  border: 1px solid rgba(255, 255, 255, 0.45);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.5), 0 0.5rem 1.2rem -0.5rem rgba(0, 0, 0, 0.5);
+  -webkit-backdrop-filter: blur(10px);
+  backdrop-filter: blur(10px);
 }
-/* SpecularLink's built-in --lg size (1.15rem font, 18px/40px padding) is tuned
-   for the Auth pages; the hero CTA sits next to atlas-download-win and must
-   match its height/font/padding exactly or the two buttons read as unequal. */
-.atlas-hero-actions .specular-button--lg { min-height: 3.15rem; padding: 0.8rem 1.15rem; font-size: var(--text-sm); font-weight: 630; }
-/* The two installers are the only actions left in the hero, so they carry it:
-   larger than the old shared cap, with room for a full-size platform mark. */
-.atlas-hero-actions .atlas-install { min-height: 3.85rem; padding: 1.05rem 1.75rem; font-size: 1.03rem; font-weight: 660; }
-.atlas-hero-actions .atlas-install .specular-button__label { gap: 0.7rem; }
-.atlas-hero-actions .atlas-install svg { width: 1.5rem; height: 1.5rem; flex: none; }
-/* The label and the platform mark are always white on these two, whatever the
-   fill: nothing in the landing page's link colours gets to repaint them. */
-.atlas-hero-actions .atlas-install,
-.atlas-hero-actions .atlas-install .specular-button__label,
-.atlas-hero-actions .atlas-install svg { color: #fff; fill: currentColor; }
-/* On devices that cannot run an installer the hero carries one web CTA and
-   this line under it, on its own row. */
-.atlas-hero-note { flex-basis: 100%; margin: 0.2rem 0 0; color: rgba(255, 255, 255, 0.78); font-size: var(--text-sm); text-align: center; }
-
-.atlas-universities { padding: 1.4rem 0 1.7rem; overflow: hidden; border-block: 1px solid var(--line); background: var(--surface); }
-.atlas-universities > p { margin: 0; color: var(--muted); font-size: var(--text-xs); font-weight: 680; letter-spacing: 0.08em; text-align: center; text-transform: uppercase; }
-.atlas-universities-disclaimer { margin: 0.9rem auto 0 !important; max-width: 34rem; padding: 0 1.5rem; color: var(--muted); font-size: 0.72rem !important; font-weight: 500 !important; letter-spacing: 0 !important; text-align: center; text-transform: none !important; opacity: 0.75; }
-.atlas-marquee { width: 100%; padding-top: 1.35rem; mask-image: linear-gradient(90deg, transparent, #000 7%, #000 93%, transparent); -webkit-mask-image: linear-gradient(90deg, transparent, #000 7%, #000 93%, transparent); }
-.atlas-track { display: flex; width: max-content; align-items: center; gap: 2.1rem; padding-left: 2.1rem; animation: atlas-marquee 85s linear infinite; }
-.atlas-track > span { display: inline-flex; align-items: center; min-height: 2.35rem; color: var(--ink-soft); font-size: 0.86rem; font-weight: 650; white-space: nowrap; }
-.atlas-track > span > img { width: 1.25rem; height: 1.25rem; margin-right: 0.55rem; border-radius: 3px; object-fit: contain; vertical-align: -4px; }
-
-.atlas-departments { padding-block: clamp(6rem, 12vw, 11rem); }
-.atlas-section-heading > p:first-child { margin: 0 0 1.1rem; color: var(--accent-deep); font-size: var(--text-xs); font-weight: 720; letter-spacing: 0.09em; text-transform: uppercase; }
-.atlas-section-heading h2 { max-width: 13ch; margin: 0; font-family: var(--display); font-size: clamp(3.35rem, 6vw, 6rem); font-weight: 600; letter-spacing: -0.025em; line-height: 0.98; text-wrap: balance; }
-.atlas-section-heading h2 em { color: var(--accent); font-weight: inherit; }
-.atlas-intro { max-width: 38rem; margin: 1.7rem 0 0; color: var(--ink-soft); font-size: var(--text-lg); line-height: var(--lh-body); }
-/* Graduation photo band: the hero's treatment (photo, dark wash, white copy), edge to edge. */
-.atlas-departments--photo { padding-block: 0; }
-.atlas-grad { position: relative; display: grid; align-items: center; justify-items: end; min-height: clamp(34rem, 48vw, 46rem); overflow: hidden; overflow: clip; isolation: isolate; background: #101a34; }
-.atlas-grad-photo { position: absolute; z-index: 0; inset: 0; margin: 0; }
-.atlas-grad-photo img { display: block; width: 100%; height: 100%; object-fit: cover; object-position: 30% 22%; filter: saturate(0.96) contrast(1.03); }
-.atlas-grad-photo::after { position: absolute; inset: 0; background: linear-gradient(90deg, rgba(3, 9, 23, 0.06) 0%, rgba(3, 9, 23, 0.26) 34%, rgba(3, 9, 23, 0.8) 55%, rgba(3, 9, 23, 0.9) 100%); content: ""; pointer-events: none; }
-.atlas-grad-copy { position: relative; z-index: 1; box-sizing: content-box; max-width: 34rem; padding: clamp(3rem, 6vw, 5rem) max(1.5rem, calc((100% - 75rem) / 2)) clamp(3rem, 6vw, 5rem) 2rem; }
-.atlas-grad-copy.atlas-section-heading > p:first-child { color: #b9caff; }
-.atlas-grad-copy h2 { color: #fff; font-size: clamp(2.7rem, 4.6vw, 4.5rem); text-shadow: 0 4px 28px rgba(3, 9, 23, 0.35); }
-.atlas-grad-copy h2 em { color: #b9caff; }
-.atlas-grad-copy .atlas-intro { margin-top: 1.4rem; color: rgba(255, 255, 255, 0.92); font-size: var(--text-md); text-shadow: 0 1px 3px rgba(3, 9, 23, 0.5); }
-.atlas-department-list { display: grid; gap: 0.65rem; margin-top: clamp(3.4rem, 7vw, 6rem); }
-.atlas-department { display: grid; grid-template-columns: 3.4rem minmax(6.5rem, 0.65fr) minmax(15rem, 1.7fr) auto; gap: 1rem; align-items: center; padding: clamp(1.35rem, 2vw, 1.75rem); border: 1px solid var(--line); border-radius: 1rem; background: rgba(255, 254, 250, 0.68); transition: transform var(--dur-2) var(--ease-out), border-color var(--dur-2) var(--ease-out), background var(--dur-2) var(--ease-out), box-shadow var(--dur-2) var(--ease-out); }
-.atlas-department:hover { border-color: rgba(68, 101, 216, 0.36); background: #fffefa; box-shadow: 0 13px 25px rgba(33, 48, 88, 0.08); transform: translateY(-3px); }
-.atlas-index { color: var(--accent); font-family: var(--display); font-size: 1.7rem; font-weight: 600; font-style: normal; letter-spacing: -0.01em; }
-.atlas-kicker { color: var(--muted); font-size: var(--text-xs); font-weight: 700; letter-spacing: 0.08em; text-transform: uppercase; }
-.atlas-department-copy { display: grid; gap: 0.3rem; }
-.atlas-department-copy strong { color: var(--ink); font-family: var(--display); font-size: clamp(1.7rem, 2.4vw, 2.4rem); font-weight: 600; letter-spacing: -0.015em; line-height: 1.05; }
-.atlas-department-copy span { max-width: 34rem; color: var(--ink-soft); font-size: var(--text-sm); line-height: 1.55; }
-.atlas-link-label { color: var(--accent-deep); font-size: var(--text-xs); font-weight: 720; white-space: nowrap; }
-.atlas-link-label b { display: inline-block; margin-left: 0.2rem; font-size: 1rem; transition: transform var(--dur-2) var(--ease-out); }
-.atlas-department:hover .atlas-link-label b { transform: translate(0.15rem, -0.15rem); }
-
-.atlas-editorial { color: #edf1ff; background: #1b2e6c; }
-.atlas-editorial-grid { display: grid; grid-template-columns: minmax(9rem, 0.45fr) minmax(0, 2fr); gap: 2rem; padding-block: clamp(5.5rem, 10vw, 9rem); }
-.atlas-editorial p { margin: 0.7rem 0 0; color: #bac8ff; font-size: var(--text-xs); font-weight: 700; letter-spacing: 0.08em; text-transform: uppercase; }
-.atlas-editorial blockquote { max-width: 16ch; margin: 0; font-family: var(--display); font-size: clamp(3.2rem, 6.1vw, 6.5rem); font-weight: 600; letter-spacing: -0.025em; line-height: 0.98; text-wrap: balance; }
-.atlas-editorial em { color: #b9ceff; font-weight: inherit; }
-.atlas-editorial-note { grid-column: 2; max-width: 34rem; margin-top: 1.4rem; color: #bac8ff; font-size: var(--text-md); font-weight: 500; letter-spacing: normal; text-transform: none; line-height: var(--lh-body); }
-
-.atlas-house { padding-block: clamp(6rem, 12vw, 11rem); }
-.atlas-rules { display: grid; grid-template-columns: repeat(3, 1fr); gap: 0.75rem; margin-top: clamp(3.3rem, 6vw, 5rem); }
-.atlas-rules article { min-height: 20rem; padding: 1.5rem; border: 1px solid var(--line); border-radius: 1rem; background: var(--surface); transition: transform var(--dur-2) var(--ease-out), box-shadow var(--dur-2) var(--ease-out); }
-.atlas-rules article:hover { box-shadow: 0 15px 26px rgba(33, 48, 88, 0.09); transform: translateY(-3px); }
-.atlas-rules article > span { color: var(--accent); font-family: var(--display); font-size: 1.65rem; font-weight: 600; font-style: normal; letter-spacing: -0.01em; }
-.atlas-rules h3 { margin: 4.8rem 0 0; font-family: var(--display); font-size: clamp(1.8rem, 2.4vw, 2.5rem); font-weight: 600; letter-spacing: -0.015em; line-height: 1.05; }
-.atlas-rules p { margin: 1rem 0 0; color: var(--ink-soft); font-size: var(--text-sm); line-height: var(--lh-body); }
-
-.atlas-integrations { margin-top: clamp(2.6rem, 5vw, 4.2rem); }
-/* The integrations directory. Sits in `.atlas-house`, so it uses the landing
-   page's own palette and type rather than the Tailwind token set the app
-   uses. Deliberately undecorated: no glow, no motion, no gradient dots —
-   the logos are the only colour in the section. */
-.pfi { display: grid; gap: clamp(3rem, 6vw, 4.6rem); width: 100%; }
-.pfi-group { display: grid; gap: clamp(1.4rem, 2.6vw, 2rem); }
-.pfi-group-head { display: grid; gap: 0.5rem; }
-.pfi-group-head h3 { display: flex; align-items: baseline; gap: 0.6rem; margin: 0; color: var(--ink); font-family: var(--display); font-size: clamp(1.5rem, 2.2vw, 2rem); font-weight: 600; letter-spacing: -0.015em; }
-.pfi-group-head h3 b { color: var(--muted); font-family: var(--sans); font-size: var(--text-xs); font-weight: 700; font-variant-numeric: tabular-nums; letter-spacing: 0.08em; }
-.pfi-group-head p { max-width: 44rem; margin: 0; color: var(--ink-soft); font-size: var(--text-sm); line-height: var(--lh-body); }
-
-.pfi-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(17rem, 1fr)); gap: 0.6rem; margin: 0; padding: 0; list-style: none; }
-.pfi-tile { display: grid; grid-template-columns: 2.6rem minmax(0, 1fr); gap: 0.9rem; align-items: center; padding: 0.95rem 1.05rem; border: 1px solid var(--line); border-radius: 0.85rem; background: var(--surface); transition: border-color var(--dur-2) var(--ease-out), box-shadow var(--dur-2) var(--ease-out); }
-.pfi-tile:hover { border-color: var(--line-strong); box-shadow: 0 8px 18px rgba(33, 48, 88, 0.06); }
-.pfi-mark { display: grid; width: 2.6rem; height: 2.6rem; place-items: center; border: 1px solid var(--line); border-radius: 0.6rem; background: #fff; }
-.pfi-mark img { width: 1.45rem; height: 1.45rem; object-fit: contain; }
-.pfi-copy { display: grid; gap: 0.18rem; min-width: 0; }
-.pfi-copy strong { color: var(--ink); font-size: 0.95rem; font-weight: 650; letter-spacing: -0.005em; }
-.pfi-copy span { color: var(--muted); font-size: 0.8rem; line-height: 1.45; }
-
-/* Queued work is drawn as an outline, so it never reads as shipped. */
-.pfi-tile-planned { border-style: dashed; background: transparent; }
-.pfi-tile-planned:hover { box-shadow: none; }
-.pfi-tile-planned .pfi-mark { background: transparent; border-style: dashed; }
-.pfi-tile-planned .pfi-mark img { opacity: 0.6; }
-.pfi-tile-planned .pfi-copy strong { color: var(--ink-soft); }
-
-
-.atlas-brief { padding-block: clamp(5.5rem, 10vw, 8rem); border-block: 1px solid var(--line); background: #e9e5dc; }
-.atlas-brief-grid { display: grid; grid-template-columns: minmax(0, 1fr) minmax(22rem, 0.78fr); gap: clamp(3rem, 9vw, 8rem); align-items: center; }
-.atlas-brief .atlas-section-heading > p:last-child { max-width: 35rem; margin: 1.5rem 0 0; color: var(--ink-soft); font-size: var(--text-lg); line-height: var(--lh-body); }
-.atlas-form-shell { padding: clamp(1.5rem, 3vw, 2.4rem); border: 1px solid var(--line); border-radius: 1rem; background: var(--surface); box-shadow: 0 15px 35px rgba(33, 48, 88, 0.08); }
-
-.atlas-colophon { display: flex; align-items: end; justify-content: space-between; gap: 3rem; padding-block: clamp(6rem, 12vw, 11rem); }
-.atlas-colophon h2 { max-width: 11ch; }
-.atlas-colophon h2 em { color: var(--accent); font-weight: inherit; }
-.atlas-colophon h2 span { display: block; color: var(--accent); }
-.atlas-colophon-actions { display: grid; justify-items: start; gap: 0.75rem; padding-bottom: 0.25rem; }
-.atlas-colophon-actions .atlas-primary { color: #fff; }
-.atlas-colophon-actions .atlas-secondary { min-height: auto; color: var(--ink-soft); border-color: var(--line-strong); }
-.atlas-colophon-actions .atlas-secondary:hover { color: var(--accent-deep); border-color: var(--accent); }
-
-.atlas-footer { padding: 2rem 0; border-top: 1px solid var(--line); background: var(--surface); }
-.atlas-footer .atlas-wrap { display: grid; grid-template-columns: minmax(0, 1fr) auto auto; gap: 1.5rem; align-items: center; }
-.atlas-footer p, .atlas-footer a, .atlas-footer nav { margin: 0; color: var(--ink-soft); font-size: var(--text-xs); line-height: 1.6; }
-.atlas-footer a:hover { color: var(--accent-deep); }
-.atlas-footer i { margin-inline: 0.35rem; color: var(--muted); font-style: normal; }
-.atlas-footer nav { display: flex; flex-wrap: wrap; justify-content: end; }
-
-@keyframes atlas-marquee { to { transform: translateX(-50%); } }
-
-@media (max-width: 900px) {
-  /* Photo band stacks: photo on top, copy below it on the wash, heading still over the photo. */
-  .atlas-grad { align-items: end; justify-items: stretch; min-height: 44rem; }
-  .atlas-grad-photo img { height: 64%; object-position: 22% 40%; }
-  .atlas-grad-photo::after { background: linear-gradient(180deg, rgba(3, 9, 23, 0) 0%, rgba(3, 9, 23, 0.3) 24%, rgba(3, 9, 23, 0.86) 50%, #070f22 64%); }
-  .atlas-grad-copy { max-width: none; padding: 2rem 1.5rem 2.5rem; }
-  .atlas-grad-copy h2 { max-width: 18ch; }
-  /* The six-link bar does not fit a portrait tablet: every two-word link
-     wrapped onto two lines. The same two secondary links phones drop go a tier
-     earlier here; both are still in the footer. */
-  .atlas-nav > a[href="/teacher/auth"] { display: none; }
-  .atlas-nav > a[href="#departments"] { display: none; }
-  .atlas-hero { min-height: 47rem; padding-top: 9.5rem; }
-  .atlas-department { grid-template-columns: 3rem 7rem minmax(0, 1fr); }
-  .atlas-link-label { grid-column: 3; }
-  .atlas-editorial-grid, .atlas-brief-grid { grid-template-columns: 1fr; gap: 1.5rem; }
-  .atlas-editorial blockquote { max-width: 17ch; }
-  /* Two columns, not one. The three-column desktop grid used to drop straight
-     to a single column at 900px, which on a tablet turns six short rules into
-     six full-width blocks and about three screens of scrolling. Two columns
-     hold the same card proportions the design was drawn at. */
-  .atlas-rules { grid-template-columns: repeat(2, 1fr); }
-  .atlas-rules article { min-height: auto; }
-  .atlas-rules h3 { margin-top: 2.2rem; }
-  .atlas-footer .atlas-wrap { grid-template-columns: 1fr; gap: 0.7rem; }
-  .atlas-footer nav { justify-content: start; }
+.lp .lp-play:not(:disabled):hover { background: rgba(255, 255, 255, 0.28); }
+.lp .lp-play:disabled { cursor: default; }
+.lp .lp-play-dark { background: rgba(10, 10, 10, 0.55); border-color: rgba(255, 255, 255, 0.35); }
+.lp .lp-play-dark:not(:disabled):hover { background: rgba(10, 10, 10, 0.7); }
+.lp .lp-drag { cursor: grab; touch-action: none; }
+.lp .lp-wave-dot {
+  display: block;
+  width: 0.42rem;
+  height: 1.5rem;
+  border-radius: 9999px;
+  background: #0a0a0a;
+  transform: scaleY(calc(0.28 + var(--h) * 0.2));
+  transform-origin: center;
+  transition: transform 0.4s ease;
+}
+.lp .lp-wave-live .lp-wave-dot { animation: lp-wave 1.1s ease-in-out infinite alternate; }
+.lp .lp-marquee {
+  overflow: hidden;
+  -webkit-mask-image: linear-gradient(90deg, transparent, #000 30%, #000 70%, transparent);
+  mask-image: linear-gradient(90deg, transparent, #000 30%, #000 70%, transparent);
+}
+.lp .lp-marquee-track {
+  display: flex;
+  width: max-content;
+  white-space: nowrap;
+  animation: lp-marquee 38s linear infinite;
+}
+@keyframes lp-marquee {
+  from { transform: translateX(0); }
+  to { transform: translateX(-50%); }
+}
+.lp .lp-wall-fade {
+  -webkit-mask-image: linear-gradient(180deg, #000 0, #000 calc(100% - 12rem), transparent 100%);
+  mask-image: linear-gradient(180deg, #000 0, #000 calc(100% - 12rem), transparent 100%);
+}
+.lp .lp-holo {
+  font-family: "Segoe Script", "Bradley Hand", "Snell Roundhand", cursive;
+  background: conic-gradient(from 200deg at 50% 50%, #ff7ac6, #ffd36b, #7fe0c9, #7fb0ff, #c58bff, #ff7ac6);
+  box-shadow: inset 0 0 0 3px rgba(255, 255, 255, 0.7), 0 0.6rem 1.2rem -0.5rem rgba(15, 23, 42, 0.45);
+}
+@keyframes lp-wave {
+  from { transform: scaleY(0.28); }
+  to { transform: scaleY(calc(0.3 + var(--h) * 0.7)); }
+}
+.lp .lp-drag:active { cursor: grabbing; }
+@media (prefers-reduced-motion: reduce) {
+  .lp .lp-aqua { transition: none; }
+  .lp .lp-wave-live .lp-wave-dot { animation: none; }
+  .lp .lp-marquee-track { animation: none; transform: translateX(-12%); }
 }
 
-@media (max-width: 640px) {
-  .atlas-wrap { width: min(100% - 2rem, 75rem); }
-  .atlas-header { padding: 0.6rem 0.75rem; }
-  .atlas-header-inner { padding-left: 0.6rem; border-radius: 0.85rem; }
-  .atlas-brand { font-size: 1.1rem; }
-  .atlas-brand img { width: 1.45rem; height: 1.45rem; }
-  .atlas-nav { gap: 0; }
-  .atlas-nav > a { min-height: 2.3rem; padding-inline: 0.58rem; font-size: 0.72rem; }
-  /* Three secondary links come out of the glass bar below 640px, leaving the
-     brand, Pricing and the workspace CTA. All three are still one tap away in
-     the footer, and at ~360px the header cannot hold more than that without
-     wrapping onto a second line. */
-  .atlas-nav > a[href="/teacher/auth"] { display: none; }
-  .atlas-nav > a[href="#departments"] { display: none; }
-  .atlas-nav > a[href="/about"] { display: none; }
-  .atlas-hero { min-height: 44rem; padding: 8.1rem 0 4.1rem; }
-  .atlas-hero h1 { font-size: clamp(3.45rem, 16vw, 5rem); }
-  .atlas-hero-copy > p { margin-top: 1.35rem; font-size: var(--text-md); }
-  .atlas-hero-actions { margin-top: 1.45rem; }
-  .atlas-universities { padding-block: 1.15rem; }
-  .atlas-marquee { padding-top: 1rem; }
-  .atlas-track { gap: 1.5rem; padding-left: 1.5rem; }
-  .atlas-departments, .atlas-house { padding-block: 4.8rem; }
-  .atlas-section-heading h2 { font-size: clamp(3rem, 14vw, 4.6rem); }
-  .atlas-intro { font-size: var(--text-md); }
-  .atlas-grad { min-height: 40rem; }
-  .atlas-grad-copy { padding: 1.5rem 1rem 2rem; }
-  .atlas-grad-copy h2 { font-size: clamp(2.4rem, 11vw, 3.3rem); }
-  .atlas-department-list { gap: 0.55rem; margin-top: 3.2rem; }
-  .atlas-department { grid-template-columns: 2.6rem minmax(0, 1fr); gap: 0.5rem 0.8rem; padding: 1.2rem; }
-  .atlas-index { font-size: 1.35rem; }
-  .atlas-kicker { align-self: center; }
-  .atlas-department-copy, .atlas-link-label { grid-column: 1 / -1; }
-  .atlas-department-copy { gap: 0.35rem; }
-  .atlas-department-copy strong { font-size: 2rem; }
-  .atlas-link-label { padding-top: 0.25rem; }
-  .atlas-editorial-grid { padding-block: 4.8rem; }
-  .atlas-editorial blockquote { font-size: clamp(3rem, 13vw, 4.4rem); }
-  .atlas-rules { grid-template-columns: 1fr; margin-top: 3rem; }
-  .pfi-grid { grid-template-columns: 1fr; }
-  .atlas-rules article { padding: 1.25rem; }
-  /* 2.9rem between the number and the title is an editorial gap that works in a
-     tall three-column card. In a full-width phone card it is 46px of empty box
-     repeated six times, which is what made the section read as unfinished. */
-  .atlas-rules h3 { margin-top: 1.4rem; }
-  .atlas-brief { padding-block: 4.8rem; }
-  .atlas-colophon { display: grid; gap: 2rem; padding-block: 4.8rem; }
+/* The headline face. Sizes, tracking and leading are set per element. */
+.lp .lp-serif {
+  font-family: var(--lp-serif);
+  font-weight: 700;
+}
+
+/* ---- The laptop ---------------------------------------------------------
+   A 14-inch laptop seen from the front, drawn at any width: everything is
+   sized in cqw of the panel, so the frame and the app inside it scale
+   together. The lid is 88% of the base, the display keeps the real 3024 x
+   1964 proportions, and the camera housing sits in the middle of the menu
+   bar. Below a 40rem panel the app sets larger type. */
+.lp .lp-mac-lid {
+  position: relative;
+  width: 88%;
+  margin: 0 auto;
+  padding: 1.35cqw 1.4cqw 2.2cqw;
+  border-radius: 2.7cqw 2.7cqw 0.55cqw 0.55cqw;
+  background: #0b0b0d;
+  box-shadow:
+    inset 0 0 0 0.16cqw #aeb1b7,
+    inset 0 0 0 0.27cqw #1b1b1e,
+    0 0 0 1px rgba(15, 23, 42, 0.1),
+    0 3cqw 6cqw -3.4cqw rgba(18, 44, 96, 0.4);
+}
+/* The black hinge cover along the bottom of the lid. */
+.lp .lp-mac-lid::before {
+  content: "";
+  position: absolute;
+  left: 0.27cqw;
+  right: 0.27cqw;
+  bottom: 0;
+  height: 0.8cqw;
+  border-radius: 0 0 0.45cqw 0.45cqw;
+  background: linear-gradient(180deg, #121214 0%, #2c2d31 55%, #17171a 100%);
+}
+.lp .lp-mac-screen {
+  position: relative;
+  aspect-ratio: 3024 / 1964;
+  overflow: hidden;
+  border-radius: 0.7cqw 0.7cqw 0 0;
+  background: #dfe9f8;
+  color: #0a0a0a;
+  line-height: 1.3;
+}
+.lp .lp-mac-wall {
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(165deg, #b6d1f7 0%, #d4e4fa 45%, #eef4fd 100%);
+}
+.lp .lp-mac-menubar {
+  height: 2.07cqw;
+  background: rgba(255, 255, 255, 0.5);
+}
+.lp .lp-mac-notch {
+  position: absolute;
+  left: 50%;
+  top: 0;
+  z-index: 4;
+  display: grid;
+  place-items: center;
+  width: 8.95cqw;
+  height: 2.07cqw;
+  transform: translateX(-50%);
+  border-radius: 0 0 0.62cqw 0.62cqw;
+  background: #000;
+}
+.lp .lp-mac-notch::before,
+.lp .lp-mac-notch::after {
+  content: "";
+  position: absolute;
+  top: 0;
+  width: 0.36cqw;
+  height: 0.36cqw;
+}
+.lp .lp-mac-notch::before {
+  left: -0.36cqw;
+  background: radial-gradient(circle at 0 100%, transparent 0.36cqw, #000 calc(0.36cqw + 0.5px));
+}
+.lp .lp-mac-notch::after {
+  right: -0.36cqw;
+  background: radial-gradient(circle at 100% 100%, transparent 0.36cqw, #000 calc(0.36cqw + 0.5px));
+}
+.lp .lp-mac-cam {
+  width: 0.62cqw;
+  height: 0.62cqw;
+  border-radius: 50%;
+  background: radial-gradient(circle at 35% 35%, #2d3854 0, #0e1322 55%, #05070c 100%);
+  box-shadow: 0 0 0 0.12cqw #0c0e13;
+}
+.lp .lp-mac-window {
+  position: absolute;
+  z-index: 2;
+  top: 2.95cqw;
+  left: 1.9cqw;
+  right: 1.9cqw;
+  bottom: 1.9cqw;
+  display: flex;
+  overflow: hidden;
+  border-radius: 1.15cqw;
+  background: #fff;
+  box-shadow:
+    0 0 0 0.5px rgba(0, 0, 0, 0.22),
+    0 1.6cqw 3.2cqw -1.2cqw rgba(16, 30, 60, 0.45);
+}
+.lp .lp-mac-screen .lp-b { max-width: 72%; }
+/* The keyboard deck, seen edge-on between the hinge and the front. */
+.lp .lp-mac-deck {
+  height: 1cqw;
+  background: linear-gradient(180deg, #8f939a 0%, #c3c6cb 40%, #dadce0 100%);
+  clip-path: polygon(6% 0, 94% 0, 100% 100%, 0 100%);
+}
+.lp .lp-mac-front {
+  position: relative;
+  height: 2.5cqw;
+  border-radius: 0 0 2.4cqw 2.4cqw / 0 0 1.9cqw 1.9cqw;
+  background: linear-gradient(180deg, #eceef0 0%, #d3d5d9 45%, #a7aab0 100%);
+  box-shadow:
+    inset 0 0.08cqw 0 rgba(255, 255, 255, 0.95),
+    0 0 0 1px rgba(15, 23, 42, 0.06);
+}
+/* The rubber feet, just visible under the front corners. */
+.lp .lp-mac-front::before,
+.lp .lp-mac-front::after {
+  content: "";
+  position: absolute;
+  bottom: -0.2cqw;
+  width: 4.5cqw;
+  height: 0.26cqw;
+  border-radius: 0 0 0.3cqw 0.3cqw;
+  background: #4a4c51;
+}
+.lp .lp-mac-front::before { left: 6%; }
+.lp .lp-mac-front::after { right: 6%; }
+/* The finger scoop for opening the lid. */
+.lp .lp-mac-scoop {
+  position: absolute;
+  left: 50%;
+  top: 0;
+  width: 13cqw;
+  height: 0.75cqw;
+  transform: translateX(-50%);
+  border-radius: 0 0 1cqw 1cqw / 0 0 0.75cqw 0.75cqw;
+  background: linear-gradient(180deg, #8d9198 0%, #b7bac0 70%, #d2d4d8 100%);
+  box-shadow: inset 0 0.12cqw 0.2cqw rgba(0, 0, 0, 0.25);
+}
+.lp .lp-mac-shadow {
+  height: 2.2cqw;
+  margin: 0 3%;
+  background: radial-gradient(50% 60% at 50% 0%, rgba(18, 44, 96, 0.3), rgba(18, 44, 96, 0) 100%);
+}
+@container mac (width < 40rem) {
+  .lp .lp-mac-window {
+    top: 2.65cqw;
+    left: 1.1cqw;
+    right: 1.1cqw;
+    bottom: 1.1cqw;
+    border-radius: 1.4cqw;
+  }
+}
+
+/* Message bubbles, with the hooked tail on the last bubble of a run. */
+.lp .lp-b {
+  position: relative;
+  max-width: 76%;
+  padding: 0.42em 0.78em 0.46em;
+  border-radius: 1.12em;
+  overflow-wrap: anywhere;
+}
+.lp .lp-b-me {
+  align-self: flex-end;
+  color: #fff;
+  background: linear-gradient(180deg, #3aa4ff 0%, #0b84ff 100%);
+  background-attachment: scroll;
+}
+/* Pathforge's answers: a pale panel beside its avatar, the corner nearest
+   the avatar tucked in on the first message of a run. */
+.lp .lp-b-ai {
+  color: #1c1c1e;
+  background: #f2f3f6;
+  box-shadow: inset 0 0 0 1px rgba(0, 0, 0, 0.035);
+}
+.lp .lp-b-ai-first { border-top-left-radius: 0.38em; }
+.lp .lp-tail::before,
+.lp .lp-tail::after {
+  content: "";
+  position: absolute;
+  bottom: 0;
+  height: 1.05em;
+}
+.lp .lp-b-me.lp-tail::before {
+  right: -0.4em;
+  width: 1.05em;
+  background: #0b84ff;
+  border-bottom-left-radius: 0.85em 0.7em;
+}
+.lp .lp-b-me.lp-tail::after {
+  right: -0.62em;
+  width: 0.62em;
+  background: #fff;
+  border-bottom-left-radius: 0.55em;
+}
+
+/* The glossy blue text bubble on the benefit cards. */
+.lp .lp-gloss {
+  /* Positioned by the card (absolute), which also anchors the tail. */
+  padding: 0.5rem 0.8rem 0.55rem;
+  border: 1px solid #7ba6db;
+  border-radius: 1rem 1rem 1rem 0.3rem;
+  color: #0d2747;
+  font-size: 0.875rem;
+  line-height: 1.25;
+  background: linear-gradient(180deg, #f3f9ff 0%, #d6e9ff 46%, #abcffb 100%);
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.95),
+    inset 0 -0.45rem 0.8rem rgba(82, 142, 222, 0.22),
+    0 0.6rem 1.2rem -0.7rem rgba(28, 78, 158, 0.55);
+}
+.lp .lp-gloss-tail {
+  position: absolute;
+  left: -0.5rem;
+  bottom: -1px;
+  width: 1.1rem;
+  height: 0.9rem;
+  overflow: visible;
+}
+
+/* The hero headline: fluid between phone and desktop, sized so that the
+   first line, photograph included, still fits on one line at 1024px. */
+.lp .lp-hero-h {
+  font-size: clamp(2.5rem, 0.9rem + 4.9vw, 4.9rem);
+  line-height: 1.04;
+  letter-spacing: -0.05em;
+  text-wrap: balance;
+}
+/* The photograph set into the headline, sized in em so it scales with it. */
+.lp .lp-inline-img {
+  display: inline-block;
+  width: 1.25em;
+  height: 0.8em;
+  margin: 0 0.02em;
+  vertical-align: -0.05em;
+  overflow: hidden;
+  border: 0.055em solid #fff;
+  border-radius: 0.2em;
+  background: #dbe3ee;
+  box-shadow:
+    0 0 0 1px rgba(15, 23, 42, 0.06),
+    0 0.14em 0.32em -0.1em rgba(15, 23, 42, 0.5);
+}
+.lp .lp-inline-img img {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+.lp .lp-gloss-r { border-radius: 1rem 1rem 0.3rem 1rem; }
+.lp .lp-gloss-r .lp-gloss-tail { left: auto; right: -0.5rem; transform: scaleX(-1); }
+
+/* A strip that loops sideways: two copies of the row, moved by half. */
+/* Looping and pointer motion on the landing page lives in
+   src/components/landing/motionKit.tsx (Framer Motion). */
+
+/* A square photograph cut out as a sticker: white border and a soft shadow.
+   The tilt is animated by the card. */
+.lp .lp-sticker {
+  border: 5px solid #fff;
+  border-radius: 1.05rem;
+  box-shadow:
+    0 0 0 1px rgba(15, 23, 42, 0.07),
+    0 1px 2px rgba(15, 23, 42, 0.12),
+    0 0.9rem 1.6rem -0.7rem rgba(15, 23, 42, 0.45);
+}
+
+/* Repeated landing pieces, kept as classes so the prerendered page is not
+   mostly class names. In the components layer, so a utility on the element
+   still overrides them. */
+@layer components {
+  .lp-nav-a {
+    display: inline-flex;
+    height: 2.5rem;
+    align-items: center;
+    white-space: nowrap;
+    border-radius: 9999px;
+    padding: 0 0.875rem;
+    font-size: 0.906rem;
+    font-weight: 500;
+    color: #595959;
+    outline: none;
+    transition: color 0.2s;
+  }
+  .lp-nav-a:hover { color: #030003; }
+  .lp-tab {
+    position: relative;
+    flex-shrink: 0;
+    white-space: nowrap;
+    padding: 0.85rem 0;
+    font-size: 0.94rem;
+    font-weight: 500;
+    color: #757575;
+    outline: none;
+    transition: color 0.2s;
+  }
+  .lp-tab:hover { color: #3a3a3a; }
+  .lp-tab[aria-selected="true"] { color: #030003; }
+  .lp-tab:focus-visible { color: #030003; text-decoration: underline; }
+  .lp-faq-h {
+    font-family: var(--lp-sans);
+    font-size: 1rem;
+    font-weight: 400;
+    line-height: 1.45;
+    letter-spacing: normal;
+  }
+  .lp-faq-q {
+    display: flex;
+    width: 100%;
+    align-items: center;
+    justify-content: space-between;
+    gap: 1.5rem;
+    padding: 1.55rem 0;
+    text-align: left;
+    color: #030003;
+    outline: none;
+    transition: padding 0.3s;
+  }
+  .lp-faq-q[data-state="open"] { padding-bottom: 0.85rem; }
+  /* The open and close mark: a thin plus that turns into a cross. */
+  .lp-plus {
+    position: relative;
+    width: 0.8rem;
+    height: 0.8rem;
+    flex-shrink: 0;
+    margin-right: 0.15rem;
+    color: #6b6b6b;
+  }
+  .lp-plus::before,
+  .lp-plus::after {
+    content: "";
+    position: absolute;
+    inset: 50% 0 auto;
+    height: 1.25px;
+    margin-top: -0.6px;
+    border-radius: 1px;
+    background: currentColor;
+  }
+  .lp-plus::after { transform: rotate(90deg); }
+  .lp-faq-q:focus-visible { text-decoration: underline; }
+  .lp-fh {
+    font-family: var(--lp-sans);
+    font-size: 0.94rem;
+    font-weight: 700;
+    line-height: 1.5;
+    letter-spacing: normal;
+    color: #030003;
+  }
+  .lp-flink {
+    border-radius: 0.25rem;
+    font-size: 0.94rem;
+    color: #737373;
+    outline: none;
+    transition: color 0.2s;
+  }
+  .lp-flink:hover { color: #030003; }
+  .lp-nav-a:focus-visible,
+  .lp-flink:focus-visible { box-shadow: 0 0 0 2px hsl(var(--ring)); }
+
+  /* A large white panel with the same hairline and soft drop as the cards. */
+  .lp-panel {
+    position: relative;
+    overflow: hidden;
+    border-radius: 2rem;
+    background: #fff;
+    box-shadow:
+      0 0 0 1px rgba(15, 30, 60, 0.06),
+      0 1.6rem 3rem -2.2rem rgba(15, 30, 60, 0.28);
+  }
+  /* A white card with the same hairline and soft drop as the FAQ card. */
+  .lp-bento {
+    box-shadow:
+      0 0 0 1px rgba(15, 30, 60, 0.06),
+      0 1.6rem 3rem -2.2rem rgba(15, 30, 60, 0.32);
+    transition: box-shadow 0.3s;
+  }
+  .lp-bento:hover {
+    box-shadow:
+      0 0 0 1px rgba(15, 30, 60, 0.08),
+      0 2rem 3.4rem -2rem rgba(15, 30, 60, 0.4);
+  }
 }
 
 /* ---------------------------------------------------------------------------
@@ -1706,56 +2142,292 @@ html[data-reduce-motion="true"] *::after {
   .bg-chat-canvas { background-image: none; }
 }
 
-/* ── Advisor surface ───────────────────────────────────────────────────── */
+/* -- Advisor surface ------------------------------------------------------ */
 /*
- * The advisor is a full-page assistant canvas: a quiet rail, a paper column,
- * soft grey chips and a pill composer.
+ * The advisor is the chat the landing page shows on its laptop: Pathforge's
+ * round mark beside pale grey answers, the student's questions in blue
+ * bubbles on the right, cards for anything it offers to do, follow-ups as
+ * pills above the composer. Every colour is declared here as a token pair, so
+ * light and dark are decided in one place and no component reaches for a raw
+ * grey that only works in one mode.
  *
- * Its greys are declared here rather than reached for inline so that light and
- * dark are defined in exactly one place. The page previously mixed `bg-card`,
- * `bg-muted` and a few raw zinc utilities, and the zinc ones do not flip with
- * the theme — that is why some text went unreadable when the theme changed.
- * Everything below is a token pair, so there is no branch that can only be
- * right in one mode.
+ * Colour is spent on meaning only: blue is the student's voice, the send
+ * button's "ready" state and anything live (thinking, a running action); green
+ * is the online dot and a finished action. Everything else is ink on canvas.
+ * All of it is flat: no gradients.
  *
- * `--adv-ink-soft` is the secondary heading and placeholder colour. It is
- * deliberately lighter than `--foreground` and deliberately NOT as light as
- * the reference it is modelled on: at 45% lightness on white it clears 4.5:1,
- * so it stays legible at body size rather than only as a 52px heading.
+ * Type is the system face the landing page uses (San Francisco on Apple
+ * devices, Segoe UI on Windows), so the app and the page that sells it read as
+ * one product.
  */
 .advisor-shell {
   --adv-canvas: 0 0% 100%;
-  --adv-rail: 220 14% 97%;
-  --adv-chip: 220 14% 96%;
-  --adv-chip-hover: 220 13% 92%;
-  --adv-field: 220 14% 96%;
-  --adv-ink: 222 38% 15%;
-  --adv-ink-soft: 222 12% 45%;
+  --adv-rail: 220 14% 96.7%;
+  --adv-ink: 240 6% 11%;
+  --adv-ink-2: 240 3% 24%;
+  --adv-ink-3: 240 2% 44%;
+  --adv-line: 220 10% 91%;
+  --adv-line-strong: 220 8% 83%;
+  --adv-hover: 220 12% 95%;
+  --adv-active: 220 12% 92.5%;
+  --adv-bubble: 228 17% 95.7%;
+  --adv-card: 225 12% 96%;
+  --adv-field: 0 0% 100%;
+  --adv-me: 211 100% 52%;
+  --adv-me-ink: 0 0% 100%;
+  --adv-accent: 211 100% 46%;
+  --adv-accent-soft: 214 100% 95.5%;
+  --adv-ok: 135 59% 49%;
+  --adv-ok-ink: 140 61% 27%;
+  --adv-ok-soft: 137 55% 91%;
+  --adv-shadow: 222 40% 20%;
+
+  font-family: -apple-system, BlinkMacSystemFont, "SF Pro Text", "SF Pro Display", system-ui, "Segoe UI", Roboto,
+    "Helvetica Neue", Arial, sans-serif;
+  font-feature-settings: normal;
+  color: hsl(var(--adv-ink));
+  -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
 }
 
 .dark .advisor-shell {
-  --adv-canvas: 222 45% 8%;
-  --adv-rail: 222 40% 11%;
-  --adv-chip: 222 30% 15%;
-  --adv-chip-hover: 222 28% 20%;
-  --adv-field: 222 30% 15%;
-  --adv-ink: 210 40% 98%;
-  --adv-ink-soft: 220 14% 68%;
+  --adv-canvas: 222 22% 7.5%;
+  --adv-rail: 222 20% 9.5%;
+  --adv-ink: 220 20% 95%;
+  --adv-ink-2: 220 12% 78%;
+  --adv-ink-3: 220 9% 60%;
+  --adv-line: 222 14% 17%;
+  --adv-line-strong: 222 12% 25%;
+  --adv-hover: 222 16% 13.5%;
+  --adv-active: 222 16% 16.5%;
+  --adv-bubble: 222 14% 15%;
+  --adv-card: 222 16% 12%;
+  --adv-field: 222 18% 10.5%;
+  --adv-me: 211 100% 50%;
+  --adv-me-ink: 0 0% 100%;
+  --adv-accent: 211 100% 64%;
+  --adv-accent-soft: 214 50% 17%;
+  --adv-ok: 135 55% 48%;
+  --adv-ok-ink: 137 50% 70%;
+  --adv-ok-soft: 140 30% 15%;
+  --adv-shadow: 222 60% 2%;
 }
 
 /*
- * The greeting's one piece of colour. Stops are mid-tone on purpose: a
- * gradient that runs into near-white would repeat the bug this page already
- * had, where the end of a greeting addressed to the reader by name was the
- * least readable text on the screen. Dark mode lifts every stop rather than
- * reusing the light ramp on a dark ground.
+ * Message bubbles, as on the landing page. The student's run ends in a hooked
+ * tail; the cut-out that shapes it is painted in the canvas colour, so it
+ * holds in both themes. Pathforge's bubble tucks its corner nearest the avatar
+ * on the first message of a run.
  */
-/* Solid brand ink, not the blue-violet-pink gradient it used to be: that
-   gradient is the stock "AI assistant" greeting, and it was the one element
-   that made the advisor look like a wrapper rather than part of Pathforge. */
-.advisor-greeting {
-  color: hsl(var(--primary));
+.adv-b {
+  position: relative;
+  border-radius: 20px;
+  overflow-wrap: anywhere;
 }
+.adv-b-me {
+  color: hsl(var(--adv-me-ink));
+  background: hsl(var(--adv-me));
+  padding: 8px 15px 9px;
+}
+.adv-b-me.adv-tail::before,
+.adv-b-me.adv-tail::after {
+  content: "";
+  position: absolute;
+  bottom: 0;
+  height: 17px;
+}
+.adv-b-me.adv-tail::before {
+  right: -6px;
+  width: 17px;
+  background: hsl(var(--adv-me));
+  border-bottom-left-radius: 14px 11px;
+}
+.adv-b-me.adv-tail::after {
+  right: -10px;
+  width: 10px;
+  background: hsl(var(--adv-canvas));
+  border-bottom-left-radius: 9px;
+}
+.adv-b-ai {
+  color: hsl(var(--adv-ink));
+  background: hsl(var(--adv-bubble));
+  box-shadow: inset 0 0 0 1px hsl(var(--adv-ink) / 0.035);
+  border-top-left-radius: 6px;
+  padding: 10px 16px 11px;
+}
+/* Inside a grey bubble a table needs its own white ground to stay legible. */
+.adv-b-ai .adv-prose table { background: hsl(var(--adv-field)); }
+.adv-b-me ::selection { background: hsl(0 0% 100% / 0.35); }
+
+/* The app sets headings in its display face; on this page they are Geist too,
+   so a heading inside an answer reads as part of the answer. */
+.advisor-shell :is(h1, h2, h3, h4, h5, h6) {
+  font-family: inherit;
+}
+
+.advisor-shell .font-mono,
+.advisor-shell code,
+.advisor-shell pre {
+  font-family: "Geist Mono Variable", ui-monospace, SFMono-Regular, Menlo, monospace;
+}
+
+/*
+ * The answer.
+ *
+ * Written out rather than taken from `prose`, because the plugin's defaults
+ * are tuned for a blog post: 1.25em headings, wide list gutters and heavy
+ * table rules that turned a three-row comparison into a slab. Here headings
+ * are only a step above the body, lists hang on a narrow gutter, and tables
+ * are hairlines in a rounded frame that scrolls on its own when it is wider
+ * than the column.
+ */
+.adv-prose {
+  font-size: 15.5px;
+  line-height: 1.7;
+  color: hsl(var(--adv-ink));
+  overflow-wrap: anywhere;
+}
+.adv-prose > :first-child { margin-top: 0; }
+.adv-prose > :last-child { margin-bottom: 0; }
+.adv-prose p { margin: 0 0 0.9em; }
+.adv-prose strong { font-weight: 600; color: hsl(var(--adv-ink)); }
+.adv-prose em { font-style: italic; }
+.adv-prose a {
+  color: hsl(var(--adv-accent));
+  text-decoration: underline;
+  text-decoration-color: hsl(var(--adv-accent) / 0.35);
+  text-underline-offset: 3px;
+  transition: text-decoration-color 120ms ease;
+}
+.adv-prose a:hover { text-decoration-color: hsl(var(--adv-accent)); }
+.adv-prose h1,
+.adv-prose h2,
+.adv-prose h3,
+.adv-prose h4 {
+  color: hsl(var(--adv-ink));
+  font-weight: 600;
+  letter-spacing: -0.012em;
+  line-height: 1.35;
+  margin: 1.5em 0 0.5em;
+}
+.adv-prose h1 { font-size: 1.3em; letter-spacing: -0.02em; }
+.adv-prose h2 { font-size: 1.16em; }
+.adv-prose h3 { font-size: 1.04em; }
+.adv-prose h4 { font-size: 1em; color: hsl(var(--adv-ink-2)); }
+.adv-prose ul,
+.adv-prose ol { margin: 0 0 0.9em; padding-left: 1.35em; }
+.adv-prose ul { list-style: disc; }
+.adv-prose ol { list-style: decimal; }
+.adv-prose li { margin: 0.3em 0; padding-left: 0.2em; }
+.adv-prose li > p { margin: 0; }
+.adv-prose li::marker { color: hsl(var(--adv-ink-3)); }
+.adv-prose ol > li::marker { font-variant-numeric: tabular-nums; font-weight: 500; }
+.adv-prose ul ul,
+.adv-prose ol ol,
+.adv-prose ul ol,
+.adv-prose ol ul { margin: 0.25em 0 0.25em; }
+.adv-prose blockquote {
+  margin: 1.1em 0;
+  padding: 0.1em 0 0.1em 1em;
+  border-left: 2px solid hsl(var(--adv-line-strong));
+  color: hsl(var(--adv-ink-2));
+}
+.adv-prose blockquote p { margin: 0; }
+.adv-prose hr {
+  margin: 1.6em 0;
+  border: 0;
+  border-top: 1px solid hsl(var(--adv-line));
+}
+.adv-prose table {
+  display: block;
+  width: max-content;
+  max-width: 100%;
+  overflow-x: auto;
+  margin: 1.1em 0;
+  border: 1px solid hsl(var(--adv-line));
+  border-radius: 12px;
+  border-collapse: separate;
+  border-spacing: 0;
+  font-size: 14px;
+  line-height: 1.5;
+}
+.adv-prose thead th {
+  background: hsl(var(--adv-rail));
+  font-weight: 600;
+  color: hsl(var(--adv-ink));
+  text-align: left;
+}
+.adv-prose th,
+.adv-prose td {
+  padding: 0.6em 0.95em;
+  border-bottom: 1px solid hsl(var(--adv-line));
+  vertical-align: top;
+}
+.adv-prose th + th,
+.adv-prose td + td { border-left: 1px solid hsl(var(--adv-line)); }
+.adv-prose tbody tr:last-child td { border-bottom: 0; }
+.adv-prose td { color: hsl(var(--adv-ink-2)); }
+.adv-prose img { border-radius: 12px; }
+/* A link in an answer is the one blue word in a grey bubble: underlined so it
+   still reads as a link to anyone who cannot tell the colours apart. */
+.adv-b-ai .adv-prose a { font-weight: 500; }
+
+/*
+ * The answer while it is still arriving: a soft dot after the last word.
+ *
+ * Drawn as a pseudo-element rather than appended to the text, because the
+ * answer is re-parsed as Markdown on every chunk and a character inserted into
+ * that string would break a half-written link or fence. It goes on the
+ * innermost block that holds the last words - a paragraph, a heading, the last
+ * list item, the last line of a quote - so it sits at the end of the line
+ * being written rather than on a line of its own under it. A table or a code
+ * block in progress has no dot: both show their own growth.
+ */
+.adv-streaming > :is(p, h1, h2, h3, h4, h5, h6):last-child::after,
+.adv-streaming > blockquote:last-child > :is(p, h1, h2, h3, h4):last-child::after,
+.adv-streaming > :is(ul, ol):last-child > li:last-child:not(:has(> p, > ul, > ol))::after,
+.adv-streaming > :is(ul, ol):last-child > li:last-child > p:last-child::after {
+  content: "";
+  display: inline-block;
+  width: 0.55em;
+  height: 0.55em;
+  margin-left: 0.3em;
+  vertical-align: 0.02em;
+  border-radius: 9999px;
+  background-color: hsl(var(--adv-ink));
+  animation: adv-pulse 1s ease-in-out infinite;
+}
+
+@keyframes adv-pulse {
+  0%, 100% { opacity: 0.85; transform: scale(1); }
+  50% { opacity: 0.3; transform: scale(0.8); }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .adv-streaming *::after {
+    animation: none !important;
+  }
+}
+
+
+/*
+ * Type refinements for the answer.
+ *
+ * No colour here on purpose: the page stays ink on canvas, and hierarchy
+ * inside an answer comes from size, weight and space. Geist wants a hair of
+ * negative tracking at text sizes; `pretty` stops a paragraph ending on one
+ * word, and headings get real steps between them instead of three sizes
+ * within a pixel of the body.
+ */
+.adv-prose {
+  letter-spacing: -0.003em;
+  text-wrap: pretty;
+}
+.adv-prose :is(h1, h2, h3, h4) { text-wrap: balance; }
+.adv-prose h1 { font-size: 1.4em; letter-spacing: -0.026em; line-height: 1.25; margin-top: 1.6em; }
+.adv-prose h2 { font-size: 1.2em; letter-spacing: -0.02em; line-height: 1.3; margin-top: 1.7em; }
+.adv-prose h3 { font-size: 1.06em; letter-spacing: -0.014em; }
+.adv-prose table { font-variant-numeric: tabular-nums; }
 
 /* ------------------------------------------------------------------
  * Scroll reel
@@ -1847,6 +2519,25 @@ html[data-reduce-motion="true"] *::after {
 
    Both also clear the home indicator on notched iPhones, which `bottom-5`
    alone did not: with viewport-fit=cover they sat on top of it. */
+/*
+ * The support mascot's breathing, plus a slow lean so it never sits perfectly
+ * still. On the drawing's own box so the compositor runs it: animated inside
+ * the SVG it repainted the page under the launcher on every frame.
+ */
+@keyframes pf-bloub-breathe {
+  0%, 100% { transform: scale(1, 1) rotate(0deg); }
+  33% { transform: scale(1.03, 0.97) rotate(1.5deg); }
+  66% { transform: scale(0.985, 1.02) rotate(-1.2deg); }
+}
+.pf-bloub-breathe {
+  animation: pf-bloub-breathe 5.5s ease-in-out infinite;
+  transform-origin: 50% 50%;
+  will-change: transform;
+}
+@media (prefers-reduced-motion: reduce) {
+  .pf-bloub-breathe { animation: none; }
+}
+
 .pf-corner-fab {
   bottom: calc(1.25rem + env(safe-area-inset-bottom, 0px));
 }
@@ -1854,6 +2545,22 @@ html[data-reduce-motion="true"] *::after {
   html[data-message-dock] .pf-corner-fab {
     bottom: calc(6.25rem + env(safe-area-inset-bottom, 0px));
   }
+}
+
+/* The advisor's composer owns the bottom edge of its page, the same reason the
+   message dock stays off it. Below 1280px the composer runs close enough to the
+   corner that the support and feedback buttons sit on top of its send button,
+   so they step aside there; on wider screens there is room for both. */
+@media (max-width: 1279px) {
+  html[data-advisor] .pf-corner-fab {
+    display: none;
+  }
+}
+
+/* Chats is a messenger: its composer and send button own the bottom edge at
+   every width, so the support and feedback buttons stay off that page. */
+html[data-chats] .pf-corner-fab {
+  display: none;
 }
 
 /* Room under the page for the dock, so the last row of every page can scroll
@@ -1874,10 +2581,4 @@ html[data-message-dock] body {
   select {
     font-size: max(16px, 1em) !important;
   }
-}
-
-/* At 400px and under, "Student workspace" no longer fits beside Pricing and
-   FAQ without wrapping inside its own button. FAQ is in the footer too. */
-@media (max-width: 400px) {
-  .atlas-nav > a[href="/faq"] { display: none; }
 }

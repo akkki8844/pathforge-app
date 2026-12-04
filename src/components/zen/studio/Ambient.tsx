@@ -229,7 +229,19 @@ const STEAM_FRAG = /* glsl */ `
   }
 `;
 
-function Steam({ anim }: { anim: Anim }) {
+/** A wisp of steam standing at `pos`, always turned to face the camera about the vertical. */
+export function SteamAt({
+  pos,
+  amount,
+  width = 0.13,
+  height = 0.3,
+}: {
+  pos: [number, number, number];
+  /** 0..1, read every frame. */
+  amount: () => number;
+  width?: number;
+  height?: number;
+}) {
   const material = useMemo(
     () =>
       new THREE.ShaderMaterial({
@@ -242,19 +254,26 @@ function Steam({ anim }: { anim: Anim }) {
     [],
   );
   const ref = useRef<THREE.Mesh>(null);
-  const [x, , z] = PLACE.mug.pos;
   useFrame((state) => {
     material.uniforms.uTime.value = state.clock.elapsedTime;
-    material.uniforms.uAmount.value = anim.dust;
+    const a = amount();
+    material.uniforms.uAmount.value = a;
     const m = ref.current;
+    if (!m) return;
+    m.visible = a > 0.01;
     // Turn to face the camera about the vertical only, so it stays a column.
-    if (m) m.rotation.y = Math.atan2(state.camera.position.x - x, state.camera.position.z - z);
+    m.rotation.y = Math.atan2(state.camera.position.x - pos[0], state.camera.position.z - pos[2]);
   });
   return (
-    <mesh ref={ref} position={[x, DESK_TOP + 0.09 + 0.14, z]} material={material} frustumCulled={false}>
-      <planeGeometry args={[0.13, 0.3]} />
+    <mesh ref={ref} position={pos} material={material} frustumCulled={false} userData={{ pfSkip: true }}>
+      <planeGeometry args={[width, height]} />
     </mesh>
   );
+}
+
+function Steam({ anim }: { anim: Anim }) {
+  const [x, , z] = PLACE.mug.pos;
+  return <SteamAt pos={[x, DESK_TOP + 0.09 + 0.14, z]} amount={() => anim.dust} />;
 }
 
 export const Ambient = memo(function Ambient({ anim }: { anim: Anim }) {

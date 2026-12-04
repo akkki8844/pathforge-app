@@ -5,7 +5,9 @@ import type { PlanTier } from "@/lib/plans";
  * tiers are called and which gateway model each one actually runs on.
  *
  * `id` is what we persist (localStorage + `advisor_settings.model` is derived
- * from `gateway`). `label` is cosmetic and safe to rename. `gateway` is the
+ * from `gateway`). `label` is cosmetic and safe to rename; it is the real model name, because
+ * students asked to see which model they are talking to rather than a house tier
+ * name. `gateway` is the
  * real model identifier the edge function forwards to the AI gateway — it is
  * validated again server-side against its own allowlist, so a tampered client
  * value can never buy a more expensive model.
@@ -46,7 +48,7 @@ export const VENDOR_NAMES: Record<ModelVendor, string> = {
 export const ADVISOR_MODELS: readonly AdvisorModel[] = [
   {
     id: "pfa-5.5",
-    label: "PFA 5.5",
+    label: "Gemini 2.5 Flash",
     blurb: "Fast, balanced everyday advising",
     gateway: "google/gemini-2.5-flash",
     requiredPlan: "free",
@@ -56,7 +58,7 @@ export const ADVISOR_MODELS: readonly AdvisorModel[] = [
   },
   {
     id: "pfa-6.5",
-    label: "PFA 6.5",
+    label: "GPT-5 mini",
     blurb: "Deeper analysis for tough calls",
     gateway: "openai/gpt-5-mini",
     requiredPlan: "pro",
@@ -66,7 +68,7 @@ export const ADVISOR_MODELS: readonly AdvisorModel[] = [
   },
   {
     id: "pfa-7",
-    label: "PFA 7",
+    label: "Gemini 2.5 Pro",
     blurb: "Top reasoning for high-stakes decisions",
     gateway: "google/gemini-2.5-pro",
     requiredPlan: "max",

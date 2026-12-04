@@ -83,6 +83,7 @@ export function CallControls({
   onToggleCaptions,
   onSubmitAnswer,
   onLeave,
+  answered = 0,
   className,
 }: {
   phase: InterviewPhase;
@@ -95,6 +96,8 @@ export function CallControls({
   onToggleCaptions: () => void;
   onSubmitAnswer: () => void;
   onLeave: () => void;
+  /** Answers given so far. With none there is no report to promise. */
+  answered?: number;
   className?: string;
 }) {
   return (
@@ -141,7 +144,7 @@ export function CallControls({
             className="h-9 rounded-full border-0 bg-white/10 px-3 text-white hover:bg-white/20 disabled:opacity-35 sm:px-4"
           >
             <span className="font-display text-xs font-bold uppercase tracking-[0.08em]">
-              Done answering
+              Done<span className="hidden sm:inline"> answering</span>
             </span>
           </Button>
         </TooltipTrigger>
@@ -167,8 +170,9 @@ export function CallControls({
           <AlertDialogHeader>
             <AlertDialogTitle>Leave the interview?</AlertDialogTitle>
             <AlertDialogDescription>
-              You'll still get a report on what you've said so far, but a short interview
-              gives thin feedback. If you're mid-thought, go back and finish the answer.
+              {answered > 0
+                ? "You'll still get a report on what you've said so far, but a short interview gives thin feedback. If you're mid-thought, go back and finish the answer."
+                : "You haven't answered anything yet, so there won't be a report to read. Stay a little longer if you want feedback."}
             </AlertDialogDescription>
           </AlertDialogHeader>
           <AlertDialogFooter>
@@ -177,7 +181,7 @@ export function CallControls({
               onClick={onLeave}
               className="bg-destructive text-destructive-foreground hover:bg-destructive/90"
             >
-              Leave and get my report
+              {answered > 0 ? "Leave and get my report" : "Leave the call"}
             </AlertDialogAction>
           </AlertDialogFooter>
         </AlertDialogContent>

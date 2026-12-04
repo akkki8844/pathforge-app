@@ -1,4 +1,4 @@
-import { lazy, Suspense, ComponentType, useEffect, useRef, type ReactNode } from "react";
+import { lazy, Suspense, ComponentType, useEffect, useRef, useState, type ReactNode } from "react";
 import { preloadCommonRoutes } from "@/lib/routePreload";
 import { Toaster } from "@/components/ui/toaster";
 import { Toaster as Sonner } from "@/components/ui/sonner";
@@ -11,7 +11,6 @@ import { BrowserRouter, Routes, Route, Navigate, useLocation, useNavigate } from
 import { ThemeProvider } from "next-themes";
 import { AuthProvider, useAuth } from "@/contexts/AuthContext";
 import { supabase } from "@/integrations/supabase/client";
-import { useAdminCheck } from "@/hooks/useAdminCheck";
 import { UsageProvider } from "@/contexts/UsageContext";
 import { Layout } from "@/components/layout/Layout";
 import { RouteActivityLogger } from "@/components/RouteActivityLogger";
@@ -21,6 +20,7 @@ import { TourProvider } from "@/components/tour/TourProvider";
 import { MotionConfig } from "framer-motion";
 import { useZenMode } from "@/lib/zen";
 import { ZenHost } from "@/components/zen/ZenHost";
+import { setBanNotice, takeBannedRedirect, useBanNotice } from "@/lib/banNotice";
 import { useIsMobile } from "@/hooks/use-mobile";
 import Index from "./pages/Index";
 import Maintenance from "./pages/Maintenance";
@@ -28,24 +28,6 @@ import Maintenance from "./pages/Maintenance";
 
 // Resilient lazy: retry once, then hard-reload so a stale chunk after a deploy
 // (or extension blocking a chunk) never leaves users on an infinite spinner.
-/**
- * Holds the Interview Simulator back from students while it is still being
- * tested, without unpublishing the routes — admins pass straight through, so it
- * can keep being exercised against the real origin with a real session.
- *
- * Renders nothing at all until the admin check resolves. Flashing the
- * coming-soon page at an admin for a beat and then swapping it for the feature
- * is worse than a short blank.
- *
- * To ship: delete this component, its three usages below, and
- * `pages/interview/ComingSoon.tsx`.
- */
-function InterviewGate({ children }: { children: React.ReactNode }) {
-  const { isAdmin, loading } = useAdminCheck();
-  if (loading) return null;
-  return isAdmin ? <>{children}</> : <InterviewComingSoon />;
-}
-
 function lazyWithRetry<T extends ComponentType<any>>(factory: () => Promise<{ default: T }>) {
   return lazy(async () => {
     try {
@@ -79,7 +61,11 @@ const ProfileBuilder = lazyWithRetry(() => import("./pages/ProfileBuilder"));
 const Docs = lazyWithRetry(() => import("./pages/Docs"));
 const DocEditor = lazyWithRetry(() => import("./pages/DocEditor"));
 const Essays = lazyWithRetry(() => import("./pages/Essays"));
+const Universities = lazyWithRetry(() => import("./pages/Universities"));
+const Launch = lazyWithRetry(() => import("./pages/Launch"));
+const University = lazyWithRetry(() => import("./pages/University"));
 const Scholarships = lazyWithRetry(() => import("./pages/Scholarships"));
+const Explore = lazyWithRetry(() => import("./pages/Explore"));
 const CollegeReadiness = lazyWithRetry(() => import("./pages/CollegeReadiness"));
 const Outcomes = lazyWithRetry(() => import("./pages/Outcomes"));
 // Routine — one product area, six views over one shared data model.
@@ -93,10 +79,10 @@ const CommsTeamWorkspace = lazyWithRetry(() => import("./pages/communications/Te
 const CommsObjectives = lazyWithRetry(() => import("./pages/communications/Objectives"));
 const CommsAnnouncements = lazyWithRetry(() => import("./pages/communications/Announcements"));
 const InterviewLobby = lazyWithRetry(() => import("./pages/interview/Lobby"));
-const InterviewComingSoon = lazyWithRetry(() => import("./pages/interview/ComingSoon"));
 const InterviewRoom = lazyWithRetry(() => import("./pages/interview/Room"));
 const InterviewReport = lazyWithRetry(() => import("./pages/interview/Report"));
 import { testPrepEnabled } from "@/lib/testprep/preview";
+import { loadQuestionBank, questionBankLoaded } from "@/lib/testprep/questions";
 const TestPrepOverview = lazyWithRetry(() => import("./pages/testprep/Overview"));
 const TestPrepPractice = lazyWithRetry(() => import("./pages/testprep/Practice"));
 const TestPrepQuestionBank = lazyWithRetry(() => import("./pages/testprep/QuestionBank"));
@@ -110,7 +96,9 @@ const Contact = lazyWithRetry(() => import("./pages/Contact"));
 const Faq = lazyWithRetry(() => import("./pages/Faq"));
 const IvyLeagueAdmissions = lazyWithRetry(() => import("./pages/guides/IvyLeagueAdmissions"));
 const IvyLeagueStudyTools = lazyWithRetry(() => import("./pages/guides/IvyLeagueStudyTools"));
+const ExtracurricularActivities = lazyWithRetry(() => import("./pages/guides/ExtracurricularActivities"));
 const ResetPassword = lazyWithRetry(() => import("./pages/ResetPassword"));
+const Welcome = lazyWithRetry(() => import("./pages/Welcome"));
 const AuthConfirm = lazyWithRetry(() => import("./pages/AuthConfirm"));
 
 const Unsubscribe = lazyWithRetry(() => import("./pages/Unsubscribe"));
@@ -120,6 +108,7 @@ const ExemplarEssays = lazyWithRetry(() => import("./pages/ExemplarEssays"));
 const PastAdmits = lazyWithRetry(() => import("./pages/PastAdmits"));
 const Recommendations = lazyWithRetry(() => import("./pages/Recommendations"));
 const Pricing = lazyWithRetry(() => import("./pages/Pricing"));
+const Download = lazyWithRetry(() => import("./pages/Download"));
 const Terms = lazyWithRetry(() => import("./pages/Terms"));
 const Privacy = lazyWithRetry(() => import("./pages/Privacy"));
 const RefundPolicy = lazyWithRetry(() => import("./pages/RefundPolicy"));
@@ -149,6 +138,7 @@ const TeacherCopilot = lazyWithRetry(() => import("./pages/teacher/Copilot"));
 const TeacherResources = lazyWithRetry(() => import("./pages/teacher/Resources"));
 const TeacherMessages = lazyWithRetry(() => import("./pages/teacher/Messages"));
 const TeacherScholarships = lazyWithRetry(() => import("./pages/teacher/Scholarships"));
+const TeacherOpportunities = lazyWithRetry(() => import("./pages/teacher/Opportunities"));
 const LOR = lazyWithRetry(() => import("./pages/LOR"));
 const LorPortal = lazyWithRetry(() => import("./pages/LorPortal"));
 const OAuthConsent = lazyWithRetry(() => import("./pages/OAuthConsent"));
@@ -191,6 +181,8 @@ const OnboardingSurvey = lazyWithRetry(() =>
 );
 const SupportChatbot = lazyWithRetry(() => import("@/components/SupportChatbot"));
 const MessageDockBar = lazyWithRetry(() => import("@/components/comms/MessageDockBar"));
+const ChatNotifier = lazyWithRetry(() => import("@/components/comms/ChatNotifier"));
+const BanNoticeDialog = lazyWithRetry(() => import("@/components/BanNoticeDialog"));
 const GlobalSearch = lazyWithRetry(() =>
   import("@/components/search/GlobalSearch").then((m) => ({ default: m.GlobalSearch })),
 );
@@ -215,7 +207,33 @@ const UpgradeModal = lazyWithRetry(() =>
 
 /** Test Prep is unreleased: see `lib/testprep/preview.ts`. */
 function TestPrepGate({ children }: { children: ReactNode }) {
+  const [state, setState] = useState<"loading" | "ready" | "error">(() =>
+    questionBankLoaded() ? "ready" : "loading",
+  );
+  const location = useLocation();
+  useEffect(() => {
+    if (state !== "loading") return;
+    let cancelled = false;
+    loadQuestionBank().then(
+      () => !cancelled && setState("ready"),
+      () => !cancelled && setState("error"),
+    );
+    return () => {
+      cancelled = true;
+    };
+  }, [state]);
   if (!testPrepEnabled()) return <Navigate to="/dashboard" replace />;
+  if (state === "loading") return <PageSkeleton pathname={location.pathname} />;
+  if (state === "error") {
+    return (
+      <div className="mx-auto max-w-md px-6 py-24 text-center">
+        <p className="text-foreground">Couldn't load the practice questions.</p>
+        <button type="button" className="mt-4 text-primary underline" onClick={() => setState("loading")}>
+          Try again
+        </button>
+      </div>
+    );
+  }
   return <>{children}</>;
 }
 
@@ -234,7 +252,11 @@ function ProtectedRoute({ children }: { children: ReactNode }) {
   }
 
   // Admins are isolated to /admin only — never see student/teacher flows.
+  //
+  // Except the interview section, so an admin can walk through the same call
+  // a student gets without being bounced to /admin.
   if (isAdmin) {
+    if (location.pathname.startsWith("/interview")) return <>{children}</>;
     return <Navigate to="/admin" replace />;
   }
 
@@ -438,8 +460,8 @@ function PublicGuestRoute({ children }: { children: ReactNode }) {
 
 /** Public pages a signed-in student can still visit; they keep the site palette. */
 const APP_MARKETING_PATHS = new Set([
-  "/pricing", "/about", "/contact", "/terms", "/privacy", "/refund-policy", "/cookie-policy", "/faq",
-  "/guides/ivy-league-admissions", "/guides/ivy-league-study-tools",
+  "/pricing", "/download", "/about", "/contact", "/terms", "/privacy", "/refund-policy", "/cookie-policy", "/faq",
+  "/guides/ivy-league-admissions", "/guides/ivy-league-study-tools", "/guides/extracurricular-activities",
 ]);
 
 function AppRoutes() {
@@ -630,6 +652,9 @@ function AppRoutes() {
         <Route path="/teacher/scholarships" element={
           <TeacherRoute><TeacherScholarships /></TeacherRoute>
         } />
+        <Route path="/teacher/opportunities" element={
+          <TeacherRoute><TeacherOpportunities /></TeacherRoute>
+        } />
         {/* Catch-all under /teacher → bounce back to Command center instead of 404 */}
         <Route path="/teacher/*" element={<Navigate to="/teacher" replace />} />
         {/* Common alternate spellings */}
@@ -719,6 +744,29 @@ function AppRoutes() {
             </ProtectedRoute>
           }
         />
+        {/* Launch hero preview: public, unlinked, noindex. */}
+        <Route path="/launch" element={<Launch />} />
+        {/* Universities: reached only from the dashboard tile, so it has no nav entry. */}
+        <Route
+          path="/universities"
+          element={
+            <ProtectedRoute>
+              <Layout>
+                <Universities />
+              </Layout>
+            </ProtectedRoute>
+          }
+        />
+        <Route
+          path="/universities/:key"
+          element={
+            <ProtectedRoute>
+              <Layout>
+                <University />
+              </Layout>
+            </ProtectedRoute>
+          }
+        />
         <Route
           path="/application-builder"
           element={
@@ -759,6 +807,20 @@ function AppRoutes() {
             </ProtectedRoute>
           }
         />
+        {/* The discovery surfaces. One route, one page: the differences
+            between programs, competitions and essay prompts are in the data
+            and the facets, not in the layout. */}
+        <Route
+          path="/explore/:surface"
+          element={
+            <ProtectedRoute>
+              <Layout>
+                <Explore />
+              </Layout>
+            </ProtectedRoute>
+          }
+        />
+        <Route path="/explore" element={<Navigate to="/dashboard" replace />} />
         <Route
           path="/scholarships"
           element={
@@ -1024,9 +1086,7 @@ function AppRoutes() {
           element={
             <ProtectedRoute>
               <Layout>
-                <InterviewGate>
-                  <InterviewLobby />
-                </InterviewGate>
+                <InterviewLobby />
               </Layout>
             </ProtectedRoute>
           }
@@ -1035,9 +1095,7 @@ function AppRoutes() {
           path="/interview/room"
           element={
             <ProtectedRoute>
-              <InterviewGate>
-                <InterviewRoom />
-              </InterviewGate>
+              <InterviewRoom />
             </ProtectedRoute>
           }
         />
@@ -1046,9 +1104,7 @@ function AppRoutes() {
           element={
             <ProtectedRoute>
               <Layout>
-                <InterviewGate>
-                  <InterviewReport />
-                </InterviewGate>
+                <InterviewReport />
               </Layout>
             </ProtectedRoute>
           }
@@ -1156,6 +1212,16 @@ function AppRoutes() {
           }
         />
         <Route
+          path="/guides/extracurricular-activities"
+          element={
+            <PublicGuestRoute>
+              <Layout>
+                <ExtracurricularActivities />
+              </Layout>
+            </PublicGuestRoute>
+          }
+        />
+        <Route
           path="/recommendations"
           element={
             <ProtectedRoute>
@@ -1184,6 +1250,18 @@ function AppRoutes() {
             </PublicGuestRoute>
           }
         />
+        {/* Every desktop build, for every platform. Public, like pricing. */}
+        <Route
+          path="/download"
+          element={
+            <PublicGuestRoute>
+              <Layout>
+                <Download />
+              </Layout>
+            </PublicGuestRoute>
+          }
+        />
+        <Route path="/downloads" element={<Navigate to="/download" replace />} />
         {/* Public legal pages */}
         {/* Wrapped in Layout like the other public pages. Without it these
             three rendered with no nav and no footer, and neither Privacy nor
@@ -1199,6 +1277,7 @@ function AppRoutes() {
         <Route path="/admin" element={<AdminPanel />} />
         <Route path="/admin-panel" element={<Navigate to="/admin" replace />} />
         <Route path="/reset-password" element={<ResetPassword />} />
+        <Route path="/welcome" element={<Welcome />} />
         <Route path="/auth/confirm" element={<AuthConfirm />} />
         
         <Route path="/unsubscribe" element={<Unsubscribe />} />
@@ -1238,10 +1317,19 @@ function AppRoutes() {
       {/* Zen mode's study: while Zen is on it covers the whole app, navbar
           and all. Only the small host ships in the main bundle; the room
           itself loads the first time Zen is turned on. */}
-      {user && !isLandingPage && <ZenHost />}
-      {/* Ctrl/Cmd + K search, and the Ctrl/Cmd + . Zen shortcut, everywhere a
-          student is signed in. */}
+      {/* Chat sounds, system notifications and the unread count in the tab title,
+          from any page (the dock above is not on every route). */}
       {user && !isLandingPage && (
+        <Suspense fallback={null}>
+          <ChatNotifier />
+        </Suspense>
+      )}
+      {user && !isLandingPage && <ZenHost />}
+      {/* Banned account: a popup over every page, from any sign-in refusal. */}
+      <BanNoticeHost />
+      {/* Ctrl/Cmd + K search, and the Ctrl/Cmd + . Zen shortcut, everywhere a
+          student is signed in. The counsellor workspace has its own palette. */}
+      {user && !isLandingPage && !location.pathname.startsWith("/teacher") && (
         <Suspense fallback={null}>
           <GlobalSearch />
         </Suspense>
@@ -1249,7 +1337,9 @@ function AppRoutes() {
       {!isLandingPage && (
         <Suspense fallback={null}>
           <CreditGiftNotification />
-          {!isExamRunner && !zen && <SupportChatbot />}
+          {/* Not in the interview room: a support bubble floating over a live
+              call is the one thing a real video call never has on screen. */}
+          {!isExamRunner && !zen && location.pathname !== "/interview/room" && <SupportChatbot />}
           <UpgradeModal open={showUpgradeModal} onClose={() => setShowUpgradeModal(false)} />
         </Suspense>
       )}
@@ -1339,14 +1429,33 @@ const App = () => {
 };
 
 // Disables Framer Motion animations on mobile to reduce CPU/GPU load
-// (overheating, battery drain). Desktop/tablet keep full motion.
+// (overheating, battery drain). Desktop/tablet follow the system's "reduce
+// motion" setting ("never" used to override it). Components read this through
+// src/hooks/useReducedMotion, not Framer's own hook, which ignores this config.
 const MobileMotionGate = ({ children }: { children: ReactNode }) => {
   const isMobile = useIsMobile();
   return (
-    <MotionConfig reducedMotion={isMobile ? "always" : "never"}>
+    <MotionConfig reducedMotion={isMobile ? "always" : "user"}>
       {children}
     </MotionConfig>
   );
 };
 
 export default App;
+
+/**
+ * Shows the ban notice when this browser has one. An OAuth return that was
+ * refused for a banned account (error_code=user_banned in the URL) sets one.
+ */
+function BanNoticeHost() {
+  const notice = useBanNotice();
+  useEffect(() => {
+    if (takeBannedRedirect()) setBanNotice({ reason: null });
+  }, []);
+  if (!notice) return null;
+  return (
+    <Suspense fallback={null}>
+      <BanNoticeDialog notice={notice} />
+    </Suspense>
+  );
+}

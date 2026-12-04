@@ -6,11 +6,12 @@
 // 5. Sends a welcome email with the temporary password via the transactional
 //    email pipeline (counsellor-invite template).
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2.45.0";
+import { sendAppEmail } from "../_shared/send-app-email.ts";
 
 const corsHeaders = {
   "Access-Control-Allow-Origin": "*",
   "Access-Control-Allow-Headers":
-    "authorization, x-client-info, apikey, content-type",
+    "authorization, x-client-info, apikey, content-type, x-supabase-client-platform, x-supabase-client-platform-version, x-supabase-client-runtime, x-supabase-client-runtime-version",
 };
 
 const json = (body: unknown, status = 200) =>
@@ -90,6 +91,17 @@ Deno.serve(async (req) => {
       auth: { autoRefreshToken: false, persistSession: false },
     });
 
+    // Cap invite volume per admin so the email channel can't be used for bulk sends.
+    const { data: { user: caller } } = await userClient.auth.getUser();
+    const { data: withinLimit } = await admin.rpc("check_rate_limit", {
+      _key: `admin-create-counsellor:${caller?.id ?? "unknown"}`,
+      _window_seconds: 3600,
+      _max_requests: 20,
+    });
+    if (withinLimit === false) {
+      return json({ error: "Too many counsellor invites in the last hour. Try again later." }, 429);
+    }
+
     // Block duplicates — query the profiles table (which mirrors auth users via trigger).
     const { data: existing } = await admin
       .from("profiles")
@@ -163,40 +175,17 @@ Deno.serve(async (req) => {
     const loginUrl = "https://pathforge.co.in/auth";
     let emailWarning: string | null = null;
     try {
-      // Call send-transactional-email via direct fetch — supabase-js's
-      // functions.invoke from inside an edge function does not reliably
-      // attach the Authorization header, which causes UNAUTHORIZED_INVALID_JWT_FORMAT
-      // when the target function has verify_jwt = true.
-      const emailResp = await fetch(
-        `${SUPABASE_URL}/functions/v1/send-transactional-email`,
-        {
-          method: "POST",
-          headers: {
-            "Content-Type": "application/json",
-            "Authorization": `Bearer ${SERVICE_ROLE}`,
-            "apikey": SERVICE_ROLE,
-          },
-          body: JSON.stringify({
-            templateName: "counsellor-invite",
-            recipientEmail: email,
-            idempotencyKey: `counsellor-invite-${newUserId}`,
-            templateData: {
-              name: displayName,
-              email,
-              password,
-              loginUrl,
-            },
-          }),
+      const emailRes = await sendAppEmail("counsellor-invite", email, {
+        idempotencyKey: `counsellor-invite-${newUserId}`,
+        templateData: {
+          name: displayName,
+          email,
+          password,
+          loginUrl,
         },
-      );
-      const emailRes = await emailResp.json().catch(() => ({}));
-      if (!emailResp.ok) {
-        emailWarning = `Email could not be queued (${emailResp.status}): ${
-          (emailRes as any)?.error || emailResp.statusText
-        }`;
-        console.error("send-transactional-email failed:", emailResp.status, emailRes);
-      } else if ((emailRes as any)?.success === false) {
-        emailWarning = `Email skipped (${(emailRes as any).reason || "unknown"})`;
+      });
+      if (!emailRes.sent) {
+        emailWarning = `Email skipped (${emailRes.reason || "unknown"})`;
       }
     } catch (e) {
       emailWarning = "Email delivery failed";

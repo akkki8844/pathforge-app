@@ -9,7 +9,7 @@
  * counsellor opens every day sit in the bar, and everything they open weekly
  * or monthly sits one level down under "Other".
  */
-import {
+import { Sparkles,
   LayoutDashboard,
   Users,
   ClipboardList,
@@ -150,6 +150,12 @@ export const COUNSELLOR_OTHER: CounsellorGroup[] = [
         label: "Copilot",
         description: "Ask about your own cohort's data",
         icon: Bot,
+      },
+      {
+        href: "/teacher/opportunities",
+        label: "Opportunities",
+        description: "Competitions closing soon, matched to students",
+        icon: Sparkles,
       },
       {
         href: "/teacher/scholarships",

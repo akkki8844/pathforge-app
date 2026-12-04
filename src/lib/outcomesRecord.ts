@@ -48,6 +48,8 @@ export interface EntryMeta {
   duration?: string;
   /** Set by `completedActivitiesSync` on entries added from the plan. */
   source?: string;
+  /** Pinned to the Featured row at the top of the profile. */
+  featured?: boolean;
 }
 
 /** An entry as this file handles it: an id, and a bag of fields the spec names. */
@@ -124,14 +126,14 @@ const LEVEL_LABEL: Record<string, string> = Object.fromEntries(
 const DESCRIPTION: FieldSpec = {
   key: "description",
   label: "Description",
-  placeholder: "What it was, what you actually did, and who it was for.",
+  placeholder: "What it was and what you did",
   type: "textarea",
 };
 
 const LINK: FieldSpec = {
   key: "link",
   label: "Link",
-  placeholder: "Something a stranger can open",
+  placeholder: "https://",
   type: "text",
 };
 
@@ -186,7 +188,7 @@ export const KIND_SPECS: KindSpec[] = [
     outcomeLabel: "Result",
     fields: [
       DESCRIPTION,
-      { key: "outcome", label: "Result", placeholder: "Say it with a number", type: "text", half: true },
+      { key: "outcome", label: "Result", placeholder: "e.g. 400 users", type: "text", half: true },
       { ...LINK, half: true },
     ],
     blank: () => ({ title: "", description: "", duration: "", outcome: "", evidenceState: NOT_STARTED }),
@@ -254,7 +256,7 @@ export const KIND_SPECS: KindSpec[] = [
     fields: [
       { key: "organization", label: "Organisation", placeholder: "Who you did it with", type: "text", half: true },
       { key: "hours", label: "Hours", placeholder: "0", type: "number", half: true },
-      { key: "impact", label: "Outcome", placeholder: "Say it with a number", type: "text" },
+      { key: "impact", label: "Outcome", placeholder: "e.g. 300 meals served", type: "text" },
       DESCRIPTION,
       LINK,
     ],
@@ -342,7 +344,7 @@ export const KIND_SPECS: KindSpec[] = [
     outcomeLabel: "Reach",
     fields: [
       { key: "platform", label: "Platform", placeholder: "Where it lives", type: "text", half: true },
-      { key: "reach", label: "Reach", placeholder: "Say it with a number", type: "text", half: true },
+      { key: "reach", label: "Reach", placeholder: "e.g. 12,000 views", type: "text", half: true },
       DESCRIPTION,
       LINK,
     ],
@@ -531,7 +533,13 @@ export function listEntries(profile: OutcomesProfile): LoggedEntry[] {
   out.sort((a, b) => {
     const ao = a.entry.ordinal;
     const bo = b.entry.ordinal;
-    if (ao !== null && bo !== null) return bo - ao || b.seq - a.seq;
+    if (ao !== null && bo !== null) {
+      // Two entries filed under the same month (two roles still running, say)
+      // read newest-started first.
+      const as = ordinalOf(str(a.entry.row, "startDate")) ?? ao;
+      const bs = ordinalOf(str(b.entry.row, "startDate")) ?? bo;
+      return bo - ao || bs - as || b.seq - a.seq;
+    }
     if (ao === null && bo !== null) return -1;
     if (ao !== null && bo === null) return 1;
     // Undated: most recently logged first, then most recently added.
@@ -541,22 +549,6 @@ export function listEntries(profile: OutcomesProfile): LoggedEntry[] {
   });
 
   return out.map((o) => o.entry);
-}
-
-export interface EntryGroup {
-  /** The year, or null for the undated run at the end. */
-  year: number | null;
-  entries: LoggedEntry[];
-}
-
-export function groupByYear(entries: LoggedEntry[]): EntryGroup[] {
-  const groups: EntryGroup[] = [];
-  for (const entry of entries) {
-    const last = groups[groups.length - 1];
-    if (last && last.year === entry.year) last.entries.push(entry);
-    else groups.push({ year: entry.year, entries: [entry] });
-  }
-  return groups;
 }
 
 /** A blank entry of one kind, stamped so the record can order it. */

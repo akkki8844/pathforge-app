@@ -1,0 +1,6 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 32 32" width="512" height="512" role="img" aria-label="Pathbot">
+  <rect width="32" height="32" rx="9" fill="#167E70"/>
+  <path d="M8.6 24.75V12.25a5 5 0 0 1 5-5h4a5.75 5.75 0 0 1 0 11.5h-5z" fill="#FFFFFF"/>
+  <circle cx="13.9" cy="13" r="1.55" fill="#167E70"/>
+  <circle cx="18.9" cy="13" r="1.55" fill="#167E70"/>
+</svg>

@@ -34,8 +34,11 @@ export function NewChatDialog({
   open,
   onOpenChange,
   onCreated,
+  initialTab = "dm",
 }: {
   open: boolean;
+  /** Which tab the dialog opens on: a direct message or a new group. */
+  initialTab?: "dm" | "group";
   onOpenChange: (open: boolean) => void;
   /** Called with the new conversation's id so the caller can open it. */
   onCreated: (conversationId: string) => void;
@@ -137,7 +140,7 @@ export function NewChatDialog({
         {/* min-h holds the dialog at the taller ("Group") tab's height so
             switching to the shorter ("Direct message") tab doesn't make the
             whole popup visibly shrink underneath the cursor. */}
-        <Tabs defaultValue="dm" className="min-h-[30rem]">
+        <Tabs key={open ? initialTab : "closed"} defaultValue={initialTab} className="min-h-[30rem]">
           <TabsList className="grid w-full grid-cols-2">
             <TabsTrigger value="dm">
               <MessageSquarePlus className="mr-2 h-4 w-4" /> Direct message
@@ -284,7 +287,7 @@ export function NewChatDialog({
   );
 }
 
-function PeopleSearchField({
+export function PeopleSearchField({
   value,
   onChange,
   placeholder,
@@ -313,7 +316,7 @@ function PeopleSearchField({
   );
 }
 
-function PeopleResults({
+export function PeopleResults({
   state,
   onPick,
   selectedIds,
@@ -358,7 +361,7 @@ function PeopleResults({
                 disabled={!!busyId}
                 className={cn(
                   "flex w-full items-center gap-3 px-3 py-2.5 text-left transition-colors hover:bg-muted/60 disabled:opacity-60",
-                  isSelected && "bg-accent/10",
+                  isSelected && "bg-primary/10",
                 )}
               >
                 <PersonAvatar person={p} size="sm" />
@@ -368,7 +371,7 @@ function PeopleResults({
                   </span>
                 </span>
                 {isSelected && (
-                  <span className="shrink-0 text-xs font-semibold text-accent">
+                  <span className="shrink-0 text-xs font-semibold text-primary">
                     Added
                   </span>
                 )}

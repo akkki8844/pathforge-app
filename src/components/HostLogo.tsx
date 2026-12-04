@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useState } from "react";
 import { cn } from "@/lib/utils";
+import { useSiteLogo } from "@/lib/siteLogo";
 
 /**
  * The mark of whoever runs a thing.
@@ -17,7 +18,8 @@ import { cn } from "@/lib/utils";
  * record already has gets a correct logo for the whole catalogue immediately,
  * with nothing to maintain and nothing to go stale.
  *
- * The chain is unavatar -> Google favicon -> DuckDuckGo -> monogram, the same
+ * The logo comes from `useSiteLogo` (one resolver, size-checked and cached),
+ * falling back to a monogram, the same
  * order the scholarships and professors pages use, because any single source
  * 404s on a meaningful fraction of real organisations and the monogram should
  * only appear once all three have genuinely failed.
@@ -93,31 +95,22 @@ export function HostLogo({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [urls.join("|")]);
 
-  const candidates = useMemo(
-    () =>
-      domain
-        ? [
-            `https://unavatar.io/${domain}?fallback=false`,
-            `https://www.google.com/s2/favicons?domain=${domain}&sz=128`,
-            `https://icons.duckduckgo.com/ip3/${domain}.ico`,
-          ]
-        : [],
-    [domain],
-  );
-
-  const [idx, setIdx] = useState(0);
+  const logo = useSiteLogo(domain);
   const [failed, setFailed] = useState(false);
 
   // Cards get recycled as filters change, so a logo that failed for one
   // activity must not suppress the logo of whatever takes its place.
   useEffect(() => {
-    setIdx(0);
     setFailed(false);
   }, [domain]);
 
   const dim = { width: size, height: size };
 
-  if (failed || candidates.length === 0) {
+  if (domain && logo.status === "loading") {
+    return <span aria-hidden style={dim} className={cn("shrink-0 rounded-lg border border-border bg-muted/70", className)} />;
+  }
+
+  if (failed || !logo.src) {
     return (
       <span
         aria-hidden
@@ -141,13 +134,11 @@ export function HostLogo({
       )}
     >
       <img
-        key={candidates[idx]}
-        src={candidates[idx]}
+        src={logo.src}
         alt={`${name} logo`}
-        loading="lazy"
         decoding="async"
         referrerPolicy="no-referrer"
-        onError={() => (idx + 1 < candidates.length ? setIdx(idx + 1) : setFailed(true))}
+        onError={() => setFailed(true)}
         className="max-h-full max-w-full object-contain"
       />
     </span>

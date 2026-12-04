@@ -39,6 +39,47 @@ import { commsKeys } from "./keys";
  */
 const inboxChannels = new Map<string, { channel: ReturnType<typeof supabase.channel>; refCount: number }>();
 
+/**
+ * Tell the senders this app has received what they sent (the second tick).
+ *
+ * One batched statement on the server (`comms_ack_delivered`, migration
+ * 20261202120000) stamps every conversation of mine that is behind its last
+ * message, so a burst of arrivals is one call, not one per message. Until the
+ * migration exists the call fails once and is not tried again this session.
+ */
+let deliveryAckSupported = true;
+let deliveryAckTimer: ReturnType<typeof setTimeout> | undefined;
+function ackDelivered() {
+  if (!deliveryAckSupported || deliveryAckTimer) return;
+  deliveryAckTimer = setTimeout(async () => {
+    deliveryAckTimer = undefined;
+    const { error } = await supabase.rpc("comms_ack_delivered" as never);
+    if (error && /comms_ack_delivered|42883|PGRST202/i.test(`${error.code ?? ""} ${error.message}`)) {
+      deliveryAckSupported = false;
+    }
+  }, 400);
+}
+
+/** A message another person sent, as the inbox channel sees it. */
+export interface IncomingMessage {
+  id: string;
+  conversation_id: string;
+  sender_id: string;
+  body: string;
+  mentions: string[] | null;
+  deleted_at: string | null;
+}
+
+const incomingListeners = new Set<(m: IncomingMessage) => void>();
+
+/** Hear every message that arrives from someone else, wherever the person is in the app. */
+export function onIncomingMessage(listener: (m: IncomingMessage) => void): () => void {
+  incomingListeners.add(listener);
+  return () => {
+    incomingListeners.delete(listener);
+  };
+}
+
 function acquireInboxChannel(userId: string, qc: QueryClient): () => void {
   let entry = inboxChannels.get(userId);
   if (!entry) {
@@ -54,13 +95,23 @@ function acquireInboxChannel(userId: string, qc: QueryClient): () => void {
     };
     const channel = supabase
       .channel(`comms:inbox:${userId}`)
-      .on("postgres_changes", { event: "INSERT", schema: "public", table: "messages" }, scheduleRefetch)
+      .on("postgres_changes", { event: "INSERT", schema: "public", table: "messages" }, (payload) => {
+        scheduleRefetch();
+        const row = payload.new as Partial<IncomingMessage> | undefined;
+        if (!row?.id || !row.sender_id || row.sender_id === userId) return;
+        // Someone else's message reached this app: that is "delivered".
+        ackDelivered();
+        for (const listener of incomingListeners) listener(row as IncomingMessage);
+      })
       .on(
         "postgres_changes",
         { event: "*", schema: "public", table: "conversation_members", filter: `user_id=eq.${userId}` },
         scheduleRefetch,
       )
-      .subscribe();
+      .subscribe((status) => {
+        // Opening the app (or reconnecting) collects whatever arrived meanwhile.
+        if (status === "SUBSCRIBED") ackDelivered();
+      });
     entry = { channel, refCount: 0 };
     inboxChannels.set(userId, entry);
   }
@@ -173,6 +224,35 @@ export function useUnreadTotal() {
 
 /** Members of one conversation — the details pane and mention autocomplete. */
 export function useConversationMembers(conversationId: string | undefined) {
+  const qc = useQueryClient();
+
+  // Everyone's read and delivered marks move while the thread is open. Without
+  // this the sender's ticks only changed on a refetch, so a message could be
+  // read and still show as merely sent. `conversation_members` is published
+  // for realtime, and the SELECT policy lets members see each other's rows.
+  useEffect(() => {
+    if (!conversationId) return;
+    let pending: ReturnType<typeof setTimeout> | undefined;
+    const channel = supabase
+      .channel(`comms:members:${conversationId}:${Math.random().toString(36).slice(2, 8)}`)
+      .on(
+        "postgres_changes",
+        { event: "*", schema: "public", table: "conversation_members", filter: `conversation_id=eq.${conversationId}` },
+        () => {
+          if (pending) return;
+          pending = setTimeout(() => {
+            pending = undefined;
+            void qc.invalidateQueries({ queryKey: commsKeys.conversationMembers(conversationId) });
+          }, 250);
+        },
+      )
+      .subscribe();
+    return () => {
+      if (pending) clearTimeout(pending);
+      void supabase.removeChannel(channel);
+    };
+  }, [conversationId, qc]);
+
   const query = useQuery({
     queryKey: commsKeys.conversationMembers(conversationId),
     enabled: !!conversationId,
@@ -253,6 +333,20 @@ export function useConversationActions() {
       if (error) throw error;
     },
     onSuccess: invalidateList,
+  });
+
+  /** Mark several conversations read at once ("Mark all as read"). */
+  const markManyRead = useMutation({
+    mutationFn: async (conversationIds: string[]) => {
+      const results = await Promise.all(
+        conversationIds.map((id) =>
+          supabase.rpc("comms_mark_read" as never, { _conversation_id: id } as never),
+        ),
+      );
+      const failed = results.find((r) => r.error);
+      if (failed?.error) throw failed.error;
+    },
+    onSettled: invalidateList,
   });
 
   /**
@@ -362,6 +456,63 @@ export function useConversationActions() {
     onSuccess: invalidateList,
   });
 
+  /**
+   * Rename a group. `conversations_update` lets the group's creator (or a
+   * team's owner or admin) change the row, so the screen offers it to them only.
+   */
+  const renameGroup = useMutation({
+    mutationFn: async (input: { conversationId: string; title: string }) => {
+      const title = input.title.trim();
+      if (!title) throw new Error("A group needs a name.");
+      if (title.length > 120) throw new Error("A group name can be at most 120 characters.");
+      const { data, error } = await commsDb
+        .from("conversations")
+        .update({ title })
+        .eq("id", input.conversationId)
+        .select("id");
+      if (error) throw error;
+      // RLS answers "not yours" with zero rows, not an error.
+      if (!data?.length) throw new Error("Only the person who made the group can rename it.");
+    },
+    onSuccess: invalidateList,
+  });
+
+  /**
+   * Add people to a group. `conversation_members_insert` lets any member add
+   * someone; who can be found to add is limited by the directory
+   * (`comms_can_reach`), the same as when the group is made.
+   */
+  const addMembers = useMutation({
+    mutationFn: async (input: {
+      conversationId: string;
+      userIds: string[];
+      /**
+       * Where their read marker starts: the conversation's newest message
+       * (the database's own clock), so joining does not make the whole history
+       * look unread.
+       */
+      readUpTo: string;
+    }) => {
+      if (!input.userIds.length) return;
+      const { error } = await commsDb.from("conversation_members").insert(
+        input.userIds.map((user_id) => ({
+          conversation_id: input.conversationId,
+          user_id,
+          last_read_at: input.readUpTo,
+          muted: false,
+          pinned: false,
+          joined_at: new Date().toISOString(),
+        })),
+      );
+      // 23505: already in the group, which is the state asked for.
+      if (error && (error as { code?: string }).code !== "23505") throw error;
+    },
+    onSuccess: (_r, input) => {
+      invalidateList();
+      void qc.invalidateQueries({ queryKey: commsKeys.conversationMembers(input.conversationId) });
+    },
+  });
+
   /** Leave a group. Removes only the caller's own membership row. */
   const leaveConversation = useMutation({
     mutationFn: async (conversationId: string) => {
@@ -376,5 +527,16 @@ export function useConversationActions() {
     onSuccess: invalidateList,
   });
 
-  return { startDm, createGroup, setGroupImage, markRead, markUnread, setFlag, leaveConversation };
+  return {
+    startDm,
+    createGroup,
+    setGroupImage,
+    renameGroup,
+    addMembers,
+    markRead,
+    markManyRead,
+    markUnread,
+    setFlag,
+    leaveConversation,
+  };
 }

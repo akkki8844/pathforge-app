@@ -1,5 +1,6 @@
 import { serve } from "https://deno.land/std@0.168.0/http/server.ts";
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
+import { callAIGatewayWithFallback } from "../_shared/aiGateway.ts";
 
 const corsHeaders = {
   "Access-Control-Allow-Origin": "*",
@@ -30,20 +31,6 @@ serve(async (req) => {
       return new Response(JSON.stringify({ error: "Unauthorized" }), {
         status: 401, headers: { ...corsHeaders, "Content-Type": "application/json" },
       });
-    }
-
-    const authHeader = req.headers.get("Authorization")!;
-    const creditClient = createClient(
-      Deno.env.get("SUPABASE_URL")!,
-      Deno.env.get("SUPABASE_ANON_KEY")!,
-      { global: { headers: { Authorization: authHeader } } }
-    );
-    const { data: hasCredit, error: creditError } = await creditClient.rpc("consume_credits", { amount: 2, _feature_type: "admissions" });
-    if (creditError || !hasCredit) {
-      return new Response(
-        JSON.stringify({ error: "Daily credit limit reached. Please upgrade your plan." }),
-        { status: 402, headers: { ...corsHeaders, "Content-Type": "application/json" } }
-      );
     }
 
     const LOVABLE_API_KEY = Deno.env.get("LOVABLE_API_KEY");
@@ -105,6 +92,23 @@ serve(async (req) => {
       return new Response(JSON.stringify({ error: "No target universities provided" }), {
         status: 400, headers: { ...corsHeaders, "Content-Type": "application/json" },
       });
+    }
+
+    // Billing happens only once the request is known to be answerable. It used
+    // to run before the body was even parsed, so an oversized/malformed payload
+    // or an empty target list charged 2 credits and then returned 400/413.
+    const authHeader = req.headers.get("Authorization")!;
+    const creditClient = createClient(
+      Deno.env.get("SUPABASE_URL")!,
+      Deno.env.get("SUPABASE_ANON_KEY")!,
+      { global: { headers: { Authorization: authHeader } } }
+    );
+    const { data: hasCredit, error: creditError } = await creditClient.rpc("consume_credits", { amount: 2, _feature_type: "admissions" });
+    if (creditError || !hasCredit) {
+      return new Response(
+        JSON.stringify({ error: "Daily credit limit reached. Please upgrade your plan." }),
+        { status: 402, headers: { ...corsHeaders, "Content-Type": "application/json" } }
+      );
     }
 
     const subjectsLine = Array.isArray(subjects) && subjects.length > 0
@@ -229,14 +233,10 @@ TARGET UNIVERSITIES: ${targetUniversities.join(", ")}
 
 Analyze admissions probability for EACH target university. Use ONLY the structured data above — do not assume unstated achievements.`;
 
-    const response = await fetch("https://ai.gateway.lovable.dev/v1/chat/completions", {
-      method: "POST",
-      headers: {
-        Authorization: `Bearer ${LOVABLE_API_KEY}`,
-        "Content-Type": "application/json",
-      },
-      body: JSON.stringify({
-        model: "google/gemini-3.1-pro-preview",
+    const result = await callAIGatewayWithFallback(
+      LOVABLE_API_KEY,
+      ["google/gemini-2.5-pro", "google/gemini-3.1-pro-preview"],
+      {
         temperature: 0.15,
         messages: [
           { role: "system", content: systemPrompt },
@@ -301,28 +301,27 @@ Analyze admissions probability for EACH target university. Use ONLY the structur
           }
         }],
         tool_choice: { type: "function", function: { name: "analyze_admissions" } },
-      }),
-    });
+      },
+    );
 
-    if (!response.ok) {
-      if (response.status === 429) {
+    if (!result.ok) {
+      if (result.status === 429) {
         return new Response(JSON.stringify({ error: "Rate limit exceeded. Please try again in a moment." }), {
           status: 429, headers: { ...corsHeaders, "Content-Type": "application/json" },
         });
       }
-      if (response.status === 402) {
+      if (result.status === 402) {
         return new Response(JSON.stringify({ error: "AI credits exhausted. Please try again later." }), {
           status: 402, headers: { ...corsHeaders, "Content-Type": "application/json" },
         });
       }
-      const errorText = await response.text();
-      console.error("AI gateway error:", response.status, errorText);
+      console.error("AI gateway error:", result.status, result.errText);
       return new Response(JSON.stringify({ error: "Failed to analyze admissions data" }), {
         status: 500, headers: { ...corsHeaders, "Content-Type": "application/json" },
       });
     }
 
-    const aiResponse = await response.json();
+    const aiResponse = result.data;
     const toolCall = aiResponse.choices?.[0]?.message?.tool_calls?.[0];
     if (!toolCall) {
       console.error("No tool call in response:", JSON.stringify(aiResponse));
@@ -344,11 +343,89 @@ Analyze admissions probability for EACH target university. Use ONLY the structur
       });
     }
 
+    // A tool call that came back without a `results` array used to blow up on
+    // .sort() and surface as a bare 500 "Internal server error".
+    if (!Array.isArray(analysisResults)) {
+      console.error("Tool call returned no results array");
+      return new Response(JSON.stringify({ error: "AI did not return structured results" }), {
+        status: 500, headers: { ...corsHeaders, "Content-Type": "application/json" },
+      });
+    }
+
+    // ---- Server-side probability ceilings ----------------------------------
+    // The "STRICTNESS DIAL" above is prompt *text*. A model that drifts, or a
+    // profile field that talks the model out of it, would otherwise ship an
+    // inflated number straight to a student as though it were calibrated. The
+    // same ceilings are re-applied here as arithmetic so the guarantee holds
+    // regardless of what came back.
+    const norm = (s: unknown) => String(s ?? "").toLowerCase().replace(/[^a-z]/g, "");
+
+    // Normalised name fragments -> country whose applicants count as domestic.
+    // "mit" is matched by equality only: as a substring it also hits "smith".
+    // "universityofpennsylvania"/"upenn" rather than "penn": the latter also
+    // matches Penn State, which is not in this tier.
+    const TOP_10_US = [
+      "harvard", "stanford", "massachusettsinstitute", "princeton", "yale",
+      "universityofpennsylvania", "upenn", "brown",
+      "dartmouth", "cornell", "caltech", "californiainstituteoftechnology",
+    ];
+    const TOP_10_UK = ["oxford", "cambridge"];
+    const TOP_20 = [
+      "duke", "northwestern", "johnshopkins", "universityofchicago", "berkeley",
+      "ucla", "universityofmichigan", "carnegiemellon", "newyorkuniversity", "nyu",
+      "imperialcollege", "universitycollegelondon", "londonschoolofeconomics",
+      "universityoftoronto", "tsinghua", "pekinguniversity", "ethzurich",
+      "georgiainstituteoftechnology", "georgiatech",
+    ];
+
+    const applicantCountry = norm(country);
+    const isUsDomestic = /(unitedstates|america)/.test(applicantCountry) || applicantCountry === "us" || applicantCountry === "usa";
+    const isUkDomestic = /(unitedkingdom|britain|england|scotland|wales)/.test(applicantCountry) || applicantCountry === "uk";
+
+    const approvedByCategory: Record<string, number> = verifiedProofs?.byCategory ?? {};
+    const totalApproved = Number(verifiedProofs?.totalApproved ?? 0) || 0;
+    // A top-20 ceiling lifts only on verified competition wins or research.
+    const hasDistinction = Object.entries(approvedByCategory).some(
+      ([k, v]) => /competition|research|olympiad|publication/i.test(k) && Number(v) > 0,
+    );
+
+    let clampedCount = 0;
+    analysisResults = analysisResults.map((r: any) => {
+      const n = norm(r?.collegeName);
+      const hit = (list: string[]) => list.some((t) => n.includes(t));
+      // Columbia University is top-10; the University of British Columbia is a
+      // different institution that contains the same substring.
+      const isColumbia = n.includes("columbia") && !n.includes("britishcolumbia");
+      const top10 = n === "mit" || isColumbia || hit(TOP_10_US) || hit(TOP_10_UK);
+
+      let ceiling = 100;
+      if (top10) {
+        const domestic = hit(TOP_10_UK) ? isUkDomestic : isUsDomestic;
+        ceiling = Math.min(ceiling, domestic ? 22 : 18);
+      } else if (hit(TOP_20) && !hasDistinction) {
+        ceiling = Math.min(ceiling, 30);
+      }
+      // Zero verified proofs anywhere: nothing corroborates the self-report.
+      if (totalApproved === 0) ceiling = Math.min(ceiling, 25);
+
+      const raw = Number(r?.probability);
+      // A non-numeric probability is treated as the ceiling rather than NaN,
+      // which would otherwise sort unpredictably and render as "NaN%".
+      const bounded = Number.isFinite(raw) ? Math.min(Math.max(raw, 0), 100) : ceiling;
+      const final = Math.floor(Math.min(bounded, ceiling));
+      if (Number.isFinite(raw) && final < Math.floor(raw)) clampedCount++;
+
+      return {
+        ...r,
+        probability: final,
+        collegeId: String(r?.collegeName ?? "").toLowerCase().replace(/\s+/g, "-"),
+      };
+    });
+    if (clampedCount > 0) {
+      console.warn(`analyze-admissions: clamped ${clampedCount}/${analysisResults.length} probabilities that exceeded their tier ceiling`);
+    }
+
     analysisResults.sort((a: any, b: any) => b.probability - a.probability);
-    analysisResults = analysisResults.map((r: any) => ({
-      ...r,
-      collegeId: r.collegeName.toLowerCase().replace(/\s+/g, "-"),
-    }));
 
     return new Response(JSON.stringify({ results: analysisResults }), {
       headers: { ...corsHeaders, "Content-Type": "application/json" },

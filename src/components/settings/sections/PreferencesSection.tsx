@@ -70,7 +70,7 @@ export function PreferencesSection() {
       <SettingsCard title="Productivity" description="Small behaviors that keep your workflow on rails.">
         <SettingsRow
           label="Auto-sync calendar each visit"
-          description="Pull new Google Calendar events into the planner whenever you open it."
+          description="Pull new Google Calendar events into the planner whenever you open it. Connect the calendar in the Pathforge desktop app."
           dirty={isDirty("auto_sync_calendar")}
         >
           <Switch
@@ -99,7 +99,7 @@ export function PreferencesSection() {
           <button
             type="button"
             onClick={startTour}
-            className="inline-flex items-center gap-2 rounded-lg border border-border bg-card px-3 py-1.5 text-[13px] font-medium text-foreground transition-colors hover:bg-muted/60"
+            className="aq-btn aq-gloss aq-white inline-flex items-center gap-2 rounded-full px-3 py-1.5 text-[13px] font-medium text-foreground"
           >
             <Compass className="h-3.5 w-3.5" />
             Start tour
@@ -114,7 +114,7 @@ export function PreferencesSection() {
         >
           <Link
             to="/profile?section=language"
-            className="inline-flex items-center gap-2 rounded-lg border border-border bg-card px-3 py-1.5 text-[13px] font-medium text-foreground transition-colors hover:bg-muted/60"
+            className="aq-btn aq-gloss aq-white inline-flex items-center gap-2 rounded-full px-3 py-1.5 text-[13px] font-medium text-foreground"
           >
             <Languages className="h-3.5 w-3.5" />
             Open Language
