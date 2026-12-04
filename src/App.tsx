@@ -156,8 +156,8 @@ import { PageSkeleton } from "@/components/PageSkeletons";
 const DesktopWelcome = lazyWithRetry(() => import("./pages/desktop/Welcome"));
 
 // Desktop-only. This file is otherwise kept in sync with pathforge-tech; the
-// isDesktop/UpdateNotifier/DesktopWelcome references are the whole of the
-// desktop delta and are re-applied after every sync.
+// isDesktop/UpdateNotifier/DesktopWelcome/DesktopHomeRoute references are the
+// whole of the desktop delta and are re-applied after every sync.
 import { isDesktop } from "@/lib/desktop";
 import { UpdateNotifier } from "@/components/desktop/UpdateNotifier";
 
@@ -294,17 +294,6 @@ function TeacherRoute({ children }: { children: ReactNode }) {
 function LandingRoute({ children }: { children: ReactNode }) {
   const { user, onboardingCompleted, isTeacher, isAdmin, roleLoading } = useAuth();
 
-  // The desktop build has no landing page. Someone who installed a native app
-  // has already been sold; the sales copy at `/` is for search traffic. They
-  // get the welcome screen and its one Continue button instead.
-  if (!user && isDesktop()) {
-    return (
-      <Suspense fallback={<RouteFallback />}>
-        <DesktopWelcome />
-      </Suspense>
-    );
-  }
-
   if (!user || roleLoading) return <>{children}</>;
   // Admins go straight to admin panel
   if (user && isAdmin) return <Navigate to="/admin" replace />;
@@ -325,6 +314,39 @@ function LandingRoute({ children }: { children: ReactNode }) {
   // in or not. The workspace is entered deliberately via "Open workspace",
   // which points at `/dashboard` — not by a silent bounce off the home URL.
   return <>{children}</>;
+}
+
+/**
+ * Desktop only: `/` in the desktop build. The app has no landing page at all
+ * (the landing chunk is never even loaded): a signed-out user gets the welcome
+ * screen with its Continue button, a signed-in one goes straight to their
+ * workspace (dashboard, or onboarding, the counsellor workspace or the admin
+ * panel, the same way the web app routes them).
+ */
+function DesktopHomeRoute() {
+  const { user, loading, onboardingCompleted, isTeacher, isAdmin, roleLoading } = useAuth();
+  const location = useLocation();
+
+  if (loading || (user && roleLoading)) {
+    return <PageSkeleton pathname={location.pathname} shell />;
+  }
+  if (!user) {
+    return (
+      <Suspense fallback={<RouteFallback />}>
+        <DesktopWelcome />
+      </Suspense>
+    );
+  }
+  if (isAdmin) return <Navigate to="/admin" replace />;
+  if (isTeacher) return <Navigate to="/teacher" replace />;
+  if (!onboardingCompleted) {
+    return (
+      <Suspense fallback={<OnboardingFallback />}>
+        <OnboardingSurvey />
+      </Suspense>
+    );
+  }
+  return <Navigate to="/dashboard" replace />;
 }
 
 function AuthRoute({ children }: { children: ReactNode }) {
@@ -571,9 +593,13 @@ function AppRoutes() {
         <Route
           path="/"
           element={
-            <LandingRoute>
-              <Index />
-            </LandingRoute>
+            isDesktop() ? (
+              <DesktopHomeRoute />
+            ) : (
+              <LandingRoute>
+                <Index />
+              </LandingRoute>
+            )
           }
         />
 

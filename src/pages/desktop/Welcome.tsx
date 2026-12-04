@@ -4,10 +4,10 @@
 // match for SF Pro, which is what that reference is set in. Scoped to this
 // route's chunk; the rest of the app is untouched.
 import "@fontsource-variable/inter";
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { useNavigate } from "react-router-dom";
 import { motion } from "framer-motion";
-import { ChevronRight, Loader2, CalendarDays, CheckCircle2, Sparkles } from "lucide-react";
+import { ChevronRight, Loader2, Maximize2 } from "lucide-react";
 import { toast } from "sonner";
 import { supabase } from "@/integrations/supabase/client";
 import {
@@ -17,6 +17,9 @@ import {
   type DesktopAuthPayload,
 } from "@/lib/desktop";
 import pathforgeLogo from "@/assets/pathforge-logo.png";
+import { Dialog, DialogContent, DialogDescription, DialogTitle } from "@/components/ui/dialog";
+import { useReducedMotion } from "@/hooks/useReducedMotion";
+import { HERO_VIDEO } from "@/components/landing/heroVideo";
 
 const EASE = [0.16, 1, 0.3, 1] as const;
 
@@ -309,97 +312,80 @@ function CollegeMarquee() {
 }
 
 /**
- * The product shot, framed as the real desktop window it is.
- *
- * To swap in a real captured screenshot, drop the file in `src/assets/` and
- * replace `<PreviewCard />` below with an `<img>` of it — the chrome, shadow
- * and grid backdrop around it stay exactly as they are.
+ * The Pathforge commercial, the same film as pathforge.mov under the website's
+ * hero: the silent loop plays in a mac window, and a click opens the full
+ * version with sound.
  */
 function ProductShot() {
+  const still = useReducedMotion();
+  const loopRef = useRef<HTMLVideoElement>(null);
+  const [open, setOpen] = useState(false);
+
+  // Rest the loop while the full film is open; pick it up after.
+  useEffect(() => {
+    const v = loopRef.current;
+    if (!v || still) return;
+    if (open) v.pause();
+    else void v.play().catch(() => {});
+  }, [open, still]);
+
   return (
-    <div className="overflow-hidden rounded-[0.9rem] border border-border/70 bg-card shadow-[0_40px_80px_-30px_hsl(222_38%_15%_/_0.45)]">
-      {/* Window chrome — the same title bar the installed app actually has. */}
-      <div className="flex items-center gap-2 border-b border-border/60 bg-muted/60 px-4 py-3">
-        <span className="h-3 w-3 rounded-full bg-[#ff5f57]" />
-        <span className="h-3 w-3 rounded-full bg-[#febc2e]" />
-        <span className="h-3 w-3 rounded-full bg-[#28c840]" />
-        <span className="ml-3 text-[0.8rem] font-medium text-muted-foreground">Pathforge</span>
-      </div>
-      <PreviewCard />
-    </div>
-  );
-}
-
-/**
- * A composed preview, not a screenshot.
- *
- * A PNG of the dashboard would go stale the first time the dashboard changed,
- * and at this size it would be unreadable anyway. This is built from the same
- * tokens the real UI uses, so it can't drift out of the product's own look.
- */
-function PreviewCard() {
-  return (
-    <div className="bg-card p-7">
-      <p className="text-[0.7rem] font-bold uppercase tracking-[0.16em] text-muted-foreground">
-        This week
-      </p>
-
-      <div className="mt-4 space-y-3">
-        <PreviewRow
-          icon={CheckCircle2}
-          title="Draft the Common App personal statement"
-          meta="Essays · due Friday"
-          done
-        />
-        <PreviewRow
-          icon={CalendarDays}
-          title="Shortlist two summer research programs"
-          meta="Activities · due Sunday"
-        />
-        <PreviewRow
-          icon={Sparkles}
-          title="Review your recommender list"
-          meta="Recommendations · this month"
-        />
-      </div>
-
-      <div className="mt-6 rounded-2xl bg-muted/60 p-4">
-        <div className="flex items-baseline justify-between">
-          <span className="text-xs font-medium text-muted-foreground">Journey progress</span>
-          <span className="font-display text-xs font-semibold tabular-nums text-foreground">62%</span>
+    <>
+      <div className="overflow-hidden rounded-[0.9rem] border border-border/70 bg-card shadow-[0_40px_80px_-30px_hsl(222_38%_15%_/_0.45)]">
+        {/* Window chrome, as on the website's pathforge.mov. */}
+        <div className="flex items-center gap-2 border-b border-border/60 bg-muted/60 px-4 py-3">
+          <span className="h-3 w-3 rounded-full bg-[#ff5f57]" />
+          <span className="h-3 w-3 rounded-full bg-[#febc2e]" />
+          <span className="h-3 w-3 rounded-full bg-[#28c840]" />
+          <span className="ml-3 text-[0.8rem] font-medium text-muted-foreground">pathforge.mov</span>
         </div>
-        <div className="mt-2 h-1.5 overflow-hidden rounded-full bg-border">
-          <div className="h-full w-[62%] rounded-full bg-primary" />
-        </div>
-      </div>
-    </div>
-  );
-}
-
-function PreviewRow({
-  icon: Icon,
-  title,
-  meta,
-  done,
-}: {
-  icon: React.ComponentType<{ className?: string }>;
-  title: string;
-  meta: string;
-  done?: boolean;
-}) {
-  return (
-    <div className="flex items-start gap-3 rounded-2xl border border-border/60 bg-background/70 p-3.5">
-      <Icon className={`mt-0.5 h-4 w-4 shrink-0 ${done ? "text-primary" : "text-muted-foreground"}`} />
-      <div className="min-w-0">
-        <p
-          className={`truncate text-sm font-medium ${
-            done ? "text-muted-foreground line-through" : "text-foreground"
-          }`}
+        <motion.button
+          type="button"
+          onClick={() => setOpen(true)}
+          aria-label={`Watch with sound: ${HERO_VIDEO.title}`}
+          className="group relative block aspect-video w-full cursor-zoom-in overflow-hidden bg-black focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-primary"
+          whileHover={still ? undefined : { scale: 1.015 }}
+          whileTap={still ? undefined : { scale: 0.995 }}
+          transition={{ type: "spring", stiffness: 320, damping: 28 }}
         >
-          {title}
-        </p>
-        <p className="mt-0.5 truncate text-xs text-muted-foreground">{meta}</p>
+          <video
+            ref={loopRef}
+            src={HERO_VIDEO.loop ?? undefined}
+            poster={HERO_VIDEO.poster ?? undefined}
+            autoPlay={!still}
+            loop
+            muted
+            playsInline
+            preload="auto"
+            aria-hidden="true"
+            className="absolute inset-0 size-full object-cover"
+          />
+          <span
+            aria-hidden="true"
+            className="absolute bottom-3 right-3 inline-flex items-center gap-1.5 rounded-full bg-black/55 px-3 py-1.5 text-[0.8rem] font-medium text-white backdrop-blur-sm transition-colors group-hover:bg-black/70"
+          >
+            <Maximize2 className="h-3.5 w-3.5" strokeWidth={2.2} />
+            Watch with sound
+          </span>
+        </motion.button>
       </div>
-    </div>
+
+      <Dialog open={open} onOpenChange={setOpen}>
+        <DialogContent className="max-w-[min(72rem,calc(100vw-4rem))] gap-0 overflow-hidden border-0 bg-black p-0 sm:rounded-xl sm:p-0 [&>button]:z-10 [&>button]:data-[state=open]:bg-black/60 [&>button]:data-[state=open]:text-white [&>button]:opacity-90">
+          <DialogTitle className="sr-only">{HERO_VIDEO.title}</DialogTitle>
+          <DialogDescription className="sr-only">The Pathforge commercial, with sound.</DialogDescription>
+          {open && HERO_VIDEO.src && (
+            <video
+              src={HERO_VIDEO.src}
+              poster={HERO_VIDEO.poster ?? undefined}
+              autoPlay
+              controls
+              playsInline
+              className="block aspect-video w-full bg-black outline-none"
+            />
+          )}
+        </DialogContent>
+      </Dialog>
+    </>
   );
 }
