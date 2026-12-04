@@ -11,6 +11,7 @@ import { entryBaseline } from "@/lib/universityRequirements";
 import { ApplyGuide } from "@/components/universities/UniApply";
 import { daysUntil, feeLabel, nextDeadline, ROUND_SHORT } from "@/lib/universityApply";
 import { nextOwnDeadline, ownApplyRoute } from "@/lib/universityOwnApply";
+import { universityFees } from "@/lib/universityFees";
 import { safeExternalUrl } from "@/lib/safeUrl";
 import { cn } from "@/lib/utils";
 
@@ -211,7 +212,7 @@ function Detail({ uni, all }: { uni: Uni; all: Uni[] }) {
           {detailState.status === "loading" ? (
             <DetailsSkeleton />
           ) : (
-            <ApplyGuide uni={uni} site={site} ca={ca} us={us} baseline={baseline} fedRate={fedRate} route={route} auFees={details?.auFees} />
+            <ApplyGuide uni={uni} site={site} ca={ca} us={us} baseline={baseline} fedRate={fedRate} route={route} auFees={details?.auFees} fees={universityFees(uni.domain)} />
           )}
           {details?.ranks && <Rankings ranks={details.ranks} />}
           {us && <Admissions us={us} />}

@@ -9,6 +9,7 @@ import { COMMON_APP_GRID_URL, CRICOS_URL, formatMoney, type AuFees, type CommonA
 import { daysUntil, feeLabel, nextDeadline, roundsOf } from "@/lib/universityApply";
 import { nextOwnDeadline, type OwnApplyRoute } from "@/lib/universityOwnApply";
 import { TUITION_CHECKED, type EntryBaseline } from "@/lib/universityRequirements";
+import { FEES_CHECKED, type UniversityFees } from "@/lib/universityFees";
 import { cn } from "@/lib/utils";
 
 /**
@@ -304,6 +305,7 @@ export function ApplyGuide({
   fedRate,
   route,
   auFees,
+  fees,
 }: {
   uni: University;
   site: string | null;
@@ -314,6 +316,8 @@ export function ApplyGuide({
   /** The university's own application, for the ones not on Common App's grid. */
   route?: OwnApplyRoute | null;
   auFees?: AuFees;
+  /** Tuition read from the university's own fees pages (ranked UK and Canadian universities). */
+  fees?: UniversityFees | null;
 }) {
   const own = ca ? null : route ?? null;
   const entry = cycleEntry(ca?.cycle);
@@ -348,6 +352,31 @@ export function ApplyGuide({
                 CRICOS register of courses for overseas students (data.gov.au)
               </a>
               {", course tuition divided by course length."}
+            </span>
+          </>
+        ),
+      });
+    if (fees && !auFees)
+      rows.push({
+        label: "Tuition here",
+        value: (
+          <>
+            <span className="block">
+              <span className="font-medium text-foreground">International students: </span>
+              {fees.intl}
+            </span>
+            {fees.home && (
+              <span className="mt-1 block">
+                <span className="font-medium text-foreground">Home (UK) students: </span>
+                {`${fees.home} a year.`}
+              </span>
+            )}
+            <span className="mt-1 block text-[12.5px] text-muted-foreground">
+              {"Source: "}
+              <a href={fees.source.href} target="_blank" rel="noreferrer" className="underline-offset-2 hover:text-foreground hover:underline">
+                {fees.source.label}
+              </a>
+              {`, checked ${fmtDate(FEES_CHECKED)}. Fees change each year; confirm the figure for your course with the university.`}
             </span>
           </>
         ),
