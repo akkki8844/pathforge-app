@@ -56,6 +56,40 @@ export const OS_ORDER: OsId[] = ["windows", "mac", "linux"];
 
 export const RELEASES: DesktopRelease[] = [
   {
+    version: "1.0.13",
+    date: "2026-12-04",
+    notes: [
+      "The app opens straight to your workspace; the website's landing page is no longer part of the desktop build.",
+      "The welcome screen plays the Pathforge film, with a click for the full version with sound.",
+    ],
+    assets: [
+      { os: "windows", kind: "installer", file: "Pathforge-Setup.exe", bytes: 119969509, sha256: "aaeafa5fb4e1f60af160eeb84c702204162249f0d97524644c57bcb89f23d3c2" },
+      { os: "windows", kind: "portable", file: "Pathforge-Portable.exe", bytes: 119641937, sha256: "b76bf9eef467de7a4771767c25bafa98daa223da070a45d42bc4ee10535cc803" },
+      { os: "mac", kind: "dmg", file: "Pathforge.dmg", bytes: 220743668, sha256: "e24b1798461602767514e1cde949ac9567e5a883d6c6610c91ff1b3998ca9c83" },
+      { os: "mac", kind: "zip", file: "Pathforge.zip", bytes: 213802153, sha256: "49ef92b28737468c3a71bae0e143af6b1e6279349a1d83a2687ba584e0c3b34f" },
+      { os: "linux", kind: "appimage", file: "Pathforge.AppImage", bytes: 148278277, sha256: "1a0fdccd596cd9bcfd73fd5dee35d862159b67869303153b81a8fc511b98eff7" },
+      { os: "linux", kind: "tar", file: "Pathforge.tar.gz", bytes: 141853577, sha256: "39ed525631c8098579074a1754fe25e1dee602f3cfca1f2b8d61cdf2a5d7cb28" },
+    ],
+  },
+  {
+    version: "1.0.12",
+    date: "2026-12-04",
+    notes: [
+      "The app now matches the website: the new Aqua look and liquid-glass navigation throughout.",
+      "Chats rebuilt as a messenger, with Pathbot inside it.",
+      "Outcomes is a profile page, with organisation logos filled in automatically.",
+      "Your profile picture is set in Settings: a photo, an avatar or your initials.",
+    ],
+    assets: [
+      { os: "windows", kind: "installer", file: "Pathforge-Setup.exe", bytes: 119972145, sha256: "28c691da7fd4ba310ee02a8b1e92aa9dc03159c5dad2f632dd095547ffaa5c9e" },
+      { os: "windows", kind: "portable", file: "Pathforge-Portable.exe", bytes: 119644624, sha256: "610aaab3ec4e2b347221c8b6994a4bf2146051ee79d2117a23cb1002112fe99d" },
+      { os: "mac", kind: "dmg", file: "Pathforge.dmg", bytes: 220747619, sha256: "1f13e743859a6b9642d7527d441bdcb1bfdd924e5e716f384ed98c1da61a9d45" },
+      { os: "mac", kind: "zip", file: "Pathforge.zip", bytes: 213801861, sha256: "ad3aa44cec2b1d1f62ab1e3f010f6c763c115323e260c784cf0cf9cb090ca0c5" },
+      { os: "linux", kind: "appimage", file: "Pathforge.AppImage", bytes: 148278629, sha256: "b4fb5f0118e032c9f386cecd6cb5bc4f6c81306d8bcbbb2ac4955b45a6046d8b" },
+      { os: "linux", kind: "tar", file: "Pathforge.tar.gz", bytes: 141853264, sha256: "62b472370495ba470fee3b64bd1916e96b616acdd64c90cbe399ae504d8d97d0" },
+    ],
+  },
+  {
     version: "1.0.11",
     date: "2026-09-29",
     notes: [

@@ -49,14 +49,24 @@ const ERA: Bucket[] = [
   { id: "2000s", label: "2000 and later", test: (u) => u.founded !== undefined && u.founded >= 2000 },
 ];
 
+/** QS World University Rankings. Places past 500 are published only as bands, so they share one bucket. */
+const RANKED: Bucket[] = [
+  { id: "top-50", label: "Top 50", test: (u) => u.qs !== undefined && u.qs <= 50 },
+  { id: "51-100", label: "51 to 100", test: (u) => u.qs !== undefined && u.qs > 50 && u.qs <= 100 },
+  { id: "101-200", label: "101 to 200", test: (u) => u.qs !== undefined && u.qs > 100 && u.qs <= 200 },
+  { id: "201-500", label: "201 to 500", test: (u) => u.qs !== undefined && u.qs > 200 && u.qs <= 500 },
+  { id: "501-plus", label: "501 and below", test: (u) => u.qs !== undefined && u.qs > 500 },
+];
+
 const CONTROL: Bucket[] = [
   { id: "public", label: "Public", test: (u) => u.control === "public" },
   { id: "private", label: "Private", test: (u) => u.control === "private" },
 ];
 
-type SortKey = "featured" | "name" | "oldest" | "newest" | "largest" | "selective";
+type SortKey = "featured" | "ranked" | "name" | "oldest" | "newest" | "largest" | "selective";
 const SORTS: { key: SortKey; label: string }[] = [
   { key: "featured", label: "Best known first" },
+  { key: "ranked", label: "QS World rank" },
   { key: "name", label: "Name, A to Z" },
   { key: "oldest", label: "Oldest first" },
   { key: "newest", label: "Newest first" },
@@ -65,7 +75,7 @@ const SORTS: { key: SortKey; label: string }[] = [
 ];
 
 /** URL keys, one per facet. Multi-value facets are comma-separated. */
-const KEYS = ["region", "country", "type", "rate", "size", "founded", "group"] as const;
+const KEYS = ["region", "country", "qs", "type", "rate", "size", "founded", "group"] as const;
 type FacetKey = (typeof KEYS)[number];
 
 interface Filters {
@@ -95,6 +105,10 @@ const fold = (s: string) =>
     .toLowerCase();
 
 /** One facet's test against a school, given what is selected in it. Empty selection passes everything. */
+function bucketsOf(key: FacetKey): Bucket[] | null {
+  return key === "qs" ? RANKED : key === "type" ? CONTROL : key === "rate" ? RATE : key === "size" ? SIZE : key === "founded" ? ERA : null;
+}
+
 function facetPasses(key: FacetKey, picked: string[], u: University): boolean {
   if (picked.length === 0) return true;
   switch (key) {
@@ -105,7 +119,7 @@ function facetPasses(key: FacetKey, picked: string[], u: University): boolean {
     case "group":
       return u.groups.some((g) => picked.includes(g));
     default: {
-      const buckets = key === "type" ? CONTROL : key === "rate" ? RATE : key === "size" ? SIZE : ERA;
+      const buckets = bucketsOf(key)!;
       return buckets.some((b) => picked.includes(b.id) && b.test(u));
     }
   }
@@ -140,6 +154,8 @@ function sortList(list: University[], sort: SortKey): University[] {
       return out.sort(by((u) => u.students, -1));
     case "selective":
       return out.sort(by((u) => u.admitRate, 1));
+    case "ranked":
+      return out.sort(by((u) => u.qs, 1));
     default:
       // Best known first: the schools with articles in the most Wikipedia languages.
       return out.sort((a, b) => b.reach - a.reach || Number(!!b.image) - Number(!!a.image) || byName(a, b));
@@ -239,6 +255,7 @@ export default function Universities() {
       group: count(passingExcept("group"), (u) => u.groups),
       allGroups,
       allCountries: [...count(list, (u) => u.country)].sort((a, b) => b[1] - a[1]).map(([c]) => c),
+      qs: bucketCounts("qs", RANKED),
       type: bucketCounts("type", CONTROL),
       rate: bucketCounts("rate", RATE),
       size: bucketCounts("size", SIZE),
@@ -262,8 +279,11 @@ export default function Universities() {
 
   const activeChips = useMemo(() => {
     const chips: { key: FacetKey; value: string; label: string }[] = [];
-    const labelOf = (k: FacetKey, v: string) =>
-      (k === "type" ? CONTROL : k === "rate" ? RATE : k === "size" ? SIZE : k === "founded" ? ERA : null)?.find((b) => b.id === v)?.label ?? v;
+    const labelOf = (k: FacetKey, v: string) => {
+      const label = bucketsOf(k)?.find((b) => b.id === v)?.label ?? v;
+      // A chip reading "Top 50" on its own would not say top 50 of what.
+      return k === "qs" ? `QS ${label.charAt(0).toLowerCase()}${label.slice(1)}` : label;
+    };
     for (const k of KEYS) for (const v of filters.sel[k]) chips.push({ key: k, value: v, label: labelOf(k, v) });
     return chips;
   }, [filters]);
@@ -482,6 +502,7 @@ type Facets = {
   group: Map<string, number>;
   allGroups: string[];
   allCountries: string[];
+  qs: Map<string, number>;
   type: Map<string, number>;
   rate: Map<string, number>;
   size: Map<string, number>;
@@ -620,6 +641,7 @@ function FilterPanel({
         )}
       </Section>
 
+      <Section title="QS World rank">{buckets("qs", RANKED, facets.qs)}</Section>
       <Section title="Type">{buckets("type", CONTROL, facets.type)}</Section>
       <Section title="Admission rate">{buckets("rate", RATE, facets.rate)}</Section>
       <Section title="Students">{buckets("size", SIZE, facets.size)}</Section>

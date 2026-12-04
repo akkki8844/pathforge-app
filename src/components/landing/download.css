@@ -1,0 +1,110 @@
+/*
+ * /download on the landing page's design system: the dotted grey desk, mac
+ * windows with traffic lights, aqua pill buttons, white rows and one sans
+ * face. Scoped under .lp like the rest of the landing styles. No keyframes:
+ * every movement on the page is framer-motion.
+ */
+
+.lp .dl-title {
+  font-size: clamp(3rem, 1rem + 6vw, 6.25rem);
+  font-weight: 500;
+  line-height: 1.02;
+  letter-spacing: -0.045em;
+  color: #000;
+}
+.lp .dl-sub {
+  letter-spacing: -0.4px;
+  color: #000;
+  font-size: clamp(1.05rem, 0.9rem + 0.4vw, 1.25rem);
+  line-height: 1.5;
+}
+.lp .dl-note {
+  letter-spacing: -0.3px;
+  color: rgba(0, 0, 0, 0.45);
+  font-size: 13px;
+  text-shadow: 0 1px 1px rgba(255, 255, 255, 0.8);
+}
+.lp .dl-pill {
+  display: inline-block;
+  border: 1px solid rgba(0, 0, 0, 0.25);
+  border-radius: 9999px;
+  padding: 0.25rem 0.75rem;
+  font-size: 0.75rem;
+  font-weight: 500;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  color: #3a3a3c;
+}
+.lp .dl-h2 {
+  font-size: clamp(2.4rem, 1.4rem + 3vw, 3.6rem);
+  font-weight: 500;
+  line-height: 1.05;
+  letter-spacing: -0.04em;
+  color: #0a0a0a;
+}
+
+/* A mac window: grey chrome with traffic lights, white inside. */
+.lp .dl-win {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  padding: 8px 5px 5px;
+  border: 1px solid transparent;
+  border-radius: 12px;
+  background:
+    linear-gradient(90deg, #d6d5d7 0%, #f0f0f0 50%, #d6d5d7 100%) padding-box,
+    linear-gradient(180deg, rgba(0, 0, 0, 0.55) 0%, rgba(0, 0, 0, 0.08) 100%) border-box;
+  box-shadow: 0 1.4rem 2.6rem -1.6rem rgba(15, 23, 42, 0.5), 0 0.15rem 0.5rem rgba(15, 23, 42, 0.08);
+}
+.lp .dl-win::after {
+  content: "";
+  position: absolute;
+  inset: -0.5px;
+  border-radius: inherit;
+  pointer-events: none;
+  box-shadow: inset 0 1px 1px rgba(255, 255, 255, 0.8);
+}
+.lp .dl-win-yours {
+  background:
+    linear-gradient(90deg, #d6d5d7 0%, #f0f0f0 50%, #d6d5d7 100%) padding-box,
+    linear-gradient(180deg, #0b84ff 0%, rgba(11, 132, 255, 0.35) 100%) border-box;
+}
+.lp .dl-bar {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 0 6px 8px;
+  font-size: 12px;
+  color: #6e6e73;
+}
+.lp .dl-dots { display: flex; gap: 5px; flex: none; }
+.lp .dl-dots i {
+  display: block;
+  width: 11px;
+  height: 11px;
+  border-radius: 9999px;
+  box-shadow: inset 0 0 0 0.5px rgba(0, 0, 0, 0.25);
+}
+.lp .dl-dots i:nth-child(1) { background: #ff5f57; }
+.lp .dl-dots i:nth-child(2) { background: #febc2e; }
+.lp .dl-dots i:nth-child(3) { background: #28c840; }
+.lp .dl-body { flex: 1; border-radius: 7px; background: #fff; }
+.lp .dl-term { flex: 1; border-radius: 7px; background: #1d1d1f; color: #f5f5f7; }
+
+/* Smaller aqua pills for inside the windows. */
+.lp .dl-btn.lp-aqua { height: 2.75rem; font-size: 1rem; padding: 0 1.4rem 0 1rem; justify-content: center; }
+.lp .dl-btn.lp-aqua-white { padding-left: 1rem; }
+
+.lp .dl-code {
+  border-radius: 6px;
+  background: #f0f0f2;
+  padding: 0.1rem 0.4rem;
+  font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  font-size: 0.82em;
+  color: #0a0a0a;
+}
+.lp .dl-row { border-radius: 0.6rem; background: #fff; }
+.lp .dl-link { color: #0b6bd6; text-decoration: underline; text-underline-offset: 3px; text-decoration-thickness: 1px; }
+.lp .dl-link:hover { text-decoration-thickness: 2px; }
+.lp .dl-link:focus-visible,
+.lp .dl-focus:focus-visible { outline: 2px solid #0b84ff; outline-offset: 2px; border-radius: 4px; }

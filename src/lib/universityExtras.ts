@@ -3,7 +3,7 @@ import type { University } from "@/lib/universityAtlas";
 
 /**
  * What a school's page fetches live when it opens: the opening of its English
- * Wikipedia article, and its buildings.
+ * Wikipedia article, its buildings, and its best-known alumni.
  *
  * The buildings come from Wikidata: structures recorded as part of, owned by,
  * occupied by or located at the university, each with its own photograph and
@@ -26,9 +26,20 @@ export interface Building {
   page: string;
 }
 
+export interface Person {
+  qid: string;
+  name: string;
+  /** Wikidata's one-line description: "44th president of the United States". */
+  about?: string;
+  thumb?: string;
+  page: string;
+}
+
 export interface Extras {
   intro: string[] | null;
   buildings: Building[] | null;
+  /** The best-known people Wikidata records as educated here, by Wikipedia reach. */
+  alumni: Person[] | null;
   /** True once both requests have settled. */
   done: boolean;
 }
@@ -60,7 +71,7 @@ async function buildings(qid: string, signal: AbortSignal): Promise<Building[] |
   const query = `SELECT ?x ?xLabel (SAMPLE(?img) AS ?image) WHERE {
   { ?x wdt:P361 wd:${qid} } UNION { ?x wdt:P127 wd:${qid} } UNION { ?x wdt:P466 wd:${qid} } UNION { ?x wdt:P276 wd:${qid} } UNION { wd:${qid} wdt:P527 ?x }
   ?x wdt:P18 ?img ; wdt:P31/wdt:P279* wd:Q811979 .
-  SERVICE wikibase:label { bd:serviceParam wikibase:language "en". }
+  SERVICE wikibase:label { bd:serviceParam wikibase:language "en,mul". }
 } GROUP BY ?x ?xLabel LIMIT 24`;
   const res = await fetch(`https://query.wikidata.org/sparql?format=json&query=${encodeURIComponent(query)}`, {
     signal,
@@ -92,9 +103,54 @@ async function buildings(qid: string, signal: AbortSignal): Promise<Building[] |
   return out.length ? out.slice(0, 12) : null;
 }
 
+/**
+ * People recorded as "educated at" the university (P69), most widely known
+ * first: the number of Wikipedia editions with an article on them.
+ *
+ * Only statements backed by a source (a "stated in" or a reference URL)
+ * count. Unsourced ones include real mistakes: without this rule Harvard's
+ * list carried Judy Garland and Paul Allen, neither of whom studied there.
+ * The inner query picks the twelve before any labels are fetched, which keeps
+ * it fast for universities with tens of thousands of recorded alumni.
+ */
+async function alumni(qid: string, signal: AbortSignal): Promise<Person[] | null> {
+  if (!/^Q\d+$/.test(qid)) return null;
+  const query = `SELECT ?p ?n ?pLabel ?pDescription (SAMPLE(?img) AS ?image) WHERE {
+  { SELECT DISTINCT ?p ?n WHERE {
+    ?p p:P69 ?s ; wdt:P31 wd:Q5 ; wikibase:sitelinks ?n .
+    ?s ps:P69 wd:${qid} ; prov:wasDerivedFrom ?ref .
+    ?ref pr:P248|pr:P854 ?source .
+  } ORDER BY DESC(?n) LIMIT 12 }
+  OPTIONAL { ?p wdt:P18 ?img }
+  SERVICE wikibase:label { bd:serviceParam wikibase:language "en,mul". }
+} GROUP BY ?p ?n ?pLabel ?pDescription ORDER BY DESC(?n)`;
+  const res = await fetch(`https://query.wikidata.org/sparql?format=json&query=${encodeURIComponent(query)}`, {
+    signal,
+    headers: { Accept: "application/sparql-results+json" },
+  });
+  if (!res.ok) return null;
+  const data = await res.json();
+  type Row = { p: { value: string }; pLabel?: { value: string }; pDescription?: { value: string }; image?: { value: string } };
+  const out: Person[] = [];
+  for (const b of (data?.results?.bindings ?? []) as Row[]) {
+    const id = b.p.value.slice(b.p.value.lastIndexOf("/") + 1);
+    const name = b.pLabel?.value ?? "";
+    if (!name || name === id) continue;
+    const file = b.image ? decodeURIComponent(b.image.value.slice(b.image.value.lastIndexOf("/") + 1)) : "";
+    out.push({
+      qid: id,
+      name,
+      about: b.pDescription?.value,
+      thumb: file && /\.(jpe?g|png|webp|tiff?)$/i.test(file) ? `https://commons.wikimedia.org/wiki/Special:FilePath/${encodeURIComponent(file)}?width=330` : undefined,
+      page: `https://www.wikidata.org/wiki/${id}`,
+    });
+  }
+  return out.length ? out : null;
+}
+
 export function useUniversityExtras(uni: University | undefined): Extras {
   const key = uni?.key ?? "";
-  const [state, setState] = useState<Extras>(() => cache.get(key) ?? { intro: null, buildings: null, done: false });
+  const [state, setState] = useState<Extras>(() => cache.get(key) ?? { intro: null, buildings: null, alumni: null, done: false });
 
   useEffect(() => {
     if (!uni) return;
@@ -103,7 +159,7 @@ export function useUniversityExtras(uni: University | undefined): Extras {
       setState(hit);
       return;
     }
-    setState({ intro: null, buildings: null, done: false });
+    setState({ intro: null, buildings: null, alumni: null, done: false });
     const ctrl = new AbortController();
     // The query service can be slow for the largest campuses; give up rather than hold the skeleton forever.
     const timer = window.setTimeout(() => ctrl.abort(), 20000);
@@ -112,10 +168,11 @@ export function useUniversityExtras(uni: University | undefined): Extras {
     Promise.all([
       uni.wiki ? safe(intro(uni.wiki, ctrl.signal)) : Promise.resolve(null),
       uni.qid ? safe(buildings(uni.qid, ctrl.signal)) : Promise.resolve(null),
-    ]).then(([i, b]) => {
+      uni.qid ? safe(alumni(uni.qid, ctrl.signal)) : Promise.resolve(null),
+    ]).then(([i, b, a]) => {
       window.clearTimeout(timer);
       if (!live) return;
-      const next = { intro: i, buildings: b, done: true };
+      const next = { intro: i, buildings: b, alumni: a, done: true };
       // A timeout is not an answer; only remember complete results.
       if (!ctrl.signal.aborted) cache.set(uni.key, next);
       setState(next);

@@ -94,7 +94,7 @@ export function Hero({
               <Download aria-hidden="true" className="size-5 text-[#0b84ff]" strokeWidth={2.2} />
               get the desktop app
             </Link>
-            <span className="hero-note">for mac and windows</span>
+            <span className="hero-note">for mac, windows and linux</span>
           </div>
         </motion.div>
       </div>

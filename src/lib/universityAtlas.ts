@@ -53,6 +53,8 @@ export interface University {
   groups: string[];
   motto?: string;
   control?: Control;
+  /** Latest QS World University Rankings place, when the ranking is recent. 501 and up are bands. */
+  qs?: number;
 }
 
 interface AtlasRow {
@@ -75,6 +77,7 @@ interface AtlasRow {
   o?: string;
   y?: 1 | 2;
   v?: number;
+  z?: number;
 }
 
 interface AtlasFile {
@@ -157,6 +160,7 @@ function decode(file: AtlasFile): Atlas {
       groups: (r.m ?? []).map((i) => file.groups[i]).filter(Boolean),
       motto: r.o,
       control: r.y === 1 ? "public" : r.y === 2 ? "private" : undefined,
+      qs: r.z,
     };
   });
   return { built: file.built, list, byKey: new Map(list.map((u) => [u.key, u])) };

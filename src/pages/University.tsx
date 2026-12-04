@@ -1,11 +1,15 @@
-import { useEffect, useMemo, type ReactNode } from "react";
+import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { Link, useNavigate, useParams } from "react-router-dom";
-import { ArrowLeft, ArrowUpRight, Globe, MapPin } from "lucide-react";
+import { ArrowLeft, ArrowUpRight, Globe, Mail, MapPin, Phone } from "lucide-react";
 import { Seo } from "@/components/Seo";
 import { CampusPhoto, UniCard, UniLogo } from "@/components/universities/UniVisuals";
+import { Academics, Admissions, Alumni, CampusLife, Costs, Outcomes, Rankings, SectionHead, Students } from "@/components/universities/UniSections";
 import { commonsPage, countryInText, formatCount, formatRate, placeLine, useAtlas, type University as Uni } from "@/lib/universityAtlas";
+import { formatLargeMoney, formatMoney, formatRank, SOCIAL_LABELS, socialUrl, useUniversityDetails, type UniversityDetails, type UsDetails } from "@/lib/universityDetails";
 import { useUniversityExtras, type Building } from "@/lib/universityExtras";
 import { entryBaseline } from "@/lib/universityRequirements";
+import { ApplyGuide } from "@/components/universities/UniApply";
+import { feeLabel, nextDeadline, ROUND_SHORT } from "@/lib/universityApply";
 import { safeExternalUrl } from "@/lib/safeUrl";
 import { cn } from "@/lib/utils";
 
@@ -13,10 +17,16 @@ import { cn } from "@/lib/utils";
  * One university, everything we hold about it on one page.
  *
  * The top is the campus with the name set on it, the way the landing hero is
- * built. Under it, the figures in a single row, then the reading: what the
- * school is (its Wikipedia opening), where it is and what it looks like, and
- * the baseline its country sets for getting in. A section with nothing behind
- * it is left out entirely; the page never pads a gap with a guess.
+ * built. Under it, the headline figures in a single row and a bar that jumps
+ * to each section. Then the reading, in the order a student researching a
+ * school asks: what it is, how it ranks, how hard it is to get in, what it
+ * costs, what can be studied there, who studies there, how they do after,
+ * what the campus is like, who went there, and the baseline its country sets
+ * for entry. Schools everywhere get rankings, faculties and alumni from
+ * Wikidata; schools in the United States also get the federal figures.
+ *
+ * A section with nothing behind it is left out entirely; the page never pads
+ * a gap with a guess.
  */
 
 export default function University() {
@@ -54,6 +64,9 @@ export default function University() {
 function Detail({ uni, all }: { uni: Uni; all: Uni[] }) {
   const navigate = useNavigate();
   const extras = useUniversityExtras(uni);
+  const detailState = useUniversityDetails(uni);
+  const details = detailState.status === "ready" ? detailState.details : null;
+  const us = details?.us;
   const baseline = entryBaseline(uni.country);
   const site = uni.domain ? safeExternalUrl(`https://${uni.domain}`) : null;
 
@@ -66,24 +79,58 @@ function Detail({ uni, all }: { uni: Uni; all: Uni[] }) {
     [all, uni],
   );
 
+  // US schools: the federal acceptance rate is newer and better sourced than Wikidata's, so it wins.
+  const adm = us?.admissions;
+  const fedRate = adm?.applicants && adm.admitted !== undefined ? adm.admitted / adm.applicants : undefined;
+  const qs = details?.ranks?.qs;
+  const qsLatest = qs?.length && qs[qs.length - 1][0] >= new Date().getFullYear() - 3 ? qs[qs.length - 1] : null;
+  const ugrads = us?.students?.undergraduates;
+  const students = uni.students ?? (ugrads !== undefined ? ugrads + (us?.students?.graduates ?? 0) : undefined);
+
   const facts: { label: string; value: string }[] = [];
   if (uni.founded) facts.push({ label: "Founded", value: String(uni.founded) });
-  if (uni.students) facts.push({ label: "Students", value: formatCount(uni.students) });
-  if (uni.staff) facts.push({ label: "Academic staff", value: formatCount(uni.staff) });
-  if (uni.admitRate !== undefined) facts.push({ label: "Admission rate", value: formatRate(uni.admitRate) });
+  if (students) facts.push({ label: "Students", value: formatCount(students) });
+  if (fedRate !== undefined) facts.push({ label: "Acceptance rate", value: formatRate(fedRate) });
+  else if (uni.admitRate !== undefined) facts.push({ label: "Admission rate", value: formatRate(uni.admitRate) });
+  if (qsLatest) facts.push({ label: `QS World ${qsLatest[0]}`, value: formatRank("qs", qsLatest[1]) });
+  const ca = details?.commonApp;
+  const upcoming = ca ? nextDeadline(ca) : null;
+  if (upcoming?.date) facts.push({ label: `Next deadline (${ROUND_SHORT[upcoming.key]})`, value: new Intl.DateTimeFormat("en-US", { month: "short", day: "numeric", year: "numeric", timeZone: "UTC" }).format(new Date(`${upcoming.date}T00:00:00Z`)) });
+  const fee = feeLabel(ca?.feeUs);
+  if (fee) facts.push({ label: "Application fee", value: fee });
+  if (us?.cost?.netPrice !== undefined) facts.push({ label: "Average net price", value: formatMoney(us.cost.netPrice) });
+  if (us?.outcomes?.graduation !== undefined) facts.push({ label: "Graduation rate", value: formatRate(us.outcomes.graduation) });
+  if (uni.staff && facts.length < 6) facts.push({ label: "Academic staff", value: formatCount(uni.staff) });
   if (uni.control) facts.push({ label: "Type", value: uni.control === "public" ? "Public" : "Private" });
-  facts.push({ label: "Country", value: uni.country });
+  if (facts.length < 8) facts.push({ label: "Country", value: uni.country });
+
+  const hasOverview = !!uni.wiki && (!extras.done || !!extras.intro);
+  const hasCampus = !!uni.coords || !!us || (!!uni.qid && (!extras.done || !!extras.buildings));
+  const hasAlumni = !!uni.qid && (!extras.done || !!extras.alumni);
+  const hasAcademics = !!(us?.academics || us?.calendar !== undefined || details?.units?.length);
+  const sections = [
+    hasOverview && { id: "overview", label: "Overview" },
+    { id: "apply", label: "How to apply" },
+    details?.ranks && { id: "rankings", label: "Rankings" },
+    us?.admissions && { id: "admissions", label: "Admissions" },
+    us?.cost && { id: "cost", label: "Cost and aid" },
+    hasAcademics && { id: "academics", label: "Academics" },
+    us?.students && { id: "students", label: "Students" },
+    us?.outcomes && { id: "outcomes", label: "Outcomes" },
+    hasCampus && { id: "campus", label: "Campus" },
+    hasAlumni && { id: "alumni", label: "Alumni" },
+  ].filter(Boolean) as { id: string; label: string }[];
 
   // Back goes to the shelf the student came from, filters and scroll intact, when there is one.
   const back = () => (window.history.state?.idx > 0 ? navigate(-1) : navigate("/universities"));
 
   return (
     <>
-      <Seo title={uni.name} description={`${uni.name}, ${placeLine(uni)}: campus, figures and entry requirements.`} path={`/universities/${uni.key}`} noindex />
+      <Seo title={uni.name} description={`${uni.name}, ${placeLine(uni)}: rankings, admissions, costs, majors, campus and entry requirements.`} path={`/universities/${uni.key}`} noindex />
 
       {/* Hero: the campus, with the name on it. */}
       {/* Without a photograph there is nothing to look at up here, so the band is only as tall as the name needs. */}
-      <section className={cn("relative isolate flex items-end overflow-hidden bg-[#14203d]", uni.image ? "min-h-[min(68svh,40rem)]" : "min-h-[19rem]")}>
+      <section className={cn("relative isolate flex items-end overflow-hidden bg-[#14203d]", uni.image ? "min-h-[min(62svh,36rem)]" : "min-h-[19rem]")}>
         <CampusPhoto uni={uni} eager widths={[960, 1280, 1920]} sizes="100vw" />
         <span className="absolute inset-0 bg-[rgba(5,11,26,0.5)]" aria-hidden />
         <div className="relative w-full px-4 pb-8 pt-20 sm:px-6 sm:pb-10 xl:px-8 2xl:px-10">
@@ -102,10 +149,11 @@ function Detail({ uni, all }: { uni: Uni; all: Uni[] }) {
                 <h1 className="font-display text-[2rem] font-semibold leading-[1.04] tracking-[-0.03em] text-white [text-shadow:0_2px_20px_rgba(3,9,23,0.45)] sm:text-[2.6rem] lg:text-[3.4rem]">
                   {uni.name}
                 </h1>
-                <p className="mt-2 flex items-center gap-1.5 text-[14.5px] text-white/90 [text-shadow:0_1px_3px_rgba(3,9,23,0.6)]">
+                <p className="mt-2 flex flex-wrap items-center gap-x-1.5 text-[14.5px] text-white/90 [text-shadow:0_1px_3px_rgba(3,9,23,0.6)]">
                   <MapPin className="h-4 w-4 shrink-0" aria-hidden />
                   {placeLine(uni)}
-                  {uni.region ? <span className="text-white/70">&nbsp;&middot; {uni.region}</span> : null}
+                  {uni.region ? <span className="text-white/70">&middot; {uni.region}</span> : null}
+                  {details?.shortName ? <span className="text-white/70">&middot; {details.shortName}</span> : null}
                 </p>
               </div>
             </div>
@@ -139,53 +187,67 @@ function Detail({ uni, all }: { uni: Uni; all: Uni[] }) {
       {/* Cells stretch to share the full width however many figures there are; the
           negative margins tuck the last row's and column's rules under the edge. */}
       <div className="overflow-hidden border-b border-border bg-card">
-        <dl className="-mb-px -mr-px grid [grid-template-columns:repeat(auto-fit,minmax(min(50%,11rem),1fr))]">
+        <dl className="-mb-px -mr-px grid [grid-template-columns:repeat(auto-fit,minmax(min(50%,10.5rem),1fr))]">
           {facts.map((f) => (
             <div key={f.label} className="border-b border-r border-border px-4 py-4 sm:px-6 xl:px-8">
-              <dt className="text-[11.5px] font-semibold uppercase tracking-[0.1em] text-muted-foreground">{f.label}</dt>
-              <dd className="mt-1.5 truncate font-display text-[1.45rem] font-semibold tabular-nums tracking-[-0.02em] text-foreground">{f.value}</dd>
+              <dt className="text-[11.5px] font-semibold uppercase leading-snug tracking-[0.1em] text-muted-foreground">{f.label}</dt>
+              <dd className="mt-1.5 break-words font-display text-[1.45rem] font-semibold leading-tight tabular-nums tracking-[-0.02em] text-foreground">{f.value}</dd>
             </div>
           ))}
         </dl>
       </div>
 
-      <div className="grid gap-10 px-4 pb-20 pt-10 sm:px-6 lg:grid-cols-[minmax(0,1fr)_20rem] xl:grid-cols-[minmax(0,1fr)_22rem] xl:gap-14 xl:px-8 2xl:px-10">
-        <div className="min-w-0 space-y-14">
+      <SectionNav sections={sections} />
+
+      <div className="grid gap-10 px-4 pb-20 pt-10 sm:px-6 lg:grid-cols-[minmax(0,1fr)_19rem] xl:grid-cols-[minmax(0,1fr)_21rem] xl:gap-12 xl:px-8 2xl:px-10">
+        <div className="min-w-0 space-y-16">
           <Overview uni={uni} intro={extras.intro} loading={!extras.done} />
-          <Campus uni={uni} buildings={extras.buildings} loading={!extras.done} />
-          <Requirements uni={uni} site={site} baseline={baseline} />
+          {detailState.status === "loading" ? (
+            <DetailsSkeleton />
+          ) : (
+            <ApplyGuide uni={uni} site={site} ca={ca} us={us} baseline={baseline} fedRate={fedRate} />
+          )}
+          {details?.ranks && <Rankings ranks={details.ranks} />}
+          {us && <Admissions us={us} />}
+          {us && <Costs us={us} uni={uni} />}
+          {hasAcademics && <Academics us={us} units={details?.units} />}
+          {us && <Students us={us} />}
+          {us && <Outcomes us={us} />}
+          <Campus uni={uni} buildings={extras.buildings} loading={!extras.done} us={us} />
+          <Alumni people={extras.alumni} loading={!!uni.qid && !extras.done} />
         </div>
 
         <aside className="min-w-0">
-          <div className="lg:sticky lg:top-20">
-            <h2 className="text-[11.5px] font-semibold uppercase tracking-[0.1em] text-muted-foreground">At a glance</h2>
-            <dl className="mt-3 divide-y divide-border border-y border-border text-[14px]">
-              <Glance label="Location">{placeLine(uni)}</Glance>
-              {uni.region && <Glance label="Region">{uni.region}</Glance>}
-              {uni.control && <Glance label="Type">{uni.control === "public" ? "Public" : "Private"}</Glance>}
-              {site && (
-                <Glance label="Website">
-                  <a href={site} target="_blank" rel="noreferrer" className="text-primary hover:underline">
-                    {uni.domain}
-                  </a>
-                </Glance>
-              )}
-              {uni.motto && (
-                <Glance label="Motto">
-                  <span className="italic">{uni.motto}</span>
-                </Glance>
-              )}
-              {uni.coords && (
-                <Glance label="Coordinates">
-                  <span className="tabular-nums">
-                    {Math.abs(uni.coords[0]).toFixed(3)}&deg;{uni.coords[0] >= 0 ? "N" : "S"}, {Math.abs(uni.coords[1]).toFixed(3)}&deg;
-                    {uni.coords[1] >= 0 ? "E" : "W"}
-                  </span>
-                </Glance>
-              )}
-            </dl>
+          <div className="space-y-7 lg:sticky lg:top-[7.5rem]">
+            <div>
+              <h2 className="text-[11.5px] font-semibold uppercase tracking-[0.1em] text-muted-foreground">At a glance</h2>
+              <dl className="mt-3 divide-y divide-border border-y border-border text-[14px]">
+                <Glance label="Location">{placeLine(uni)}</Glance>
+                {uni.region && <Glance label="Region">{uni.region}</Glance>}
+                {uni.control && <Glance label="Type">{uni.control === "public" ? "Public" : "Private"}</Glance>}
+                {details?.head && <Glance label="Led by">{details.head}</Glance>}
+                {details?.endowment && (
+                  <Glance label="Endowment">
+                    {formatLargeMoney(details.endowment.amount, details.endowment.currency)}
+                    {details.endowment.year ? <span className="text-muted-foreground"> ({details.endowment.year})</span> : null}
+                  </Glance>
+                )}
+                {details?.parent && <Glance label="Part of">{details.parent}</Glance>}
+                {details?.religion && <Glance label="Religion">{details.religion}</Glance>}
+                {details?.mascot && <Glance label="Mascot">{details.mascot}</Glance>}
+                {details?.colors && <Glance label="Colours">{details.colors.map((c) => c.replace(/^./, (x) => x.toUpperCase())).join(", ")}</Glance>}
+                {uni.motto && (
+                  <Glance label="Motto">
+                    <span className="italic">{uni.motto}</span>
+                  </Glance>
+                )}
+              </dl>
+            </div>
+
+            <Contact uni={uni} site={site} details={details} />
+
             {uni.groups.length > 0 && (
-              <div className="mt-6">
+              <div>
                 <h2 className="text-[11.5px] font-semibold uppercase tracking-[0.1em] text-muted-foreground">Member of</h2>
                 <ul className="mt-3 flex flex-wrap gap-1.5">
                   {uni.groups.map((g) => (
@@ -196,7 +258,7 @@ function Detail({ uni, all }: { uni: Uni; all: Uni[] }) {
                 </ul>
               </div>
             )}
-            <div className="mt-6 flex flex-wrap gap-x-4 gap-y-1 text-[12.5px] text-muted-foreground">
+            <div className="flex flex-wrap gap-x-4 gap-y-1 text-[12.5px] text-muted-foreground">
               {uni.wiki && (
                 <a href={`https://en.wikipedia.org/wiki/${encodeURIComponent(uni.wiki.replace(/ /g, "_"))}`} target="_blank" rel="noreferrer" className="hover:text-foreground hover:underline">
                   Wikipedia
@@ -205,6 +267,11 @@ function Detail({ uni, all }: { uni: Uni; all: Uni[] }) {
               {uni.qid && (
                 <a href={`https://www.wikidata.org/wiki/${uni.qid}`} target="_blank" rel="noreferrer" className="hover:text-foreground hover:underline">
                   Wikidata
+                </a>
+              )}
+              {us && (
+                <a href={`https://collegescorecard.ed.gov/school/?${us.unitId}`} target="_blank" rel="noreferrer" className="hover:text-foreground hover:underline">
+                  College Scorecard
                 </a>
               )}
             </div>
@@ -236,30 +303,153 @@ function Detail({ uni, all }: { uni: Uni; all: Uni[] }) {
   );
 }
 
-/* ---------------------------------------------------------------- sections */
+/**
+ * Jump links to each section, pinned under the app header. The one being read
+ * is marked, so on a long page the bar also says where you are.
+ */
+function SectionNav({ sections }: { sections: { id: string; label: string }[] }) {
+  const [active, setActive] = useState(sections[0]?.id);
+  const ids = sections.map((s) => s.id).join(",");
+  useEffect(() => {
+    const els = ids
+      .split(",")
+      .map((id) => document.getElementById(id))
+      .filter(Boolean) as HTMLElement[];
+    if (!els.length) return;
+    // The current section is the last heading that has passed under the pinned bars.
+    let frame = 0;
+    const update = () => {
+      frame = 0;
+      let current = els[0].id;
+      for (const el of els) if (el.getBoundingClientRect().top <= 150) current = el.id;
+      setActive(current);
+    };
+    const onScroll = () => {
+      if (!frame) frame = requestAnimationFrame(update);
+    };
+    update();
+    window.addEventListener("scroll", onScroll, { passive: true });
+    return () => {
+      window.removeEventListener("scroll", onScroll);
+      if (frame) cancelAnimationFrame(frame);
+    };
+  }, [ids]);
 
-function SectionHead({ children, note }: { children: ReactNode; note?: ReactNode }) {
+  // On a narrow screen the bar scrolls sideways; keep the current section in view.
+  const bar = useRef<HTMLUListElement>(null);
+  useEffect(() => {
+    const ul = bar.current;
+    const link = ul?.querySelector<HTMLElement>('[aria-current="true"]');
+    if (!ul || !link) return;
+    const left = link.offsetLeft - ul.offsetLeft;
+    if (left < ul.scrollLeft || left + link.offsetWidth > ul.scrollLeft + ul.clientWidth) ul.scrollTo({ left: left - 12, behavior: "smooth" });
+  }, [active]);
+
+  if (sections.length < 3) return null;
   return (
-    <div className="mb-4 flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1 border-b border-border pb-3">
-      <h2 className="font-display text-[1.5rem] font-semibold tracking-[-0.02em] text-foreground">{children}</h2>
-      {note && <p className="text-[12.5px] text-muted-foreground">{note}</p>}
+    <nav aria-label="Sections" className="sticky top-16 z-30 border-b border-border bg-background/90 backdrop-blur-md">
+      <ul ref={bar} className="flex gap-1 overflow-x-auto px-3 py-2 [scrollbar-width:none] sm:px-5 xl:px-7 2xl:px-9 [&::-webkit-scrollbar]:hidden">
+        {sections.map((s) => (
+          <li key={s.id} className="shrink-0">
+            <a
+              href={`#${s.id}`}
+              onClick={(e) => {
+                e.preventDefault();
+                document.getElementById(s.id)?.scrollIntoView({ behavior: "smooth", block: "start" });
+                setActive(s.id);
+              }}
+              aria-current={active === s.id ? "true" : undefined}
+              className={cn(
+                "inline-flex h-8 items-center rounded-md px-3 text-[13px] font-medium transition-colors",
+                active === s.id ? "bg-primary/10 text-primary" : "text-muted-foreground hover:bg-muted hover:text-foreground",
+              )}
+            >
+              {s.label}
+            </a>
+          </li>
+        ))}
+      </ul>
+    </nav>
+  );
+}
+
+function Contact({ uni, site, details }: { uni: Uni; site: string | null; details: UniversityDetails | null }) {
+  const social = Object.entries(details?.social ?? {}).filter(([, v]) => v) as [keyof typeof SOCIAL_LABELS, string][];
+  const phone = details?.phone;
+  const email = details?.email && /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(details.email) ? details.email : undefined;
+  if (!site && !details?.address && !phone && !email && !social.length) return null;
+  return (
+    <div>
+      <h2 className="text-[11.5px] font-semibold uppercase tracking-[0.1em] text-muted-foreground">Contact</h2>
+      <ul className="mt-3 space-y-2.5 text-[14px]">
+        {details?.address && (
+          <li className="flex gap-2.5 text-foreground">
+            <MapPin className="mt-0.5 h-4 w-4 shrink-0 text-muted-foreground" aria-hidden />
+            <span>{details.address}</span>
+          </li>
+        )}
+        {site && (
+          <li className="flex gap-2.5">
+            <Globe className="mt-0.5 h-4 w-4 shrink-0 text-muted-foreground" aria-hidden />
+            <a href={site} target="_blank" rel="noreferrer" className="min-w-0 break-words text-primary hover:underline">
+              {uni.domain}
+            </a>
+          </li>
+        )}
+        {phone && (
+          <li className="flex gap-2.5">
+            <Phone className="mt-0.5 h-4 w-4 shrink-0 text-muted-foreground" aria-hidden />
+            <a href={`tel:${phone.replace(/[^\d+]/g, "")}`} className="text-foreground hover:text-primary hover:underline">
+              {phone}
+            </a>
+          </li>
+        )}
+        {email && (
+          <li className="flex gap-2.5">
+            <Mail className="mt-0.5 h-4 w-4 shrink-0 text-muted-foreground" aria-hidden />
+            <a href={`mailto:${email}`} className="min-w-0 break-all text-foreground hover:text-primary hover:underline">
+              {email}
+            </a>
+          </li>
+        )}
+      </ul>
+      {social.length > 0 && (
+        <ul className="mt-3 flex flex-wrap gap-1.5">
+          {social.map(([k, v]) => (
+            <li key={k}>
+              <a
+                href={socialUrl(k, v)}
+                target="_blank"
+                rel="noreferrer"
+                className="inline-flex h-8 items-center gap-1 rounded-md border border-border bg-card px-2.5 text-[12.5px] font-medium text-foreground transition-colors hover:border-primary/40 hover:text-primary"
+              >
+                {SOCIAL_LABELS[k]}
+                <ArrowUpRight className="h-3.5 w-3.5" aria-hidden />
+              </a>
+            </li>
+          ))}
+        </ul>
+      )}
     </div>
   );
 }
+
+/* ---------------------------------------------------------------- sections */
 
 function Overview({ uni, intro, loading }: { uni: Uni; intro: string[] | null; loading: boolean }) {
   if (!uni.wiki) return null;
   if (!loading && !intro) return null;
   return (
-    <section aria-labelledby="overview">
+    <section aria-labelledby="overview" className="scroll-mt-32">
       <SectionHead
+        id="overview"
         note={
           <a href={`https://en.wikipedia.org/wiki/${encodeURIComponent(uni.wiki.replace(/ /g, "_"))}`} target="_blank" rel="noreferrer" className="hover:text-foreground hover:underline">
             From Wikipedia
           </a>
         }
       >
-        <span id="overview">Overview</span>
+        Overview
       </SectionHead>
       {loading ? (
         <div className="space-y-2.5 xl:columns-2 xl:gap-12" aria-hidden>
@@ -279,13 +469,14 @@ function Overview({ uni, intro, loading }: { uni: Uni; intro: string[] | null; l
   );
 }
 
-function Campus({ uni, buildings, loading }: { uni: Uni; buildings: Building[] | null; loading: boolean }) {
+function Campus({ uni, buildings, loading, us }: { uni: Uni; buildings: Building[] | null; loading: boolean; us?: UsDetails }) {
   const map = uni.coords && mapUrl(uni.coords);
-  if (!map && !loading && !buildings) return null;
+  const waiting = loading && !!uni.qid;
+  if (!map && !waiting && !buildings && !us) return null;
   return (
-    <section aria-labelledby="campus">
-      <SectionHead note={buildings ? `${buildings.length} ${buildings.length === 1 ? "building" : "buildings"}, photographs from Wikimedia Commons` : undefined}>
-        <span id="campus">Campus</span>
+    <section aria-labelledby="campus" className="scroll-mt-32">
+      <SectionHead id="campus" note={buildings ? `${buildings.length} ${buildings.length === 1 ? "building" : "buildings"}, photographs from Wikimedia Commons` : undefined}>
+        Campus
       </SectionHead>
       {map && (
         <div className="overflow-hidden rounded-xl border border-border">
@@ -308,7 +499,7 @@ function Campus({ uni, buildings, loading }: { uni: Uni; buildings: Building[] |
           </div>
         </div>
       )}
-      {loading && uni.qid && (
+      {waiting && (
         <div className={cn("grid gap-3 [grid-template-columns:repeat(auto-fill,minmax(min(100%,14rem),1fr))]", map && "mt-4")} aria-hidden>
           {Array.from({ length: 6 }, (_, i) => (
             <div key={i} className="aspect-[4/3] animate-pulse rounded-lg bg-muted" />
@@ -331,7 +522,7 @@ function Campus({ uni, buildings, loading }: { uni: Uni; buildings: Building[] |
                   loading="lazy"
                   decoding="async"
                   referrerPolicy="no-referrer"
-                  className="absolute inset-0 -z-10 h-full w-full object-cover transition-transform duration-700 ease-[cubic-bezier(0.16,1,0.3,1)] group-hover:scale-[1.04]"
+                  className="absolute inset-0 -z-10 h-full w-full object-cover transition-transform duration-700 ease-entrance group-hover:scale-[1.04]"
                 />
                 <span className="absolute inset-0 -z-10 bg-[rgba(5,11,26,0.34)] transition-colors group-hover:bg-[rgba(5,11,26,0.24)]" aria-hidden />
                 <span className="absolute inset-x-0 bottom-0 p-3 font-display text-[14px] font-semibold leading-tight text-white [text-shadow:0_1px_3px_rgba(3,9,23,0.7),0_2px_12px_rgba(3,9,23,0.45)]">
@@ -342,50 +533,7 @@ function Campus({ uni, buildings, loading }: { uni: Uni; buildings: Building[] |
           ))}
         </ul>
       )}
-    </section>
-  );
-}
-
-function Requirements({ uni, site, baseline }: { uni: Uni; site: string | null; baseline: ReturnType<typeof entryBaseline> }) {
-  const rows: { label: string; value: ReactNode }[] = [];
-  if (baseline) {
-    rows.push({ label: "How to apply", value: baseline.apply });
-    rows.push({ label: "Qualification", value: baseline.qualification });
-    if (baseline.tests) rows.push({ label: "Tests", value: baseline.tests });
-    rows.push({ label: "Language", value: baseline.language });
-    for (const m of baseline.more ?? []) rows.push({ label: "Also", value: m });
-  }
-  if (uni.admitRate !== undefined) rows.push({ label: "Admission rate", value: `${formatRate(uni.admitRate)} of applicants admitted, the most recent figure on Wikidata.` });
-
-  return (
-    <section aria-labelledby="requirements">
-      <SectionHead note={baseline ? `The baseline in ${countryInText(uni.country)}` : undefined}>
-        <span id="requirements">Entry requirements</span>
-      </SectionHead>
-      {rows.length > 0 && (
-        <dl className="divide-y divide-border border-b border-border">
-          {rows.map((r, i) => (
-            <div key={i} className="grid gap-1 py-3.5 sm:grid-cols-[11rem_minmax(0,1fr)] sm:gap-6">
-              <dt className="text-[13px] font-semibold text-foreground">{r.label}</dt>
-              <dd className="max-w-[70ch] text-[14.5px] leading-relaxed text-foreground/85">{r.value}</dd>
-            </div>
-          ))}
-        </dl>
-      )}
-      <p className={cn("max-w-[70ch] text-[14px] leading-relaxed text-muted-foreground", rows.length > 0 && "mt-4")}>
-        {baseline
-          ? `These are the minimums of the system in ${countryInText(uni.country)}. ${uni.name} sets its own grades, subjects and deadlines for each programme on top of them.`
-          : `${uni.name} sets its own entry requirements for each programme.`}{" "}
-        {site ? (
-          <>
-            The full requirements are on{" "}
-            <a href={site} target="_blank" rel="noreferrer" className="font-medium text-primary hover:underline">
-              {uni.domain}
-            </a>
-            .
-          </>
-        ) : null}
-      </p>
+      {us && <CampusLife us={us} />}
     </section>
   );
 }
@@ -421,10 +569,24 @@ function Missing({ title, body, children }: { title: string; body: string; child
   );
 }
 
+function DetailsSkeleton() {
+  return (
+    <div className="space-y-4" aria-busy="true" aria-label="Loading figures">
+      <div className="h-7 w-48 animate-pulse rounded bg-muted" />
+      <div className="grid gap-3 [grid-template-columns:repeat(auto-fit,minmax(min(100%,12rem),1fr))]">
+        {Array.from({ length: 4 }, (_, i) => (
+          <div key={i} className="h-24 animate-pulse rounded-xl bg-muted" />
+        ))}
+      </div>
+      <div className="h-64 animate-pulse rounded-xl bg-muted" />
+    </div>
+  );
+}
+
 function DetailSkeleton() {
   return (
     <div aria-busy="true" aria-label="Loading">
-      <div className="h-[min(68svh,40rem)] animate-pulse bg-muted" />
+      <div className="h-[min(62svh,36rem)] animate-pulse bg-muted" />
       <div className="grid grid-cols-2 border-b border-border sm:grid-cols-3 [@media(min-width:1100px)]:grid-cols-6">
         {Array.from({ length: 6 }, (_, i) => (
           <div key={i} className="space-y-2 border-r border-border px-6 py-4">

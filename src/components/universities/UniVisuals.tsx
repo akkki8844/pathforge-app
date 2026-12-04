@@ -140,19 +140,24 @@ export function CampusPhoto({
   eager?: boolean;
   className?: string;
 }) {
-  const [failed, setFailed] = useState(false);
-  useEffect(() => setFailed(false), [uni.image]);
-  if (uni.image && !failed) {
+  // 0: the srcset; 1: one retry at a single other standard width (a separate
+  // file on Wikimedia's cache, so a dropped connection or a rate-limited
+  // render of one size does not cost the photograph); 2: the plate.
+  const [attempt, setAttempt] = useState(0);
+  useEffect(() => setAttempt(0), [uni.image]);
+  if (uni.image && attempt < 2) {
+    const retryWidth = widths.includes(330) ? 330 : widths[0];
     return (
       <img
-        src={commonsThumb(uni.image, widths[Math.min(1, widths.length - 1)])}
-        srcSet={commonsSrcSet(uni.image, widths)}
-        sizes={sizes}
+        key={attempt}
+        src={commonsThumb(uni.image, attempt === 0 ? widths[Math.min(1, widths.length - 1)] : retryWidth)}
+        srcSet={attempt === 0 ? commonsSrcSet(uni.image, widths) : undefined}
+        sizes={attempt === 0 ? sizes : undefined}
         alt=""
         loading={eager ? "eager" : "lazy"}
         decoding="async"
         referrerPolicy="no-referrer"
-        onError={() => setFailed(true)}
+        onError={() => setAttempt((n) => n + 1)}
         className={cn("absolute inset-0 h-full w-full object-cover", className)}
       />
     );
@@ -177,13 +182,15 @@ export const UniCard = memo(function UniCard({ uni }: { uni: University }) {
       <CampusPhoto
         uni={uni}
         sizes="(min-width: 1800px) 18vw, (min-width: 1280px) 24vw, (min-width: 768px) 33vw, 100vw"
-        className="transition-transform duration-700 ease-[cubic-bezier(0.16,1,0.3,1)] group-hover:scale-[1.045]"
+        className="transition-transform duration-700 ease-entrance group-hover:scale-[1.045]"
       />
       <span className="absolute inset-0 bg-[rgba(5,11,26,0.36)] transition-colors duration-300 group-hover:bg-[rgba(5,11,26,0.26)]" aria-hidden />
 
       <span className="absolute inset-x-0 top-0 flex items-start justify-between gap-2 p-3.5 text-[11px] font-medium uppercase tracking-[0.08em] text-white/90 [text-shadow:0_1px_3px_rgba(3,9,23,0.6)]">
         <span>{uni.founded ? `Est. ${uni.founded}` : ""}</span>
-        {uni.admitRate !== undefined && <span className="tabular-nums">{formatRate(uni.admitRate)} admitted</span>}
+        <span className="tabular-nums">
+          {[uni.qs !== undefined ? `QS ${uni.qs > 500 ? `${uni.qs}+` : `#${uni.qs}`}` : "", uni.admitRate !== undefined ? `${formatRate(uni.admitRate)} admitted` : ""].filter(Boolean).join(" \u00b7 ")}
+        </span>
       </span>
 
       <span className="absolute inset-x-0 bottom-0 flex items-end gap-3 p-3.5 sm:p-4">
