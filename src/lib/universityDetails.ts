@@ -172,6 +172,8 @@ export interface AuFees {
   courses: number;
   /** The provider name or names on the register. */
   provider: string;
+  /** The institution that now teaches the courses, when the university has merged into it. */
+  successor?: string;
 }
 
 export const CRICOS_URL = "https://data.gov.au/data/dataset/cricos";

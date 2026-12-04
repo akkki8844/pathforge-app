@@ -341,7 +341,7 @@ export function ApplyGuide({
         label: "Tuition here",
         value: (
           <>
-            {`International students pay about ${formatMoney(auFees.median, "AUD")} a year for a bachelor's degree at ${uni.name}: the middle of its ${auFees.courses} bachelor's courses, half of which cost between ${formatMoney(auFees.low, "AUD")} and ${formatMoney(auFees.high, "AUD")} a year. Each course's own fee is on the university's course page.`}
+            {`${auFees.successor ? `${uni.name} merged into ${auFees.successor} in 2026, which now registers its courses. ` : ""}International students pay about ${formatMoney(auFees.median, "AUD")} a year for a bachelor's degree at ${auFees.successor ?? uni.name}: the middle of its ${auFees.courses} bachelor's courses, half of which cost between ${formatMoney(auFees.low, "AUD")} and ${formatMoney(auFees.high, "AUD")} a year. Each course's own fee is on the university's course page.`}
             <span className="mt-1 block text-[12.5px] text-muted-foreground">
               {"Source: "}
               <a href={CRICOS_URL} target="_blank" rel="noreferrer" className="underline-offset-2 hover:text-foreground hover:underline">
